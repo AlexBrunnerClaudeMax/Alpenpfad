@@ -1,0 +1,346 @@
+/* Tour-Detail: 1 Strecke, 2 Anreise und Rückreise, 3 Wetter und Sicherheit, dann Packliste */
+(function () {
+  'use strict';
+  const AP = window.AP;
+  const T = (AP.tour = { cur: null });
+  const API = 'https://api3.geo.admin.ch/rest/services';
+  const LAYER = { w: 'ch.astra.wanderland', ww: 'ch.astra.winterwanderwege', sn: 'ch.astra.schneeschuhwanderwege', sk: 'ch.swisstopo-karto.skitouren', sx: 'ch.swisstopo-karto.schneeschuhrouten', gw: 'ch.swisstopo.geologie-geowege' };
+  const linesOf = (g) => g.type === 'GeometryCollection' ? g.geometries.flatMap(linesOf) : g.type === 'MultiLineString' ? g.coordinates : g.type === 'LineString' ? [g.coordinates] : [];
+
+  // Lückenlose Linie aus Teilstücken
+  function chain(parts) {
+    parts = parts.filter((p) => p.length >= 2).sort((a, b) => b.length - a.length);
+    if (!parts.length) return [];
+    let line = parts.shift().slice();
+    const d2 = (a, b) => (a[0] - b[0]) ** 2 + (a[1] - b[1]) ** 2;
+    while (parts.length) {
+      let best = null;
+      parts.forEach((p, i) => {
+        [[false, true], [true, true], [false, false], [true, false]].forEach(([rev, atEnd]) => {
+          const q = rev ? p.slice().reverse() : p;
+          const d = d2(atEnd ? line[line.length - 1] : line[0], atEnd ? q[0] : q[q.length - 1]);
+          if (!best || d < best.d) best = { d, i, rev, atEnd };
+        });
+      });
+      const p = parts.splice(best.i, 1)[0];
+      const q = best.rev ? p.slice().reverse() : p;
+      if (best.d > 0.0016) continue; // > ca. 3 km Lücke: Stück auslassen
+      line = best.atEnd ? line.concat(q) : q.concat(line);
+    }
+    return line;
+  }
+  T.geometry = async (t) => {
+    if (t.own) return t.coords || t.g;
+    if (!LAYER[t.l]) return AP.data.fine(t);
+    try {
+      const d = await AP.fetchJSON(`${API}/api/MapServer/${LAYER[t.l]}/${encodeURIComponent(t.id)}?geometryFormat=geojson&sr=4326&lang=de`, { ttl: 864e5 });
+      const g = d.feature.geometry;
+      const parts = linesOf(g);
+      let line = chain(parts.map((p) => p.map((c) => [c[0], c[1]])));
+      // Richtung wie im Katalog (Start A)
+      if (line.length && AP.dist(line[0], t.s) > AP.dist(line[line.length - 1], t.s)) line.reverse();
+      return line.length > 1 ? line : AP.data.fine(t);
+    } catch { return AP.data.fine(t); }
+  };
+  T.profile = async (coords) => {
+    const step = Math.max(1, Math.ceil(coords.length / 900));
+    const lv = coords.filter((_, i) => i % step === 0 || i === coords.length - 1).map((c) => AP.toLV95(c[0], c[1]));
+    // geo.admin.ch nimmt POST nur als JSON an (Formular mit charset gibt 415)
+    const body = JSON.stringify({ type: 'LineString', coordinates: lv.map((p) => [Math.round(p[0] * 10) / 10, Math.round(p[1] * 10) / 10]) });
+    const d = await AP.fetchJSON(`${API}/profile.json?sr=2056&nb_points=220&distinct_points=true`, { ttl: 864e5, init: { method: 'POST', body, headers: { 'Content-Type': 'application/json' } } });
+    return d.map((p) => ({ d: p.dist, h: p.alts.COMB ?? p.alts.DTM25, ll: AP.fromLV95(p.easting, p.northing) }));
+  };
+  T.closures = async (coords) => {
+    const lv = coords.filter((_, i) => i % Math.max(1, Math.ceil(coords.length / 200)) === 0).map((c) => AP.toLV95(c[0], c[1]));
+    const xs = lv.map((p) => p[0]), ys = lv.map((p) => p[1]);
+    const ext = [Math.min(...xs) - 500, Math.min(...ys) - 500, Math.max(...xs) + 500, Math.max(...ys) + 500];
+    const q = new URLSearchParams({
+      geometryType: 'esriGeometryPolyline', geometry: JSON.stringify({ paths: [lv], spatialReference: { wkid: 2056 } }),
+      imageDisplay: '1000,1000,96', mapExtent: ext.join(','), tolerance: '8', sr: '2056', returnGeometry: 'false', lang: 'de',
+      layers: 'all:ch.astra.wanderland-sperrungen_umleitungen'
+    });
+    const d = await AP.fetchJSON(`${API}/api/MapServer/identify?${q}`, { ttl: 30 * 60e3 });
+    return (d.results || []).map((r) => r.attributes || r.properties || {});
+  };
+
+  // Haltestellen an Start und Ziel (falls im Katalog keine nahe genug war: live suchen)
+  T.stops = async (t) => {
+    if (!t.ss) t.ss = await AP.transit.nearest(t.s).then((x) => x && { ...x, d: Math.round(AP.dist(t.s, x.ll)) }).catch(() => null);
+    if (!t.es) t.es = t.loop ? t.ss : await AP.transit.nearest(t.e).then((x) => x && { ...x, d: Math.round(AP.dist(t.e, x.ll)) }).catch(() => null);
+    return t;
+  };
+  T.url = (t) => {
+    if (t.url) return t.url;
+    if (t.l !== 'w') return null;
+    const [nr, seg] = String(t.id).split('.');
+    return seg && Number(seg) > 0 ? `https://schweizmobil.ch/de/wanderland/route-${nr}/etappe-${Number(seg)}` : `https://schweizmobil.ch/de/wanderland/route-${nr}`;
+  };
+
+  // ---------- Höhenprofil (Canvas, mit Fingerspur auf der Karte) ----------
+  let hoverMarker = null;
+  T.drawProfile = (c, p) => drawProfile(c, p);
+  function drawProfile(canvas, prof) {
+    const dpr = Math.min(window.devicePixelRatio || 1, 3);
+    const W = canvas.clientWidth, H = canvas.clientHeight;
+    canvas.width = W * dpr; canvas.height = H * dpr;
+    const ctx = canvas.getContext('2d'); ctx.scale(dpr, dpr);
+    const hs = prof.map((p) => p.h), mn = Math.min(...hs), mx = Math.max(...hs), r = Math.max(80, mx - mn);
+    const L = 38, B = 18, total = prof[prof.length - 1].d || 1;
+    const x = (d) => L + (d / total) * (W - L - 6), y = (h) => 8 + (1 - (h - mn) / r) * (H - B - 12);
+    const accent = getComputedStyle(document.body).getPropertyValue('--accent').trim() || '#1F8A55';
+    const draw = (hi) => {
+      ctx.clearRect(0, 0, W, H);
+      ctx.font = '600 10.5px system-ui'; ctx.fillStyle = '#7A8781'; ctx.strokeStyle = '#E3E8E5'; ctx.lineWidth = 1;
+      [mn, mn + r / 2, mn + r].forEach((h) => { ctx.beginPath(); ctx.moveTo(L, y(h)); ctx.lineTo(W, y(h)); ctx.stroke(); ctx.fillText(AP.fmtNum(h), 0, y(h) + 3); });
+      const km = total / 1000, stepKm = km > 16 ? 5 : km > 6 ? 2 : 1;
+      for (let k = 0; k <= km; k += stepKm) ctx.fillText(k + ' km', x(k * 1000) - (k ? 10 : 0), H - 3);
+      const g = ctx.createLinearGradient(0, 0, 0, H); g.addColorStop(0, accent + '55'); g.addColorStop(1, accent + '08');
+      ctx.beginPath(); ctx.moveTo(x(0), H - B); prof.forEach((p) => ctx.lineTo(x(p.d), y(p.h))); ctx.lineTo(x(total), H - B); ctx.closePath(); ctx.fillStyle = g; ctx.fill();
+      ctx.beginPath(); prof.forEach((p, i) => (i ? ctx.lineTo(x(p.d), y(p.h)) : ctx.moveTo(x(p.d), y(p.h)))); ctx.strokeStyle = accent; ctx.lineWidth = 2.2; ctx.stroke();
+      if (hi) {
+        ctx.strokeStyle = '#10201A'; ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(x(hi.d), 4); ctx.lineTo(x(hi.d), H - B); ctx.stroke();
+        ctx.fillStyle = '#10201A'; ctx.beginPath(); ctx.arc(x(hi.d), y(hi.h), 4.5, 0, 7); ctx.fill();
+        const txt = `${(hi.d / 1000).toFixed(1)} km · ${AP.fmtNum(hi.h)} m`; ctx.font = '700 12px system-ui';
+        const tw = ctx.measureText(txt).width; const tx = Math.min(W - tw - 8, Math.max(L, x(hi.d) - tw / 2));
+        ctx.fillStyle = 'rgba(255,255,255,.95)'; ctx.fillRect(tx - 4, 0, tw + 8, 17); ctx.fillStyle = '#10201A'; ctx.fillText(txt, tx, 13);
+      }
+    };
+    draw(null);
+    const pick = (cx) => {
+      const rect = canvas.getBoundingClientRect(); const d = ((cx - rect.left - L) / (W - L - 6)) * total;
+      let best = prof[0]; for (const p of prof) if (Math.abs(p.d - d) < Math.abs(best.d - d)) best = p;
+      return best;
+    };
+    const show = (cx) => {
+      const p = pick(cx); draw(p);
+      if (!hoverMarker) { const el = document.createElement('div'); el.className = 'mk me'; el.style.background = '#10201A'; hoverMarker = AP.map.addHtmlMarker(el, p.ll); }
+      else hoverMarker.setLngLat(p.ll);
+    };
+    const hide = () => { draw(null); hoverMarker?.remove(); hoverMarker = null; };
+    canvas.onpointermove = (e) => show(e.clientX);
+    canvas.onpointerdown = (e) => show(e.clientX);
+    canvas.onpointerleave = hide;
+    canvas.onpointerup = (e) => { if (e.pointerType !== 'mouse') setTimeout(hide, 1600); };
+  }
+
+  // ---------- Ansicht ----------
+  T.open = (key, opts = {}) => {
+    const t = AP.data.get(key);
+    if (!t) return;
+    T.cur = { t, coords: t.g, prof: null };
+    AP.app.go('tour', { key }, { keepTab: true });
+  };
+
+  T.render = async (el, { key }) => {
+    const t = AP.data.get(key);
+    if (!t) { el.innerHTML = '<p>Tour nicht gefunden.</p>'; return; }
+    T.cur = { t, coords: t.g };
+    const o = AP.settings.origin;
+    const date = AP.isoDate(AP.discover.date());
+    const winter = t.winter;
+    const url = T.url(t);
+    el.innerHTML = `
+      <button class="back" id="tBack">${AP.ic('back', 18)} Zurück</button>
+      <h1>${AP.esc(t.name)}</h1>
+      <p class="sub">${AP.esc(t.fromTo)}</p>
+      <div class="stats num">
+        <div class="stat"><b>${AP.fmtMin(AP.data.time(t))}</b><small>Gehzeit${AP.settings.tempo !== 1 ? (AP.settings.tempo < 1 ? ' (zügig)' : ' (gemütlich)') : ''}</small></div>
+        <div class="stat"><b>${t.km.toFixed(1)}</b><small>km</small></div>
+        <div class="stat"><b>${AP.fmtNum(t.up)}</b><small>m Aufstieg</small></div>
+        <div class="stat"><b>${AP.fmtNum(t.dn)}</b><small>m Abstieg</small></div>
+      </div>
+      <div class="card"><canvas class="profile" id="tProfile"></canvas>
+        <div class="row muted" style="justify-content:space-between;margin-top:6px"><span>Tiefster Punkt ${AP.fmtNum(t.mn)} m</span><span>Höchster Punkt ${AP.fmtNum(t.max)} m</span></div></div>
+      <div class="row" style="gap:6px;margin-top:10px;flex-wrap:wrap">
+        <span class="tag ${t.effort <= 1 ? 'green' : t.effort === 2 ? '' : 'orange'}">Kondition: ${t.effortText}</span>
+        ${t.loop ? '<span class="tag">Rundweg</span>' : t.back ? '<span class="tag">Hin und zurück</span>' : '<span class="tag">Von A nach B</span>'}
+
+        ${t.tech ? `<span class="tag blue">Schwierigkeit: ${AP.esc(t.tech)}</span>` : ''}
+      </div>
+      ${t.src ? `<p class="muted" style="margin:6px 2px 0;font-size:12.5px">Quelle: ${t.src}${t.scope ? ' · ' + t.scope + 'e Route' : ''}</p>` : ''}
+      ${!winter && (t.max || 0) >= 2400 ? `<div class="notice warn" style="margin-top:10px">${AP.ic('alert')}<span>Hoch gelegen (bis ${AP.fmtNum(t.max)} m): teils Bergwege mit weiss-rot-weisser Markierung. Trittsicherheit nötig, Schnee bis in den Frühsommer möglich.</span></div>` : ''}
+      ${t.l === 'gw' && t.desc ? `<p class="muted" style="margin-top:10px">${AP.esc(t.desc)}</p>` : ''}
+      ${t.sac ? `<div class="notice info" style="margin-top:10px">${AP.ic('clock')}<span>Aufstieg laut SAC: <b>${AP.fmtMin(t.ta)}</b>${t.ele ? ` bis ${AP.esc(t.name)} (${AP.fmtNum(t.ele)} m)` : ''}. ${t.back ? (t.kind === 'skitour' ? 'Die Abfahrt ist grob geschätzt.' : 'Der Rückweg ist grob geschätzt.') : ''} Details im SAC-Tourenportal.</span></div>` : ''}
+      ${t.l === 'bb' || t.l === 'rt' ? `<div class="notice info" style="margin-top:10px">${AP.ic('route')}<span><b>Vorschlag:</b> ${t.l === 'rt' ? 'Rundtour' : 'Wanderung von Haltestelle zu Haltestelle'}, automatisch berechnet auf dem Wegnetz (OpenStreetMap), ${t.mk || ''} % auf markierten Wanderwegen, bis ${AP.esc(t.tech)}${t.tech === 'T3' ? ' (anspruchsvoller Bergweg)' : t.tech === 'T2' ? ' (Bergweg)' : ' (Wanderweg)'}. Markierung vor Ort prüfen.</span></div>` : ''}
+      ${t.l === 'zg' ? `<div class="notice info" style="margin-top:10px">${AP.ic('route')}<span><b>Vorschlag:</b> Weg automatisch berechnet aus OpenStreetMap, nur auf Wegen bis ${AP.esc(t.tech)}${t.tech === 'T3' ? ' (anspruchsvoller Bergweg)' : t.tech === 'T2' ? ' (Bergweg)' : ' (Wanderweg)'}. Gleicher Weg zurück. Markierung vor Ort prüfen.</span></div>` : ''}
+      ${t.kind === 'skitour' ? `<div class="notice warn" style="margin-top:10px">${AP.ic('alert')}<span><b>Skitour abseits gesicherter Pisten.</b> Nur mit Lawinenkenntnissen, LVS, Schaufel und Sonde, am besten mit Bergführer. Lawinenbulletin unbedingt prüfen.</span></div>` : ''}
+      ${t.own ? `<div class="notice info" style="margin-top:10px">${AP.ic('route')}<span>Eigene Route. Wege, Markierung und Schwierigkeit bitte auf der Karte prüfen.</span></div>` : ''}
+      <div id="tClosures"></div>
+      <div class="row" style="gap:8px;margin-top:12px">
+        <button class="btn grow" id="tShowMap">${AP.ic('map', 18)} Karte</button>
+        <button class="btn grow" id="t3d">3D</button>
+        <button class="btn grow" id="tGpx">${AP.ic('down', 18)} GPX</button>
+        ${url ? `<a class="btn grow" href="${AP.esc(url)}" target="_blank" rel="noopener">${AP.ic('external', 18)} Info</a>` : ''}
+      </div>
+
+      <h3>${AP.ic('route')} Anreise</h3>
+      <div id="tTravel">${o ? '<div class="skeleton" style="height:150px"></div>' : `<div class="card"><p class="muted">Wähle einen Startort, dann zeige ich dir die schnellste Verbindung.</p><button class="btn" id="tPickOrigin">${AP.ic('home', 18)} Startort wählen</button></div>`}</div>
+
+      <h3>${AP.ic('sun')} Wetter · ${AP.esc(AP.fmtDay(AP.discover.date()))}</h3>
+      <div id="tWx"><div class="skeleton" style="height:180px"></div></div>
+      ${winter ? `<div id="tAva" style="margin-top:10px"><div class="skeleton" style="height:90px"></div></div>` : ''}
+      <div id="tHuts"></div>
+      <div id="tCams"></div>
+      <div id="tStreet"></div>
+      ${t.own ? `<div class="row" style="gap:8px;margin-top:14px"><button class="btn grow" id="tEdit">${AP.ic('route', 18)} Route bearbeiten</button><button class="btn ghost grow" id="tDel">${AP.ic('trash', 18)} Löschen</button></div>` : ''}
+
+      <div class="sticky-cta"><button class="btn primary block" id="tChoose">${AP.ic('check', 18)} Diese Tour machen</button></div>`;
+
+    AP.$('#tBack', el).onclick = () => (history.length > 1 ? history.back() : AP.app.go('discover'));
+    const ed = AP.$('#tEdit', el); if (ed) ed.onclick = () => AP.plan.edit(t);
+    const del = AP.$('#tDel', el); if (del) del.onclick = () => { AP.store.set('own', AP.store.get('own', []).filter((x) => x.key !== t.key)); AP.toast('Route gelöscht'); AP.app.go('mytour'); };
+    AP.place.street(t.s).then((sv) => { const b = AP.$('#tStreet', el); if (b && sv?.thumb) b.innerHTML = `<h3>${AP.ic('camera')} So sieht es am Start aus</h3>` + AP.place.streetHtml(sv, t.s); });
+    AP.$('#tShowMap', el).onclick = () => { AP.panel.set('peek'); setTimeout(() => AP.map.fit(T.cur.coords), 350); };
+    AP.$('#t3d', el).onclick = () => { AP.panel.set('peek'); if (!AP.map.is3d) { AP.map.set3d(true); AP.$('#btn3d').classList.add('on'); } setTimeout(() => AP.map.fit(T.cur.coords, { pitch: 62, bearing: -20, duration: 1600 }), 350); };
+    AP.$('#tGpx', el).onclick = () => T.gpx(t, T.cur.coords, T.cur.prof);
+    AP.$('#tChoose', el).onclick = () => { AP.mytour.choose(t, date); };
+    const po = AP.$('#tPickOrigin', el); if (po) po.onclick = () => AP.discover.pickOrigin(() => T.render(el, { key }));
+
+    // Karte sofort mit Übersichtslinie, dann genaue Linie
+    AP.map.showTours([]);
+    AP.map.showRoute(t.g, t);
+    AP.map.fit(t.g);
+    const coords = await T.geometry(t);
+    if (AP.app.view !== 'tour' || T.cur.t !== t) return;
+    T.cur.coords = coords;
+    AP.map.showRoute(coords, t);
+    AP.map.fit(coords);
+
+    // Höhenprofil
+    const cv = AP.$('#tProfile', el);
+    const fallback = t.p.map((h, i) => ({ d: (i / (t.p.length - 1)) * t.km * 1000, h, ll: t.g[Math.round((i / (t.p.length - 1)) * (t.g.length - 1))] }));
+    drawProfile(cv, fallback);
+    T.profile(coords).then((prof) => { if (prof.length > 2 && T.cur.t === t) { T.cur.prof = prof; drawProfile(cv, prof); } }).catch(() => {});
+
+    // Sperrungen (offizielle Meldungen SchweizMobil)
+    T.closures(coords).then((list) => {
+      const box = AP.$('#tClosures', el); if (!box || !list.length) return;
+      // Mehrere Meldungen in einer Karte zusammenfassen (nicht drei grosse Warnungen untereinander)
+      const closed = list.some((c) => c.sperrungen_type === 'closure');
+      box.innerHTML = `<div class="notice ${closed ? 'danger' : 'warn'}" style="margin-top:10px">${AP.ic('alert')}<span><b>${list.length > 1 ? `${list.length} Meldungen auf dieser Strecke` : AP.esc(list[0].sperrungen_type_de || 'Hinweis')}</b>
+        ${list.slice(0, 5).map((c) => `<br>• ${AP.esc(c.title_de || '')}${c.reason_de ? `: ${AP.esc(c.reason_de)}` : ''}${c.duration_de ? ` (${AP.esc(c.duration_de)})` : ''}`).join('')}</span></div>`;
+    }).catch(() => {});
+
+    // Anreise und Rückreise
+    let arrive = null;
+    weather(el, t, date, null);
+    if (o) chooseTravel(el, t, o, date);
+
+    if (winter) AP.avalanche.at(AP.discover.highPoint(t)).then((res) => { const b = AP.$('#tAva', el); if (b) b.innerHTML = AP.avalanche.cardHtml(res); }).catch(() => { const b = AP.$('#tAva', el); if (b) b.innerHTML = '<div class="card muted">Lawinenbulletin gerade nicht erreichbar.</div>'; });
+
+    // Hütten und Webcams
+    const huts = AP.data.hutsNear(coords.filter((_, i) => i % Math.max(1, Math.ceil(coords.length / 300)) === 0), 350);
+    if (huts.length) AP.$('#tHuts', el).innerHTML = `<h3>${AP.ic('hut')} Einkehren unterwegs</h3><div class="card">${huts.map((h) => `<div class="list-item"><div class="li-ic" style="background:#FFF1E6;color:#C2410C">${AP.ic('hut')}</div><div class="grow"><b>${AP.esc(h.name)}</b><small>${h.ele ? AP.fmtNum(h.ele) + ' m · ' : ''}${h.type === 1 ? 'Biwak, unbewartet' : 'Hütte / Berggasthaus'} · Öffnungszeiten prüfen</small></div>${h.web ? `<a href="${AP.esc(h.web)}" target="_blank" rel="noopener" aria-label="Webseite">${AP.ic('external', 18)}</a>` : ''}</div>`).join('')}</div>`;
+    AP.webcams.nearby(AP.discover.highPoint(t), 20).then((cams) => {
+      if (cams.length && AP.$('#tCams', el)) AP.$('#tCams', el).innerHTML = `<h3>${AP.ic('camera')} Live-Webcams in der Nähe</h3><div class="card">${cams.map(AP.webcams.rowHtml).join('')}</div>`;
+    });
+  };
+
+  // Anreise erst wählen: ÖV oder Auto (merkt sich die letzte Wahl)
+  function chooseTravel(el, t, o, date) {
+    const box = AP.$('#tTravel', el);
+    const mode = AP.tour._picked || (['oev', 'auto'].includes(AP.discover.mode?.()) ? AP.discover.mode() : AP.store.get('travelMode', null));
+    const seg = `<div class="seg" id="tMode" style="margin-bottom:10px"><button data-v="oev" class="${mode === 'oev' ? 'on' : ''}">${AP.ic('train', 16)} ÖV</button><button data-v="auto" class="${mode === 'auto' ? 'on' : ''}">${AP.ic('car', 16)} Auto</button></div>`;
+    const bindSeg = () => AP.$$('#tMode button', box).forEach((b) => (b.onclick = () => { AP.tour._picked = b.dataset.v; AP.store.set('travelMode', b.dataset.v); chooseTravel(el, t, o, date); }));
+    if (!mode) { box.innerHTML = seg + `<p class="muted" style="margin:0">Wie kommst du hin? Wähle oben, dann zeige ich dir Verbindungen oder die Fahrt.</p>`; bindSeg(); return; }
+    box.innerHTML = seg + '<div id="tTravelIn"><div class="skeleton" style="height:120px"></div></div>';
+    bindSeg();
+    const inner = AP.$('#tTravelIn', box);
+    if (mode === 'auto') return car(inner, t, o);
+    travel({ querySelector: () => inner }, t, o, date, inner).then((a) => { if (a?.arrive) weather(el, t, a.date || date, a); }).catch(() => {});
+  }
+  async function car(box, t, o) {
+    const km = AP.discover.kmTo(o, t), min = AP.discover.estCar(o, t);
+    const [lon, lat] = t.s, gm = `https://www.google.com/maps/dir/?api=1&origin=${o.ll[1]},${o.ll[0]}&destination=${lat},${lon}&travelmode=driving`;
+    const park = `https://www.google.com/maps/search/Parkplatz/@${lat},${lon},15z`;
+    const ab = !t.loop && !t.back && t.e && AP.dist(t.s, t.e) > 800;
+    box.innerHTML = `<div class="card">
+        <div class="row" style="gap:10px">${AP.ic('car', 22)}<div class="grow"><b>Ca. ${AP.fmtMin(min)} Fahrt</b><div class="muted">${Math.round(km)} km Luftlinie ab ${AP.esc(o.name)}, geschätzt</div></div></div>
+        <div class="row" style="gap:8px;margin-top:10px"><a class="btn sm grow" href="${gm}" target="_blank" rel="noopener">${AP.ic('route', 16)} Navigation</a><a class="btn sm grow" href="${park}" target="_blank" rel="noopener">${AP.ic('pin', 16)} Parkplatz suchen</a></div>
+        ${ab ? `<p class="muted" style="margin:8px 0 0">Die Tour endet nicht beim Start. Zurück zum Auto am besten mit dem ÖV${t.es && t.ss ? ` von ${AP.esc(t.es.name)} nach ${AP.esc(t.ss.name)}` : ''}.</p>` : ''}
+      </div>`;
+  }
+  async function travel(el, t, o, date, boxIn) {
+    const box = boxIn || AP.$('#tTravel', el);
+    await T.stops(t);
+    if (!t.ss || !t.es) { box.innerHTML = `<div class="card muted">Keine ÖV-Haltestelle in der Nähe gefunden. Anreise bitte auf sbb.ch planen.</div>`; return { date }; }
+    const dc = AP.discover.state;
+    const now = new Date();
+    let time = AP.discover.depTime() || (dc.day === 0 && now.getHours() >= 7 ? AP.fmtTime(now) : '07:30');
+    if (dc.day === 0 && +time.slice(0, 2) < now.getHours()) time = AP.fmtTime(now);
+    let lateToday = false;
+    if (dc.day === 0 && AP.discover.tooLate(t, 60)) {
+      lateToday = true;
+      const tm = new Date(); tm.setDate(tm.getDate() + 1);
+      date = AP.isoDate(tm); time = '07:30';
+    }
+    const outC = await AP.transit.connections(o.id || o.name, t.ss.id, { date, time, limit: 4 }).catch(() => []);
+    const first = outC[0];
+    const arrive = first ? new Date(first.arr) : null;
+    // Ende der Wanderung: Ankunft + Gehzeit + 20 % Pausen
+    const endT = arrive ? new Date(arrive.getTime() + AP.data.time(t) * 1.2 * 60e3) : null;
+    let back = [];
+    if (endT) back = await AP.transit.connections(t.es.id, o.id || o.name, { date: AP.isoDate(endT), time: AP.fmtTime(endT), limit: 3 }).catch(() => []);
+    box.innerHTML = `
+      ${lateToday ? `<div class="notice warn" style="margin-bottom:10px">${AP.ic('clock')}<span>Für heute ist diese Tour zu lang, du kämst erst im Dunkeln an. Hier die Verbindungen für <b>morgen früh</b>.</span></div>` : ''}
+      <div class="card">
+        <div class="row" style="justify-content:space-between"><b>Hin: ${AP.esc(o.name)} → ${AP.esc(t.ss.name)}</b></div>
+        ${outC.length ? AP.transit.connHtml(outC[0]) + (outC.length > 1 ? `<details class="more-conn"><summary>Weitere Verbindungen</summary>${outC.slice(1, 4).map(AP.transit.connHtml).join('')}</details>` : '') : '<p class="muted">Keine Verbindung gefunden.</p>'}
+        ${t.ss.d > 150 ? `<p class="muted" style="margin:6px 0 0">${AP.fmtNum(t.ss.d)} m von der Haltestelle bis zum Start.</p>` : ''}
+        <a class="btn sm ghost" style="margin-top:8px" href="${AP.transit.sbbLink(o.name, t.ss.name, date, time)}" target="_blank" rel="noopener">${AP.ic('external', 16)} Billett bei SBB</a>
+      </div>
+      <div class="card">
+        <b>Zurück: ${AP.esc(t.es.name)} → ${AP.esc(o.name)}</b>
+        ${endT && endT.getHours() + endT.getMinutes() / 60 > AP.discover.sunsetHour(endT) ? `<div class="notice danger" style="margin-top:8px">${AP.ic('alert')}<span>Mit dieser Verbindung wärst du erst nach dem Eindunkeln am Ziel. Früher starten oder einen anderen Tag wählen.</span></div>` : ''}
+        ${endT ? `<p class="muted" style="margin:4px 0 0">Mit ${AP.fmtMin(AP.data.time(t))} Gehzeit und Pausen bist du etwa um ${AP.fmtTime(endT)} am Ziel.</p>` : ''}
+        ${back.length ? AP.transit.connHtml(back[0]) + (back.length > 1 ? `<details class="more-conn"><summary>Weitere Verbindungen</summary>${back.slice(1).map(AP.transit.connHtml).join('')}</details>` : '') : '<p class="muted">Rückreise erst sichtbar, wenn die Hinfahrt bekannt ist.</p>'}
+      </div>`;
+    return { arrive, endT, date, lateToday };
+  }
+
+  async function weather(el, t, date, a) {
+    const box = AP.$('#tWx', el);
+    const hp = AP.discover.highPoint(t);
+    try {
+      const w = await AP.weather.hourly(hp, t.max, date);
+      let fromHr = a?.arrive ? a.arrive.getHours() : 9;
+      if (fromHr > 14 || fromHr < 6) fromHr = 9;
+      const toHr = Math.min(21, fromHr + Math.ceil((AP.data.time(t) * 1.2) / 60));
+      const v = AP.weather.verdict(w.hours, fromHr, toHr);
+      if (!v) throw new Error('kein Wetter');
+      const lvl = { g: ['Gute Bedingungen', 'g'], y: ['Mit Vorsicht', 'y'], r: ['Eher verschieben', 'r'] }[v?.level || 'y'];
+      const mid = w.hours.find((h) => h.hr === Math.round((fromHr + toHr) / 2)) || w.hours[12];
+      const sunset = w.sunset ? new Date(w.sunset) : null;
+      const latest = sunset ? new Date(sunset.getTime() - AP.data.time(t) * 1.2 * 60e3 - 30 * 60e3) : null;
+      box.innerHTML = `
+        <div class="card">
+          <div class="wx-verdict">${AP.wxIcon(mid?.code)}<div class="grow"><div class="row" style="gap:8px"><span class="ampel ${lvl[1]}"></span><b>${lvl[0]}</b></div>
+            <div class="muted">${AP.esc((v?.reasons || []).join(' · '))}</div></div></div>
+          <div class="label">Am höchsten Punkt (${AP.fmtNum(t.max)} m), ${fromHr}–${toHr} Uhr markiert</div>
+          <div class="hours">${w.hours.filter((h) => h.hr >= 6 && h.hr <= 21).map((h) => `<div class="hour ${h.hr >= fromHr && h.hr <= toHr ? 'walk' : ''}"><span class="num">${h.hr}h</span>${AP.wxIcon(h.code)}<b class="num">${Math.round(h.temp)}°</b><span class="num hr-pp">${AP.ic('drop', 12)}${Math.round(h.pp ?? 0)}%</span><span class="num muted hr-g">${AP.ic('wind', 12)}${Math.round(h.gust ?? 0)}</span></div>`).join('')}</div>
+          <div class="grid2" style="margin-top:12px">
+            <div><div class="muted">Temperatur</div><b class="num">${Math.round(v.tmin)}° bis ${Math.round(v.tmax)}°</b></div>
+            <div><div class="muted">Nullgradgrenze</div><b class="num">${v.fl < 9000 ? AP.fmtNum(Math.round(v.fl / 50) * 50) + ' m' : '–'}</b></div>
+            <div><div class="muted">Sonnenuntergang</div><b class="num">${sunset ? AP.fmtTime(sunset) : '–'}</b></div>
+            <div><div class="muted">Spätestens los</div><b class="num">${latest ? AP.fmtTime(latest) : '–'}</b></div>
+          </div>
+          ${w.uv >= 6 ? `<div class="notice warn" style="margin-top:10px">${AP.ic('sun')}<span>Hoher UV-Index (${Math.round(w.uv)}): Sonnenschutz und Hut mitnehmen.</span></div>` : ''}
+          ${!t.winter && v.fl < (t.max || 0) + 200 ? `<div class="notice warn" style="margin-top:10px">${AP.ic('snow')}<span>Die Nullgradgrenze liegt nahe am höchsten Punkt. Glatte Stellen oder Schnee möglich.</span></div>` : ''}
+          <p class="muted" style="margin:10px 0 0">Prognose: MeteoSchweiz-Modell ICON-CH über Open-Meteo, für ${AP.fmtNum(t.max)} m Höhe gerechnet.</p>
+        </div>`;
+      T.cur.wx = { verdict: v, uv: w.uv, fl: v.fl };
+    } catch {
+      box.innerHTML = `<div class="card muted">Wetter gerade nicht verfügbar. Bitte vor dem Start auf MeteoSchweiz prüfen.</div>`;
+    }
+  }
+
+  T.gpx = (t, coords, prof) => {
+    const pts = prof && prof.length > 2 ? prof.map((p) => `<trkpt lat="${p.ll[1].toFixed(6)}" lon="${p.ll[0].toFixed(6)}"><ele>${Math.round(p.h)}</ele></trkpt>`) : coords.map((c) => `<trkpt lat="${c[1].toFixed(6)}" lon="${c[0].toFixed(6)}"></trkpt>`);
+    const xml = `<?xml version="1.0" encoding="UTF-8"?>\n<gpx version="1.1" creator="AlpenPfad" xmlns="http://www.topografix.com/GPX/1/1"><trk><name>${AP.esc(t.name)}</name><trkseg>${pts.join('')}</trkseg></trk></gpx>`;
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob([xml], { type: 'application/gpx+xml' }));
+    a.download = t.name.replace(/[^\wäöüÄÖÜ -]/g, '').trim().replace(/\s+/g, '-') + '.gpx';
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+  };
+})();

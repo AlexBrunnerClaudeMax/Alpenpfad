@@ -1,0 +1,110 @@
+/* AlpenPfad: Nebel- und Schneekacheln im Hintergrund rechnen (Web Worker), damit die Karte flüssig bleibt */
+'use strict';
+const tLon = (x, z) => (x / 2 ** z) * 360 - 180;
+const tLat = (y, z) => { const n = Math.PI - (2 * Math.PI * y) / 2 ** z; return (180 / Math.PI) * Math.atan(Math.sinh(n)); };
+const smooth = (a, b, v) => { const t = Math.max(0, Math.min(1, (v - a) / (b - a))); return t * t * (3 - 2 * t); };
+const regionW = (lat, lon) => (lon > 8.35 && lat < 46.42 ? smooth(46.22, 46.42, lat) : 1) * (lon > 9.7 && lat < 46.6 ? 0 : 1) * (lon < 7.4 && lat < 46.4 ? smooth(46.15, 46.4, lat) : 1);
+const demCache = new Map();
+function dem(z, x, y) {
+  const k = z + '/' + x + '/' + y;
+  if (demCache.has(k)) { const v = demCache.get(k); demCache.delete(k); demCache.set(k, v); return v; }
+  const p = (async () => {
+    const r = await fetch(`https://tiles.mapterhorn.com/${z}/${x}/${y}.webp`, { mode: 'cors' });
+    if (!r.ok) throw new Error('HTTP ' + r.status);
+    const bmp = await createImageBitmap(await r.blob(), { colorSpaceConversion: 'none', premultiplyAlpha: 'none' });
+    const c = new OffscreenCanvas(bmp.width, bmp.height), cx = c.getContext('2d', { willReadFrequently: true });
+    cx.drawImage(bmp, 0, 0);
+    const d = cx.getImageData(0, 0, bmp.width, bmp.height).data, w = bmp.width;
+    // Höhen einmal entpacken (spart pro Kachel viel Rechenzeit)
+    const e = new Float32Array(w * w);
+    for (let i = 0; i < w * w; i++) e[i] = d[i * 4] * 256 + d[i * 4 + 1] + d[i * 4 + 2] / 256 - 32768;
+    return { e, w };
+  })();
+  p.catch(() => demCache.delete(k));
+  demCache.set(k, p);
+  if (demCache.size > 30) demCache.delete(demCache.keys().next().value);
+  return p;
+}
+let grid = null;
+const G = { w: 5.8, e: 10.6, s: 45.75, n: 47.9, d: 0.05 };
+const lineAt = (lat, lon) => {
+  const { g, nx, ny } = grid;
+  const fx = Math.max(0, Math.min(nx - 1.001, (lon - G.w) / G.d)), fy = Math.max(0, Math.min(ny - 1.001, (G.n - lat) / G.d));
+  const i = Math.floor(fx), j = Math.floor(fy), tx = fx - i, ty = fy - j;
+  const a = g[j * nx + i] * (1 - tx) + g[j * nx + i + 1] * tx, b = g[(j + 1) * nx + i] * (1 - tx) + g[(j + 1) * nx + i + 1] * tx;
+  return a * (1 - ty) + b * ty;
+};
+async function base(z, x, y) {
+  const zz = Math.min(z, 12), k = 2 ** (z - zz), bx = Math.floor(x / k), by = Math.floor(y / k);
+  const { e, w } = await dem(zz, bx, by);
+  const sub = w / k;
+  return { e, w, sub, ox0: (x - bx * k) * sub, oy0: (y - by * k) * sub, zz };
+}
+async function fog(z, x, y, top, S) {
+  const { e, w, sub, ox0, oy0 } = await base(z, x, y);
+  const img = new ImageData(S, S), D = img.data;
+  const size = 40075016.7 / 2 ** z, pxM = size / S;
+  // feines Muster nur, wenn ein Pixel klein genug ist (sonst entsteht ein grobes Punktmuster)
+  const na = smooth(900, 150, pxM), nb = smooth(300, 60, pxM);
+  const lats = new Float32Array(S); for (let py = 0; py < S; py++) lats[py] = tLat(y + (py + 0.5) / S, z);
+  for (let py = 0; py < S; py++) {
+    const lat = lats[py], sy = Math.min(w - 1, Math.floor(oy0 + ((py + 0.5) / S) * sub));
+    for (let px = 0; px < S; px++) {
+      const lon = tLon(x + (px + 0.5) / S, z);
+      const rw = regionW(lat, lon);
+      if (rw <= 0) continue;
+      const sx = Math.min(w - 1, Math.floor(ox0 + ((px + 0.5) / S) * sub));
+      const h = e[sy * w + sx];
+      const wx = (x + px / S) * size, wy = (y + py / S) * size;
+      const n = 0.5 + na * 0.25 * Math.sin(wx * 0.00071 + wy * 0.00043) * Math.cos(wy * 0.00057 - wx * 0.00019) + nb * 0.12 * Math.sin(wx * 0.0021 - wy * 0.0016 + 1.3);
+      const edge = top + (n - 0.5) * 90;
+      const a = smooth(edge + 40, edge - 110, h) * rw;
+      if (a <= 0.01) continue;
+      const o = (py * S + px) * 4, depth = Math.min(1, Math.max(0, (edge - h) / 600));
+      const c = 246 - depth * 14 + (n - 0.5) * 10;
+      D[o] = c; D[o + 1] = c + 2; D[o + 2] = c + 6; D[o + 3] = Math.round(a * (205 + n * 40));
+    }
+  }
+  return img;
+}
+async function snow(z, x, y, S) {
+  const { e, w, sub, ox0, oy0, zz } = await base(z, x, y);
+  const img = new ImageData(S, S), D = img.data;
+  const latC = tLat(y + 0.5, z), pxM = (40075016.7 * Math.cos((latC * Math.PI) / 180)) / (2 ** zz * w);
+  const E = (sx, sy) => e[Math.max(0, Math.min(w - 1, sy)) * w + Math.max(0, Math.min(w - 1, sx))];
+  const st = Math.max(1, Math.round(sub / S * 2));
+  const N = 9, lg = new Float32Array(N * N);
+  for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) lg[j * N + i] = lineAt(tLat(y + j / (N - 1), z), tLon(x + i / (N - 1), z));
+  for (let py = 0; py < S; py++) {
+    const v = py / S, fy = v * (N - 1), j0 = Math.min(N - 2, Math.floor(fy)), ty = fy - j0, sy = Math.floor(oy0 + v * sub);
+    for (let px = 0; px < S; px++) {
+      const u = px / S, fx = u * (N - 1), i0 = Math.min(N - 2, Math.floor(fx)), tx = fx - i0;
+      const line = (lg[j0 * N + i0] * (1 - tx) + lg[j0 * N + i0 + 1] * tx) * (1 - ty) + (lg[(j0 + 1) * N + i0] * (1 - tx) + lg[(j0 + 1) * N + i0 + 1] * tx) * ty;
+      const sx = Math.floor(ox0 + u * sub), h = E(sx, sy);
+      if (h < line - 150) continue;
+      const dzdx = (E(sx + st, sy) - E(sx - st, sy)) / (2 * st * pxM), dzdy = (E(sx, sy - st) - E(sx, sy + st)) / (2 * st * pxM);
+      const slope = Math.hypot(dzdx, dzdy), north = -dzdy / (slope + 1e-6);
+      const a = smooth(-60, 90, h - (line - north * 80)) * (1 - smooth(0.75, 1.2, slope));
+      if (a <= 0.02) continue;
+      const inv = 1 / Math.sqrt(dzdx * dzdx + dzdy * dzdy + 1), light = Math.max(0, (-dzdx * 0.45 + dzdy * 0.55 + 0.7) * inv);
+      const o = (py * S + px) * 4, c = 205 + 50 * Math.min(1, light);
+      D[o] = c - 6; D[o + 1] = c - 2; D[o + 2] = Math.min(255, c + 8); D[o + 3] = Math.round(a * 225);
+    }
+  }
+  return img;
+}
+const canvas = {};
+async function encode(img) {
+  const S = img.width; const c = canvas[S] ||= new OffscreenCanvas(S, S);
+  c.getContext('2d').putImageData(img, 0, 0);
+  return (await c.convertToBlob({ type: 'image/png' })).arrayBuffer();
+}
+self.onmessage = async (ev) => {
+  const m = ev.data;
+  if (m.grid) { grid = m.grid; return; }
+  try {
+    const img = m.kind === 'fog' ? await fog(m.z, m.x, m.y, m.top, m.S) : await snow(m.z, m.x, m.y, m.S);
+    const buf = await encode(img);
+    self.postMessage({ id: m.id, buf }, [buf]);
+  } catch (e) { self.postMessage({ id: m.id, err: String(e) }); }
+};

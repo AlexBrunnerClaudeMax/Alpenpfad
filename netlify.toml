@@ -1,0 +1,44 @@
+"$schema" = "https://open-api.netlify.com/netlify.schema.json"
+
+[build]
+  publish = "."
+
+[functions]
+  directory = "netlify/functions"
+  node_bundler = "esbuild"
+
+# Service Worker, Manifest & Startseite nie dauerhaft cachen, damit App-Updates sofort ankommen!
+[[headers]]
+  for = "/sw.js"
+  [headers.values]
+  Cache-Control = "no-cache, no-store, must-revalidate"
+
+[[headers]]
+  for = "/manifest.json"
+  [headers.values]
+  Cache-Control = "no-cache, must-revalidate"
+  Content-Type = "application/manifest+json; charset=utf-8"
+
+[[headers]]
+  for = "/index.html"
+  [headers.values]
+  Cache-Control = "no-cache, must-revalidate"
+
+[[headers]]
+  for = "/data/*"
+  [headers.values]
+  Cache-Control = "public, max-age=86400, stale-while-revalidate=86400"
+
+[[headers]]
+  for = "/icons/*"
+  [headers.values]
+  Cache-Control = "public, max-age=604800"
+
+# Globale Sicherheits-Header fuer Produktion (HTTPS PWA)
+[[headers]]
+  for = "/*"
+  [headers.values]
+  X-Content-Type-Options = "nosniff"
+  X-Frame-Options = "SAMEORIGIN"
+  Referrer-Policy = "strict-origin-when-cross-origin"
+  Permissions-Policy = "geolocation=(self), accelerometer=(self), gyroscope=(self), magnetometer=(self)"

@@ -1,0 +1,123 @@
+/* Daten: offizielle SchweizMobil-Routen (vorberechnet) und Orte */
+(function () {
+  'use strict';
+  const AP = window.AP;
+  const D = (AP.data = { tours: [], byKey: new Map(), poi: null, ready: null });
+
+  function parseTitle(t) {
+    t = String(t || '').trim();
+    const i = t.indexOf(' (');
+    if (i > 0 && t.endsWith(')')) {
+      const name = t.slice(0, i);
+      const inner = t.slice(i + 2, -1);
+      const parts = inner.split(' - ');
+      if (parts.length === 2) return { name, from: parts[0].trim(), to: parts[1].trim() };
+      return { name, from: inner, to: '' };
+    }
+    const p = t.split(/\s*[–-]\s*/);
+    return { name: t, from: p[0] || '', to: p[p.length - 1] || '' };
+  }
+
+  // kodierte Linie (Google-Polyline) entpacken
+  function dec(s, prec) {
+    const f = Math.pow(10, prec), out = []; let i = 0, la = 0, lo = 0;
+    while (i < s.length) {
+      for (let k = 0; k < 2; k++) {
+        let b, sh = 0, r = 0;
+        do { b = s.charCodeAt(i++) - 63; r |= (b & 0x1f) << sh; sh += 5; } while (b >= 0x20);
+        const d = r & 1 ? ~(r >> 1) : r >> 1;
+        if (k === 0) la += d; else lo += d;
+      }
+      out.push([lo / f, la / f]);
+    }
+    return out;
+  }
+  D.dec = dec;
+  function enrich(r) {
+    if (r.gc) { r.g = dec(r.gc, 4); delete r.gc; } else if (!r.g) r.g = [];
+    if (r.es === 1) r.es = r.ss;
+    if (r.l === 'rt' && r.ss) r.desc = 'Start und Ziel bei ' + r.ss.name;
+    const sac = r.l === 'sk' || r.l === 'sx';
+    const gen = r.l === 'zg' || r.l === 'bb' || r.l === 'rt';
+    const tt = sac || r.l === 'gw' || gen ? { name: r.t, from: '', to: '' } : parseTitle(r.t);
+    const kind = r.l === 'w' || r.l === 'gw' || gen ? 'hike' : r.l === 'ww' ? 'winterhike' : r.l === 'sk' ? 'skitour' : 'snowshoe';
+    let scope = '';
+    if (r.l === 'w') scope = r.nr <= 7 ? 'National' : r.nr < 100 ? 'Regional' : 'Lokal';
+    const src = r.l === 'gw' ? 'Geoweg' : sac ? 'SAC' : gen ? 'Vorschlag' : 'SchweizMobil';
+    // Anstrengung als Leistungskilometer (km + 1 km je 100 Hm Aufstieg + 1 km je 150 Hm Abstieg)
+    const lkm = r.km + r.up / 100 + r.dn / 150;
+    const effort = lkm < 10 ? 1 : lkm < 18 ? 2 : lkm < 26 ? 3 : 4;
+    return {
+      ...r,
+      key: r.l + ':' + r.id,
+      kind,
+      scope,
+      name: tt.name,
+      from: r.desc || sac ? '' : tt.from,
+      to: r.desc || sac ? '' : tt.to,
+      src, sac,
+      fromTo: sac || gen ? (r.desc || '') : r.l === 'gw' ? (r.area ? 'Start bei ' + r.area : '') :
+        r.desc || (tt.to && tt.to !== tt.from ? `${tt.from} → ${tt.to}` : tt.from + (r.loop ? ' (Rundweg)' : '')),
+      lkm,
+      effort,
+      effortText: ['', 'leicht', 'mittel', 'anstrengend', 'sehr anstrengend'][effort],
+      winter: kind !== 'hike'
+    };
+  }
+
+  // Touren in drei Dateien: Sommer, Winter, Skitouren (nur laden, was gebraucht wird)
+  const FILES = { summer: 'data/tours.json', winter: 'data/tours-winter.json', ski: 'data/tours-ski.json' };
+  const loaded = {};
+  const base = (async () => {
+    const [poi, sights] = await Promise.all([
+      fetch('data/poi.json').then((r) => r.json()).catch(() => null),
+      fetch('data/sights.json').then((r) => r.json()).catch(() => [])
+    ]);
+    D.sights = sights;
+    D.sightById = new Map(sights.map((s) => [s.id, s]));
+    AP.map.whenReady(() => AP.map.setData('sights', AP.map.fc(sights.map((s) => ({ type: 'Feature', geometry: { type: 'Point', coordinates: s.ll }, properties: { id: s.id, name: s.name, rank: s.rank } })))));
+    D.poi = poi;
+  })();
+  D.load = (name) => (loaded[name] ||= (async () => {
+    const cat = await fetch(FILES[name]).then((r) => r.json()).catch(() => []);
+    await base;
+    const add = cat.map(enrich).filter((t) => t.min > 0 && t.km > 0.3);
+    D.tours = D.tours.concat(add);
+    add.forEach((t) => D.byKey.set(t.key, t));
+    AP.emit('data', D);
+    return D;
+  })());
+  // Aktuelle Saison zuerst; der Rest folgt im Hintergrund
+  Object.defineProperty(D, 'ready', { get: () => D.load(AP.settings.season === 'winter' ? 'winter' : 'summer') });
+  Object.defineProperty(D, 'all', { get: () => Promise.all(Object.keys(FILES).map(D.load)).then(() => D) });
+  // Datei zu einer Tour (nur diese laden, nicht alle)
+  const fileOf = (l) => (l === 'sk' ? 'ski' : ['ww', 'sn', 'sx'].includes(l) ? 'winter' : 'summer');
+  D.loadFor = (key) => (key && !String(key).startsWith('own') ? D.load(fileOf(String(key).split(':')[0])) : D.ready);
+  // genaue Linie erst bei Bedarf (eigene Datei je Saison)
+  const geo = {};
+  D.fine = async (t) => {
+    if (!t || t.own) return t?.coords || t?.g;
+    const f = fileOf(t.l);
+    geo[f] ||= fetch(FILES[f].replace('.json', '-geo.json')).then((r) => r.json()).catch(() => ({}));
+    const s = (await geo[f])[t.l + ':' + t.id];
+    return s ? dec(s, 5) : t.g;
+  };
+
+  D.get = (key) => D.byKey.get(key) || AP.store.get('own', []).find((t) => t.key === key) || null;
+  // Gehzeit mit persönlichem Tempo (zügig 0.8, normal 1, gemütlich 1.25)
+  D.time = (t) => Math.round((t?.min || 0) * AP.settings.tempo);
+  D.near = (ll, maxM, list) => list.map((x) => ({ x, d: AP.dist(ll, x.ll || x.s) })).filter((o) => o.d <= maxM).sort((a, b) => a.d - b.d);
+
+  // Hütten in der Nähe einer Linie (für Tourdetails)
+  D.hutsNear = (coords, maxM = 400) => {
+    if (!D.poi) return [];
+    const out = [];
+    for (const h of D.poi.huts) {
+      const p = [h[2], h[1]];
+      let best = Infinity;
+      for (const c of coords) { const d = AP.dist(p, c); if (d < best) best = d; if (best < 60) break; }
+      if (best <= maxM) out.push({ name: h[0], lat: h[1], lon: h[2], ele: h[3], type: h[4], web: h[5], d: best });
+    }
+    return out.slice(0, 6);
+  };
+})();

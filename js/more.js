@@ -1,0 +1,85 @@
+/* Karte-Tab, Mehr-Menü, Info-Seiten */
+(function () {
+  'use strict';
+  const AP = window.AP;
+  const MO = (AP.more = {});
+
+  MO.mapView = async (el) => {
+    const winter = AP.settings.season === 'winter';
+    el.innerHTML = `
+      <button class="btn block" id="qTours">${AP.ic('walk', 18)} ${AP.map.showAll ? 'Touren ausblenden' : 'Alle Touren auf der Karte'}</button>
+      <p class="muted" style="margin:8px 2px 0;font-size:12.5px">Lange auf die Karte drücken: Infos zu jedem Ort.</p>`;
+    const re = () => MO.mapView(el);
+    AP.$('#qTours', el).onclick = () => { AP.map.showAll = !AP.map.showAll; showTours(); re(); };
+    const showTours = async () => { await AP.data.ready; if (AP.app.view !== 'map') return; AP.map.showTours(AP.map.showAll ? AP.data.tours.filter((t) => t.winter === winter) : []); };
+    AP.map.clearRoute();
+    showTours();
+  };
+
+  MO.render = (el) => {
+    const winter = AP.settings.season === 'winter';
+    el.innerHTML = `
+      <h1>Mehr</h1>
+      <div class="grid2" style="margin-top:12px">
+        <button class="tile" data-go="ai">${AP.ic('spark')}<div><b>Planungs-KI</b><small>Frag einfach</small></div></button>
+        <button class="tile" data-go="webcams">${AP.ic('camera')}<div><b>Webcams</b><small>Live-Bilder</small></div></button>
+        ${winter ? `<button class="tile" data-go="avalanche">${AP.ic('avalanche')}<div><b>Lawinenlage</b><small>SLF-Bulletin heute</small></div></button>` : ''}
+      </div>
+      <div class="label">App</div>
+      <div class="card">
+        <button class="list-item" id="mSeason"><div class="li-ic">${AP.ic(winter ? 'snow' : 'sun')}</div><div class="grow"><b>Saison: ${winter ? 'Winter' : 'Sommer'}</b><small>Antippen zum Wechseln</small></div></button>
+        <button class="list-item" id="mOrigin"><div class="li-ic">${AP.ic('home')}</div><div class="grow"><b>Startort</b><small>${AP.esc(AP.settings.origin?.name || 'nicht gewählt')}</small></div></button>
+        <button class="list-item" id="mInstall"><div class="li-ic">${AP.ic('down')}</div><div class="grow"><b>App installieren</b><small>Auf Startbildschirm oder Computer</small></div></button>
+        <button class="list-item" id="mHelp"><div class="li-ic">${AP.ic('info')}</div><div class="grow"><b>So funktioniert's</b><small>Kurz erklärt</small></div></button>
+      </div>
+      <div class="label">Rechtliches</div>
+      <div class="card">
+        <button class="list-item" data-legal="impressum"><div class="grow"><b>Impressum</b></div>${AP.ic('next', 18)}</button>
+        <button class="list-item" data-legal="privacy"><div class="grow"><b>Datenschutz</b></div>${AP.ic('next', 18)}</button>
+        <button class="list-item" data-legal="disclaimer"><div class="grow"><b>Haftung und Eigenverantwortung</b></div>${AP.ic('next', 18)}</button>
+        <button class="list-item" data-legal="sources"><div class="grow"><b>Datenquellen</b></div>${AP.ic('next', 18)}</button>
+      </div>
+      <p class="muted" style="text-align:center;margin-top:16px">AlpenPfad Schweiz ${AP.VERSION}</p>`;
+    AP.$('#mSeason', el).onclick = () => { AP.settings.season = winter ? 'summer' : 'winter'; MO.render(el); };
+    AP.$('#mOrigin', el).onclick = () => AP.discover.pickOrigin(() => MO.render(el));
+    AP.$('#mInstall', el).onclick = MO.install;
+    AP.$('#mHelp', el).onclick = MO.help;
+    AP.$$('[data-legal]', el).forEach((b) => (b.onclick = () => MO.legal(b.dataset.legal)));
+  };
+
+  MO.radarView = (el) => {
+    el.innerHTML = `<button class="back" data-back>${AP.ic('back', 18)} Zurück</button><h1>Regen: Radar und Prognose</h1>
+      <p class="sub">Links die letzte Stunde vom Radar, danach die Prognose des MeteoSchweiz-Modells für die nächsten 48 Stunden. Regler ziehen oder ▶ antippen.</p>
+      <div class="card"><div class="row">${AP.ic('info')}<span class="muted">Blau = Regen (hell schwach, dunkel kräftig), gelb bis rot = Starkregen, violett = Schnee.</span></div></div>`;
+    AP.$('[data-back]', el).onclick = () => history.back();
+    if (!AP.radar.on) AP.radar.toggle(true);
+    AP.panel.set('peek');
+  };
+
+  MO.install = () => {
+    if (MO.deferred) { MO.deferred.prompt(); MO.deferred = null; return; }
+    AP.modal(`<div class="row" style="justify-content:space-between;margin-bottom:8px"><h2 style="margin:0">App installieren</h2><button data-close>${AP.ic('close')}</button></div>
+      <div class="card"><b>iPhone (Safari)</b><p class="muted">Teilen-Knopf antippen, dann «Zum Home-Bildschirm».</p></div>
+      <div class="card"><b>Android (Chrome)</b><p class="muted">Menü ⋮ antippen, dann «App installieren».</p></div>
+      <div class="card"><b>Computer (Chrome oder Edge)</b><p class="muted">Rechts in der Adresszeile auf das Installieren-Symbol klicken.</p></div>
+      <p class="muted">Die installierte App holt sich neue Versionen automatisch.</p>`);
+  };
+  window.addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); MO.deferred = e; });
+
+  MO.help = () => AP.modal(`<div class="row" style="justify-content:space-between;margin-bottom:8px"><h2 style="margin:0">So funktioniert's</h2><button data-close>${AP.ic('close')}</button></div>
+    <div class="card"><b>1 · Wohin?</b><p class="muted">Unter Entdecken Startort, Tag, Gehzeit und maximale Anreise wählen. Du siehst passende offizielle Wanderrouten, sortiert nach ÖV-Anreise und Wetter.</p></div>
+    <div class="card"><b>2 · Strecke und Anreise prüfen</b><p class="muted">Höhenprofil, Sperrungen, schnellste Verbindung hin und zurück.</p></div>
+    <div class="card"><b>3 · Wetter und Sicherheit</b><p class="muted">Stündliches Bergwetter im Zeitfenster deiner Wanderung, Nullgradgrenze, im Winter die Lawinenlage.</p></div>
+    <div class="card"><b>4 · Packen und los</b><p class="muted">«Tour passt» erstellt eine Packliste für genau diese Tour. Unterwegs zeigt die App, wie weit es noch ist.</p></div>
+    <div class="notice danger" style="margin-top:10px">${AP.ic('sos')}<span>Der rote Notruf-Knopf unten ist immer da.</span></div>`);
+
+  MO.legal = (k) => {
+    const B = {
+      impressum: ['Impressum', `<div class="card"><b>Verantwortlich</b><p class="muted" style="line-height:1.7">Alex Brunner<br>Breitistrasse 60, 8421 Dättlikon, Schweiz<br>E-Mail: <a href="mailto:alex.brunner464@gmail.com">alex.brunner464@gmail.com</a><br>Telefon: <a href="tel:+41774597708">+41 77 459 77 08</a></p></div>`],
+      privacy: ['Datenschutz', `<div class="card"><p class="muted">AlpenPfad speichert Startort, gewählte Tour und Packliste nur lokal auf deinem Gerät. Es gibt kein Konto, kein Tracking und keine Werbung. Dein GPS-Standort verlässt das Gerät nicht, ausser du teilst ihn im Notruf-Fenster selbst.</p><p class="muted">Beim Laden von Karten, Routen, Wetter und Fahrplan wird deine IP-Adresse technisch bedingt an die Datenanbieter übermittelt (swisstopo/geo.admin.ch, Mapterhorn, Open-Meteo, transport.opendata.ch, SLF, RainViewer). Für die ÖV-Suche wird der gewählte Startort übermittelt.</p><p class="muted">Kontakt und Auskunft: Alex Brunner, Breitistrasse 60, 8421 Dättlikon, <a href="mailto:alex.brunner464@gmail.com">alex.brunner464@gmail.com</a>. Daten löschen: Browserdaten dieser Seite löschen.</p></div>`],
+      disclaimer: ['Haftung', `<div class="card"><p class="muted">Routen, Gehzeiten, Wetter, Fahrplan und Lawineninfos sind Planungshilfen. Sie ersetzen nicht die eigene Beurteilung vor Ort, offizielle Sperrungen, das SLF-Lawinenbulletin, Erfahrung und gute Ausrüstung. Keine Gewähr für Vollständigkeit und Aktualität.</p><p><b>Im Notfall: Rega 1414 oder 112.</b></p></div>`],
+      sources: ['Datenquellen', `<div class="card"><p class="muted" style="line-height:1.7">Wanderrouten, Winterwander- und Schneeschuhwege, Sperrungen: SchweizMobil / ASTRA über geo.admin.ch<br>Karten, Höhenprofil, Haltestellen: swisstopo, BAV (geo.admin.ch)<br>3D-Gelände: Mapterhorn<br>Fahrplan: transport.opendata.ch<br>Wetter: Open-Meteo (CC BY 4.0)<br>Regenradar: RainViewer<br>Lawinenbulletin: WSL-Institut SLF (CC BY 4.0)<br>Hütten und Gipfel: Wikidata (CC0)<br>Kartenbibliothek: MapLibre GL JS</p></div>`]
+    }[k];
+    AP.modal(`<div class="row" style="justify-content:space-between;margin-bottom:8px"><h2 style="margin:0">${B[0]}</h2><button data-close>${AP.ic('close')}</button></div>${B[1]}`);
+  };
+})();

@@ -1,0 +1,77 @@
+/* Packliste: entsteht aus der gewählten Tour (Dauer, Höhe, Wetter, Saison) */
+(function () {
+  'use strict';
+  const AP = window.AP;
+  const P = (AP.pack = {});
+
+  P.build = (t, wx) => {
+    const h = t.min / 60;
+    const items = [];
+    const add = (group, name, why) => items.push({ group, name, why: why || '' });
+    const winter = t.winter;
+    const tmin = wx?.verdict?.tmin;
+    const water = Math.max(0.5, Math.round((h * 0.45 + (winter ? 0 : 0.3)) * 2) / 2);
+
+    add('Basis', 'Rucksack');
+    add('Basis', `Wasser, ${String(water).replace('.', ',')} Liter`, `für ${AP.fmtMin(t.min)} Gehzeit`);
+    add('Basis', h > 3 ? 'Proviant für unterwegs' : 'Snack / Riegel');
+    add('Basis', 'ÖV-Billett, Halbtax oder GA');
+    add('Basis', 'Handy geladen' + (h > 4 ? ' und Powerbank' : ''), h > 4 ? 'lange Tour, GPS braucht Strom' : '');
+    add('Basis', 'Kleine Erste-Hilfe-Apotheke und Blasenpflaster');
+    add('Basis', 'Ausweis und etwas Bargeld', 'Hütten und Bergbahnen oft ohne Karte');
+
+    if (winter) {
+      add('Kleidung', 'Warme, wasserdichte Winterschuhe');
+      add('Kleidung', 'Zwiebelprinzip: Funktionsshirt, Fleece, Daunen- oder Isojacke');
+      add('Kleidung', 'Wasserdichte Jacke und Hose');
+      add('Kleidung', 'Mütze, warme Handschuhe und Ersatzhandschuhe');
+      add('Kleidung', 'Gamaschen', 'gegen Schnee im Schuh');
+      add('Ausrüstung', 'Sonnenbrille und Sonnencreme', 'Schnee reflektiert stark');
+      add('Ausrüstung', 'Thermoskanne mit warmem Tee');
+      add('Ausrüstung', 'Stöcke mit Schneetellern');
+      if (t.kind === 'snowshoe') {
+        add('Ausrüstung', 'Schneeschuhe (oft im Sportgeschäft vor Ort zu mieten)');
+        add('Sicherheit', 'Nur auf dem signalisierten Trail bleiben', 'abseits davon braucht es LVS, Schaufel und Sonde und Lawinenwissen');
+      }
+      add('Sicherheit', 'Lawinenbulletin am Vorabend und am Morgen prüfen');
+    } else {
+      const alpine = (t.max || 0) >= 2000 || t.up >= 700;
+      add('Kleidung', alpine ? 'Wanderschuhe mit gutem Profil, knöchelhoch' : 'Bequeme Wanderschuhe', alpine ? `bis ${AP.fmtNum(t.max)} m und ${AP.fmtNum(t.up)} m Aufstieg` : '');
+      add('Kleidung', 'Regenjacke', 'Wetter in den Bergen ändert schnell');
+      if ((t.max || 0) >= 1600 || (tmin != null && tmin < 10)) add('Kleidung', 'Warme Zwischenschicht (Fleece)', tmin != null ? `oben ${Math.round(tmin)}° am kältesten` : `bis ${AP.fmtNum(t.max)} m`);
+      if ((t.max || 0) >= 2400 || (tmin != null && tmin < 5)) add('Kleidung', 'Mütze und dünne Handschuhe');
+      add('Kleidung', 'Ersatz-T-Shirt');
+      if ((t.max || 0) >= 1500 || (wx?.uv ?? 0) >= 5) add('Ausrüstung', 'Sonnencreme, Sonnenbrille und Hut', wx?.uv ? `UV-Index ${Math.round(wx.uv)}` : 'Sonne ist in der Höhe stärker');
+      if (t.dn >= 700 || t.up >= 900) add('Ausrüstung', 'Wanderstöcke', `${AP.fmtNum(t.dn)} m Abstieg schonen die Knie`);
+      if (h >= 6) add('Ausrüstung', 'Stirnlampe', 'lange Tour, Reserve bei Verspätung');
+      if (wx?.verdict?.level !== 'g') add('Ausrüstung', 'Rucksack-Regenhülle');
+    }
+    add('Sicherheit', 'Jemandem sagen, welche Tour du machst');
+    add('Sicherheit', 'Notruf: Rega 1414, Notruf 112 (Handy hat in der App einen Notruf-Knopf)');
+    return items;
+  };
+
+  P.render = (box, plan) => {
+    const done = new Set(plan.packed || []);
+    const groups = {};
+    plan.items.forEach((it, i) => (groups[it.group] = groups[it.group] || []).push({ ...it, i }));
+    const pct = Math.round((done.size / plan.items.length) * 100);
+    box.innerHTML = `
+      <div class="row" style="justify-content:space-between;margin-bottom:6px"><b>${done.size} von ${plan.items.length} gepackt</b><span class="muted num">${pct} %</span></div>
+      <div class="progress"><i style="width:${pct}%"></i></div>
+      ${Object.entries(groups).map(([g, list]) => `<div class="label">${AP.esc(g)}</div><div class="card" style="padding:4px 14px">${list.map((it) => `
+        <label class="pack-item ${done.has(it.i) ? 'done' : ''}"><input type="checkbox" data-i="${it.i}" ${done.has(it.i) ? 'checked' : ''}><span>${AP.esc(it.name)}${it.why ? `<br><em>${AP.esc(it.why)}</em>` : ''}</span></label>`).join('')}</div>`).join('')}
+      <div class="row" style="gap:8px;margin-top:12px"><input class="search grow" id="packAdd" placeholder="Eigenen Gegenstand hinzufügen"><button class="btn" id="packAddBtn" aria-label="Hinzufügen">${AP.ic('plus', 18)}</button></div>`;
+    AP.$$('input[type=checkbox]', box).forEach((c) => (c.onchange = () => {
+      const i = +c.dataset.i;
+      c.checked ? done.add(i) : done.delete(i);
+      plan.packed = [...done];
+      AP.mytour.save(plan);
+      AP.haptic(6);
+      P.render(box, plan);
+    }));
+    const addIt = () => { const v = AP.$('#packAdd', box).value.trim(); if (!v) return; plan.items.push({ group: 'Eigene', name: v }); AP.mytour.save(plan); P.render(box, plan); };
+    AP.$('#packAddBtn', box).onclick = addIt;
+    AP.$('#packAdd', box).onkeydown = (e) => { if (e.key === 'Enter') addIt(); };
+  };
+})();
