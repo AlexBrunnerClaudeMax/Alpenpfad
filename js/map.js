@@ -287,20 +287,28 @@
 
   M.init = () => {
     globalThis.__apLodScale = 1;
-    map = M.gl = new maplibregl.Map({
-      container: 'map',
-      style: { version: 8, sources: {}, layers: [{ id: 'bg', type: 'background', paint: { 'background-color': '#E9EEEA' } }] },
-      center: [8.23, 46.45], zoom: 6.9, minZoom: 6.5, maxZoom: 18.5, maxPitch: 75,
-      maxBounds: [[3.5, 44.8], [13, 49]],
-      pixelRatio: Math.min(dpr, LOWEND ? 1.5 : 2, AP.store.get('pr', 9)),
-      maxTileCacheZoomLevels: MOBILE ? 3 : 5,
-      refreshExpiredTiles: false,
-      trackResize: true,
-      attributionControl: { compact: true },
-      fadeDuration: MOBILE ? 100 : 150,
-      cancelPendingTileRequestsWhileZooming: true,
-      dragRotate: true, touchPitch: true
-    });
+    try {
+      map = M.gl = new maplibregl.Map({
+        container: 'map',
+        style: { version: 8, sources: {}, layers: [{ id: 'bg', type: 'background', paint: { 'background-color': '#E9EEEA' } }] },
+        center: [8.23, 46.45], zoom: 6.9, minZoom: 6.5, maxZoom: 18.5, maxPitch: 75,
+        maxBounds: [[3.5, 44.8], [13, 49]],
+        pixelRatio: Math.min(dpr, LOWEND ? 1.5 : 2, AP.store.get('pr', 9)),
+        maxTileCacheZoomLevels: MOBILE ? 3 : 5,
+        refreshExpiredTiles: false,
+        trackResize: true,
+        attributionControl: { compact: true },
+        fadeDuration: MOBILE ? 100 : 150,
+        cancelPendingTileRequestsWhileZooming: true,
+        dragRotate: true, touchPitch: true
+      });
+    } catch (e) {
+      /* Ohne WebGL: App bleibt bedienbar (Touren, Wetter, Notruf), nur die Karte fehlt */
+      M.noGL = true;
+      const d = new Proxy(function () {}, { get: (t, k) => (k === 'then' || typeof k === 'symbol' ? undefined : k === 'loaded' || k === 'isStyleLoaded' ? () => false : k === 'valueOf' ? () => 0 : k === 'toString' ? () => '' : d), apply: () => d });
+      map = M.gl = d;
+      document.getElementById('map').innerHTML = '<div style="display:grid;place-items:center;height:100%;padding:24px;text-align:center;color:#55606A;font-size:15px">Die Karte braucht WebGL. Bitte Browser aktualisieren oder Hardware-Beschleunigung einschalten.</div>';
+    }
     map.touchZoomRotate.enableRotation();
     // Automatisch flüssig: ruckelt das Verschieben, wird die Karte etwas weniger fein gezeichnet (merkt sich das Handy)
     { let fr = [], raf = 0, last = 0, slow = 0;
