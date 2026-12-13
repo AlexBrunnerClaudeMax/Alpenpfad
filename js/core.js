@@ -3,7 +3,7 @@
   'use strict';
   const AP = (window.AP = window.AP || {});
   AP.isApk = location.host === 'appassets.androidplatform.net';
-  AP.VERSION = '3.3.0';
+  AP.VERSION = '3.4.0';
 
   AP.$ = (sel, root = document) => root.querySelector(sel);
   AP.$$ = (sel, root = document) => Array.from(root.querySelectorAll(sel));

@@ -4,15 +4,42 @@
   const AP = window.AP;
   const MO = (AP.more = {});
 
+  /* Karte-Tab: alle Kartenfunktionen an einem Ort (Kartenart + Ebenen als Symbol-Kacheln) */
   MO.mapView = async (el) => {
     const winter = AP.settings.season === 'winter';
+    const M = AP.map;
+    const bases = [['map', 'map', 'Landeskarte'], ['modern', 'compass', 'Modern'], ['photo', 'camera', 'Luftbild']];
+    const t = (id, on, ic, label) => `<label class="ltile"><input type="checkbox" id="${id}" ${on ? 'checked' : ''}><span class="lt-ic">${AP.ic(ic, 22)}</span><span>${label}</span></label>`;
     el.innerHTML = `
-      <button class="btn block" id="qTours">${AP.ic('walk', 18)} ${AP.map.showAll ? 'Touren ausblenden' : 'Alle Touren auf der Karte'}</button>
-      <p class="muted" style="margin:8px 2px 0;font-size:12.5px">Lange auf die Karte drücken: Infos zu jedem Ort.</p>`;
-    const re = () => MO.mapView(el);
-    AP.$('#qTours', el).onclick = () => { AP.map.showAll = !AP.map.showAll; showTours(); re(); };
-    const showTours = async () => { await AP.data.ready; if (AP.app.view !== 'map') return; AP.map.showTours(AP.map.showAll ? AP.data.tours.filter((t) => t.winter === winter) : []); };
-    AP.map.clearRoute();
+      <div class="base-pick" id="mvBase">${bases.map(([k, ic, l]) => `<button data-b="${k}" class="${M.base === k ? 'on' : ''}"><span class="bp-ic bp-${k}">${AP.ic(ic, 22)}</span><b>${l}</b></button>`).join('')}</div>
+      <div class="ltiles" style="margin-top:12px">
+        ${t('mvTours', M.showAll, 'route', 'Touren')}
+        ${t('mvTrails', M.overlays.trails, winter ? 'snowshoe' : 'walk', winter ? 'Winterwege' : 'Wanderwege')}
+        ${t('mvRadar', AP.radar?.on, 'radar', 'Regen')}
+        ${t('mvFog', AP.fog?.on, 'cloud', 'Nebel')}
+        ${t('mvSnow', AP.snow?.on, 'snow', 'Schnee')}
+        ${t('mvCams', AP.webcams?.on, 'camera', 'Webcams')}
+        ${winter ? t('mvSlf', AP.avalanche?.mapOn, 'avalanche', 'Lawinen') : ''}
+        ${t('mvSlope', M.overlays.slope, 'alert', 'Steile Hänge')}
+        ${t('mvOev', M.overlays.oev !== false, 'train', 'ÖV')}
+        ${t('mvSights', M.overlays.sights === true, 'star', 'Sehenswert')}
+      </div>
+      <p class="muted" style="margin:10px 2px 0;font-size:12.5px">Lange auf die Karte drücken: Infos zu jedem Ort.</p>`;
+    const showTours = async () => { await AP.data.ready; if (AP.app.view !== 'map') return; M.showTours(M.showAll ? AP.data.tours.filter((x) => x.winter === winter) : []); };
+    const save = () => { AP.store.set('overlays4', M.overlays); M.applyOverlays(); };
+    const on = (id, fn) => { const c = AP.$('#' + id, el); if (c) c.onchange = (e) => fn(e.target.checked); };
+    AP.$$('#mvBase button', el).forEach((b) => (b.onclick = () => { M.setBase(b.dataset.b); AP.$$('#mvBase button', el).forEach((x) => x.classList.toggle('on', x === b)); }));
+    on('mvTours', (v) => { M.showAll = v; showTours(); });
+    on('mvTrails', (v) => { M.overlays.trails = v; save(); });
+    on('mvOev', (v) => { M.overlays.oev = v; save(); });
+    on('mvSights', (v) => { M.overlays.sights = v; save(); });
+    on('mvSlope', (v) => { M.overlays.slope = v; save(); });
+    on('mvRadar', (v) => (v ? AP.app.go('radar') : AP.radar.toggle(false)));
+    on('mvFog', (v) => AP.fog.toggle(v));
+    on('mvSnow', (v) => AP.snow.toggle(v));
+    on('mvCams', (v) => AP.webcams.toggle(v));
+    on('mvSlf', (v) => AP.avalanche.toggleMap(v));
+    M.clearRoute();
     showTours();
   };
 

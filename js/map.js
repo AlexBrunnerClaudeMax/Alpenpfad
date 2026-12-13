@@ -411,7 +411,7 @@
     AP.$('#btnLocate').innerHTML = AP.ic('locate');
     AP.$('#btnLocate').onclick = () => M.locateBtn();
     AP.$('#btnLayers').innerHTML = AP.ic('layers');
-    AP.$('#btnLayers').onclick = () => M.layerSheet();
+    AP.$('#btnLayers').onclick = () => (AP.app.view === 'map' ? AP.panel.set('half') : AP.app.go('map'));
     AP.on('season', () => M.applyStyle());
   };
 
