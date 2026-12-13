@@ -359,6 +359,7 @@
     // Antippen: immer passende Infos
     map.on('click', (e) => {
       if (AP.app.view === 'radar') return AP.emit('radar:tap', [e.lngLat.lng, e.lngLat.lat]);
+      if (AP.street?.on) return AP.street.at([e.lngLat.lng, e.lngLat.lat]);
       if (AP.plan?.active) return AP.plan.tap([e.lngLat.lng, e.lngLat.lat]);
       M.stopOrbit();
       const pad = 12, box = [[e.point.x - pad, e.point.y - pad], [e.point.x + pad, e.point.y + pad]];

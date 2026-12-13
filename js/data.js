@@ -36,14 +36,13 @@
   function enrich(r) {
     if (r.gc) { r.g = dec(r.gc, 4); delete r.gc; } else if (!r.g) r.g = [];
     if (r.es === 1) r.es = r.ss;
-    if (r.l === 'rt' && r.ss) r.desc = 'Start und Ziel bei ' + r.ss.name;
     const sac = r.l === 'sk' || r.l === 'sx';
-    const gen = r.l === 'zg' || r.l === 'bb' || r.l === 'rt';
+    const gen = r.l === 'kl';
     const tt = sac || r.l === 'gw' || gen ? { name: r.t, from: '', to: '' } : parseTitle(r.t);
     const kind = r.l === 'w' || r.l === 'gw' || gen ? 'hike' : r.l === 'ww' ? 'winterhike' : r.l === 'sk' ? 'skitour' : 'snowshoe';
     let scope = '';
     if (r.l === 'w') scope = r.nr <= 7 ? 'National' : r.nr < 100 ? 'Regional' : 'Lokal';
-    const src = r.l === 'gw' ? 'Geoweg' : sac ? 'SAC' : gen ? 'Vorschlag' : 'SchweizMobil';
+    const src = r.l === 'gw' ? 'Geoweg' : sac ? 'SAC' : gen ? (r.src === 'off' ? 'Beliebter Klassiker, Weg nach SchweizMobil' : 'Beliebter Klassiker, Weg OpenStreetMap') : 'SchweizMobil';
     // Anstrengung als Leistungskilometer (km + 1 km je 100 Hm Aufstieg + 1 km je 150 Hm Abstieg)
     const lkm = r.km + r.up / 100 + r.dn / 150;
     const effort = lkm < 10 ? 1 : lkm < 18 ? 2 : lkm < 26 ? 3 : 4;
@@ -56,7 +55,7 @@
       from: r.desc || sac ? '' : tt.from,
       to: r.desc || sac ? '' : tt.to,
       src, sac,
-      fromTo: sac || gen ? (r.desc || '') : r.l === 'gw' ? (r.area ? 'Start bei ' + r.area : '') :
+      fromTo: gen ? [r.area, r.loop ? 'Rundweg' : r.back ? '' : r.ss && r.es && r.ss.name !== r.es.name ? `${r.ss.name.replace(/\s*\(.*\)$/, '')} → ${r.es.name.replace(/\s*\(.*\)$/, '')}` : ''].filter(Boolean).join(' · ') : sac ? (r.desc || '') : r.l === 'gw' ? (r.area ? 'Start bei ' + r.area : '') :
         r.desc || (tt.to && tt.to !== tt.from ? `${tt.from} → ${tt.to}` : tt.from + (r.loop ? ' (Rundweg)' : '')),
       lkm,
       effort,

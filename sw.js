@@ -1,10 +1,10 @@
 /* AlpenPfad 2.1 Service Worker: App sofort aktuell, Karten offline zwischengespeichert */
-const V = 'ap2-3.5.0';
+const V = 'ap2-3.6.0';
 const SHELL = 'ap2-shell-' + V;
 const TILES = 'ap2-tiles';
 const DATA = 'ap2-data-' + V;
 const ASSETS = ['./', './index.html', './css/app.css', './vendor/maplibre-gl.js', './vendor/maplibre-gl.css',
-  './js/core.js', './js/icons.js', './js/data.js', './js/map.js', './js/search.js', './js/place.js', './js/plan.js', './js/snow.js', './js/transit.js', './js/weather.js', './js/fog.js', './js/tilework.js', './js/snowcover.js', './js/wxview.js', './js/wxat.js', './js/avalanche.js', './js/ai.js',
+  './js/core.js', './js/icons.js', './js/data.js', './js/map.js', './js/search.js', './js/place.js', './js/plan.js', './js/snow.js', './js/transit.js', './js/weather.js', './js/fog.js', './js/tilework.js', './js/snowcover.js', './js/wxview.js', './js/wxat.js', './js/avalanche.js', './js/ai.js', './js/street.js',
   './js/webcams.js', './js/discover.js', './js/tour.js', './js/pack.js', './js/go.js', './js/more.js', './js/sos.js', './js/app.js',
   './data/tours.json', './data/poi.json', './data/sights.json', './data/webcams.json', './data/ski.json', './manifest.webmanifest', './icons/icon-192.png'];
 
