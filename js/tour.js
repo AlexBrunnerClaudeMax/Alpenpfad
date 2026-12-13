@@ -316,7 +316,7 @@
         <div class="card">
           <div class="wx-verdict">${AP.wxIcon(mid?.code)}<div class="grow"><div class="row" style="gap:8px"><span class="ampel ${lvl[1]}"></span><b>${lvl[0]}</b></div>
             <div class="muted">${AP.esc((v?.reasons || []).join(' · '))}</div></div></div>
-          <div class="label">Am höchsten Punkt (${AP.fmtNum(t.max)} m), ${fromHr}–${toHr} Uhr markiert</div>
+          <div class="label">Stunden am höchsten Punkt (${AP.fmtNum(t.max)} m) <span class="muted" style="font-weight:500">· grün: deine Zeit ${fromHr}–${toHr} Uhr</span></div>
           <div class="hours">${w.hours.filter((h) => h.hr >= 6 && h.hr <= 21).map((h) => `<div class="hour ${h.hr >= fromHr && h.hr <= toHr ? 'walk' : ''}"><span class="num">${h.hr}h</span>${AP.wxIcon(h.code)}<b class="num">${Math.round(h.temp)}°</b><span class="num hr-pp">${AP.ic('drop', 12)}${Math.round(h.pp ?? 0)}%</span><span class="num muted hr-g">${AP.ic('wind', 12)}${Math.round(h.gust ?? 0)}</span></div>`).join('')}</div>
           <div class="grid2" style="margin-top:12px">
             <div><div class="muted">Temperatur</div><b class="num">${Math.round(v.tmin)}° bis ${Math.round(v.tmax)}°</b></div>

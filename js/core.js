@@ -3,7 +3,7 @@
   'use strict';
   const AP = (window.AP = window.AP || {});
   AP.isApk = location.host === 'appassets.androidplatform.net';
-  AP.VERSION = '3.4.0';
+  AP.VERSION = '3.5.0';
 
   AP.$ = (sel, root = document) => root.querySelector(sel);
   AP.$$ = (sel, root = document) => Array.from(root.querySelectorAll(sel));
@@ -108,7 +108,9 @@
     const m = AP.$('#modal'), c = AP.$('#modalCard');
     c.innerHTML = html;
     m.classList.remove('hidden');
-    const close = () => { m.classList.add('hidden'); c.innerHTML = ''; };
+    const esc = (e) => { if (e.key === 'Escape') close(); };
+    const close = () => { m.classList.add('hidden'); c.innerHTML = ''; document.removeEventListener('keydown', esc); };
+    document.addEventListener('keydown', esc);
     m.onclick = (e) => { if (e.target === m) close(); };
     AP.$$('[data-close]', c).forEach((b) => (b.onclick = close));
     onMount && onMount(c, close);

@@ -35,7 +35,7 @@
         <div class="row" style="gap:8px"><button class="btn primary grow" data-go="discover">${AP.ic('compass', 18)} Tour finden</button><button class="btn grow" data-plan>${AP.ic('route', 18)} Selbst planen</button></div>
         ${MT.ownHtml()}
         <div class="card" style="margin-top:14px"><b>So geht's</b><ol class="muted" style="padding-left:18px;margin:8px 0 0;line-height:1.7">
-          <li>Tour unter <b>Entdecken</b> wählen oder selbst planen</li><li>Strecke, Anreise und Wetter prüfen</li><li>«Tour passt» antippen</li><li>Hier packen und losgehen</li></ol></div>`;
+          <li>Tour unter <b>Entdecken</b> wählen oder selbst planen</li><li>Strecke, Anreise und Wetter prüfen</li><li>«Diese Tour machen» antippen</li><li>Hier packen und losgehen</li></ol></div>`;
       MT.bindOwn(el);
       return;
     }

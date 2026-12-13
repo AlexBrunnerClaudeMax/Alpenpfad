@@ -83,6 +83,7 @@
   A.view = async (el) => {
     el.innerHTML = `<button class="back" data-go="more">${AP.ic('back', 18)} Mehr</button><h1>Lawinenlage heute</h1><p class="sub">Höchste Gefahrenstufe pro Region. Die Karte zeigt die Stufen farbig.</p><div id="avaList"><div class="skeleton sk-card"></div></div>`;
     A.toggleMap(true);
+    if (AP.map.gl?.getZoom?.() > 8.6 || AP.map.gl?.getZoom?.() < 6.8) AP.map.gl.easeTo({ center: [8.23, 46.75], zoom: 7.1, pitch: 0, bearing: 0, padding: AP.map.padding() });
     try {
       const gj = await A.load();
       const cnt = {};

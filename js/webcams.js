@@ -64,6 +64,9 @@
       <input id="camQ" class="search" type="search" placeholder="Webcam suchen (Ort, Berg)" style="width:100%;margin:0 0 10px"><div class="card" id="camList">${list.slice(0, 60).map(C.rowHtml).join('')}</div>
       <div class="spacer"></div>
       <a class="btn block ghost" href="https://www.meteoschweiz.admin.ch/service-und-publikationen/applikationen/messwerte-und-messnetze.html#param=messnetz-webcams" target="_blank" rel="noopener">${AP.ic('external', 18)} Weitere Wetterkameras (MeteoSchweiz)</a>`;
+    // Karte zeigt die gleichen (nächsten) Kameras wie die Liste
+    const g = AP.map.gl, c0 = g?.getCenter?.();
+    if (me && c0 && (AP.dist(me, [c0.lng, c0.lat]) > 25e3 || g.getZoom() < 8.5)) g.easeTo({ center: me, zoom: 10.2, pitch: 0, duration: 800 });
     const q = AP.$('#camQ', el), box = AP.$('#camList', el);
     q.oninput = () => { const t = q.value.trim().toLowerCase(); box.innerHTML = (t ? list.filter((w) => w.name.toLowerCase().includes(t)) : list).slice(0, 60).map(C.rowHtml).join('') || '<p class="muted" style="padding:12px">Keine Webcam gefunden.</p>'; };
   };

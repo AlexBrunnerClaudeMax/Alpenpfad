@@ -46,14 +46,15 @@
     try { d = await AP.fetchJSON(`${OM}?${q}`, { ttl: 30 * 60e3 }); if (d.hourly?.temperature_2m?.[12] == null) throw 0; }
     catch { q.delete('models'); d = await AP.fetchJSON(`${OM}?${q}`, { ttl: 30 * 60e3 }); }
     const h = d.hourly || {};
-    const hours = (h.time || []).map((t, i) => ({
+    const hours = (h.time || []).map((t, i) => ({ _d: t.slice(0, 10),
       t, hr: +t.slice(11, 13),
       temp: h.temperature_2m?.[i], feel: h.apparent_temperature?.[i],
       pp: h.precipitation_probability?.[i], prec: h.precipitation?.[i],
       code: h.weather_code?.[i], wind: h.wind_speed_10m?.[i], gust: h.wind_gusts_10m?.[i],
       fl: h.freezing_level_height?.[i], cape: h.cape?.[i], snow: h.snowfall?.[i]
     }));
-    return { hours, sunrise: d.daily?.sunrise?.[0], sunset: d.daily?.sunset?.[0], uv: d.daily?.uv_index_max?.[0] };
+    const sameDay = hours.filter((x) => x._d === date);
+    return { hours: sameDay.length ? sameDay : hours, sunrise: d.daily?.sunrise?.[0], sunset: d.daily?.sunset?.[0], uv: d.daily?.uv_index_max?.[0] };
   };
 
   // Einschätzung für das Zeitfenster der Wanderung
@@ -112,7 +113,50 @@
     };
   };
 
-  // ---------- Regen: Radar (letzte Stunde) + Prognose (48 h) ----------
+
+  // ---------- Regen bei einem Ort: nächste 4 Stunden (15 Minuten) und 24 Stunden ----------
+  W.nowcast = async (ll) => {
+    const q = new URLSearchParams({ latitude: ll[1].toFixed(3), longitude: ll[0].toFixed(3), minutely_15: 'precipitation,snowfall', forecast_minutely_15: 20, hourly: 'precipitation,precipitation_probability,snowfall', forecast_hours: 30, timezone: 'UTC' });
+    const d = await AP.fetchJSON(`${OM}?${q}`, { ttl: 10 * 60e3, timeout: 14000 });
+    const now = Date.now();
+    const m = d.minutely_15 || {}, h = d.hourly || {};
+    const q15 = (m.time || []).map((t, i) => ({ t: Date.parse(t + 'Z'), rate: (m.precipitation?.[i] ?? NaN) * 4, snow: (m.snowfall?.[i] || 0) > 0 })).filter((x) => Number.isFinite(x.rate) && x.t > now - 15 * 60e3).slice(0, 16);
+    const hrs = (h.time || []).map((t, i) => ({ t: Date.parse(t + 'Z'), p: h.precipitation?.[i] || 0, pp: h.precipitation_probability?.[i], snow: (h.snowfall?.[i] || 0) > 0 })).filter((x) => x.t > now - 60 * 60e3).slice(0, 24);
+    return { q15, hrs, at: now };
+  };
+  const word = (r) => (r < 1 ? 'leichter' : r < 4 ? 'mässiger' : 'starker');
+  W.nowcastText = (nc) => {
+    const S = nc.q15.length >= 8 ? nc.q15 : nc.hrs.slice(0, 5).map((x) => ({ t: x.t, rate: x.p, snow: x.snow }));
+    if (!S.length) return { icon: 'cloud', head: 'Keine Daten', sub: '' };
+    const wet = (x) => x.rate >= 0.15;
+    const kind = (x) => (x.snow ? 'Schnee' : 'Regen');
+    const peak = (arr) => arr.reduce((a, x) => Math.max(a, x.rate), 0);
+    if (wet(S[0])) {
+      const end = S.findIndex((x) => !wet(x));
+      const now = S.slice(0, end < 0 ? S.length : end);
+      return { wet: true, icon: 'drop', head: `Jetzt ${word(peak(now))} ${kind(S[0])}`, sub: end < 0 ? 'Hält mindestens die nächsten 4 Stunden an.' : `Voraussichtlich trocken ab ${AP.fmtTime(S[end].t)}.` };
+    }
+    const st = S.findIndex(wet);
+    if (st >= 0) {
+      const rest = S.slice(st), end = rest.findIndex((x) => !wet(x));
+      const mins = Math.max(5, Math.round((S[st].t - Date.now()) / 60e3 / 5) * 5);
+      return { wet: true, soon: true, icon: 'drop', head: `${kind(S[st])} in ca. ${mins < 60 ? mins + ' Min.' : Math.round(mins / 6) / 10 + ' h'}`, sub: `Ab ${AP.fmtTime(S[st].t)} ${word(peak(rest))} ${kind(S[st])}${end > 0 ? `, bis etwa ${AP.fmtTime(rest[end].t)}` : ''}.` };
+    }
+    const later = nc.hrs.find((x) => x.t > S[S.length - 1].t && x.p >= 0.3);
+    return { icon: 'sun', head: 'Die nächsten 4 Stunden trocken', sub: later ? `Später ${later.snow ? 'Schnee' : 'Regen'} ab etwa ${AP.fmtTime(later.t)}.` : 'Auch danach bis morgen kein nennenswerter Regen.' };
+  };
+  W.nowcastHtml = (nc) => {
+    const s = W.nowcastText(nc);
+    const bars = (arr, key, max, lab) => arr.every((x) => !(x[key] >= 0.05)) ? `<div class="nc-none">${AP.ic('sun', 16)} Kein Regen und kein Schnee erwartet</div>` : `<div class="nc-bars">${arr.map((x, i) => { const v = x[key]; const hgt = v >= 0.05 ? Math.max(8, Math.min(100, (Math.sqrt(v) / Math.sqrt(max)) * 100)) : 2; return `<i class="${x.snow ? 'sn' : ''} ${v >= 4 ? 'st' : ''}" style="height:${hgt}%" title="${AP.fmtTime(x.t)}: ${v.toFixed(1)} mm/h"></i>`; }).join('')}</div><div class="nc-ax">${lab}</div>`;
+    const q = nc.q15.length >= 8 ? nc.q15 : null;
+    const ax15 = q ? [0, 4, 8, 12].map((i) => `<span>${q[i] ? AP.fmtTime(q[i].t) : ''}</span>`).join('') : '';
+    const axH = [0, 6, 12, 18].map((i) => `<span>${nc.hrs[i] ? String(new Date(nc.hrs[i].t).getHours()).padStart(2, '0') + ' Uhr' : ''}</span>`).join('');
+    return `<div class="nc-head ${s.wet ? 'wet' : 'dry'}">${AP.ic(s.icon, 26)}<div class="grow"><b>${AP.esc(s.head)}</b><small>${AP.esc(s.sub)}</small></div></div>
+      ${q ? `<div class="nc-t">Nächste 4 Stunden</div>${bars(q, 'rate', 6, ax15)}` : ''}
+      <div class="nc-t">Nächste 24 Stunden</div>${bars(nc.hrs.map((x) => ({ ...x, rate: x.p })), 'rate', 6, axH)}`;
+  };
+
+  // ---------- Regen: Radar (letzte 2 Stunden) + Prognose (48 h) ----------
   const R = (AP.radar = { on: false, frames: [], idx: 0, timer: null });
   // Feineres Raster (ca. 9 x 9 km) als vorher (15 km); Abfrage in Teilen, damit die Adresse kurz bleibt
   const GRID = { w: 5.8, e: 10.6, s: 45.75, n: 47.85, dx: 0.12, dy: 0.084 };
@@ -222,10 +266,10 @@
       loadGrid().catch(() => null)
     ]);
     if (!R.on) return;
-    const past = (rv?.radar?.past || []).slice(-6).map((f, i) => ({ id: 'radar-' + i, time: f.time * 1000, url: `${rv.host}${f.path}/512/{z}/{x}/{y}/2/1_1.png`, future: false }));
+    const past = (rv?.radar?.past || []).slice(-13).map((f, i) => ({ id: 'radar-' + i, time: f.time * 1000, url: `${rv.host}${f.path}/512/{z}/{x}/{y}/2/1_1.png`, future: false }));
     const now = Date.now();
     // Prognose in 20-Minuten-Schritten (zwischen den Stunden weich überblendet) -> flüssige Animation
-    const fut = grid ? grid.times.flatMap((t, i) => [0, 1, 2].filter((k) => k === 0 || i < grid.times.length - 1).map((k) => ({ id: 'fc-' + i + '-' + k, time: t - 30 * 60e3 + k * 20 * 60e3, ti: i + k / 3, future: true }))).filter((f) => f.time > now - 10 * 60e3) : [];
+    const fut = grid ? grid.times.flatMap((t, i) => [0, 1, 2].filter((k) => k === 0 || i < grid.times.length - 1).map((k) => ({ id: 'fc-' + i + '-' + k, time: t - 30 * 60e3 + k * 20 * 60e3, ti: i + k / 3, future: true }))).filter((f) => f.time > now - 10 * 60e3 && f.time < now + 49 * 36e5) : [];
     R.frames = past.concat(fut);
     if (!R.frames.length) {
       bar.innerHTML = `<span>Regen gerade nicht erreichbar</span><button class="map-btn sm" id="rClose">${AP.ic('close', 16)}</button>`;
@@ -237,6 +281,7 @@
     addFrameLayers();
     loadObs().then((fs) => { R.obs = AP.map.fc(fs); if (!R.on) return; addObsLayer(map); map.getSource('rainobs').setData(R.obs); }).catch(() => {});
     R.idx = past.length ? past.length - 1 : 0;
+    R.stamp = past.length ? past[past.length - 1].time : Date.now();
     renderBar();
     R.show(R.idx);
     W.pins(true);
@@ -271,7 +316,7 @@
       <div class="grow">
         <div class="row" style="justify-content:space-between"><span class="rt num" id="rTime"></span><span class="muted" style="font-size:11.5px">${nPast ? 'Radar ' : ''}${R.frames.length > nPast ? '+ 48 h Prognose' : ''}</span></div>
         <input type="range" id="rSlider" min="0" max="${R.frames.length - 1}" value="${R.idx}" style="--past:${pct}%">
-        <div class="row" style="justify-content:space-between;font-size:10.5px" ><span class="muted">${nPast ? 'vor 1 h' : 'jetzt'}</span><span class="muted">jetzt</span><span class="muted">+24 h</span><span class="muted">+48 h</span></div>
+        <div class="r-axis">${(() => { const N = R.frames.length - 1 || 1; const at = (ms) => { let bi = 0, bd = 1e15; R.frames.forEach((f, i) => { const dd = Math.abs(f.time - ms); if (dd < bd) { bd = dd; bi = i; } }); return (bi / N) * 100; }; const now = Date.now(); const L = []; const jn = at(now); if (nPast && jn > 14) L.push([0, `−${Math.round((now - R.frames[0].time) / 36e5)} h`]); L.push([jn, 'jetzt']); if (R.frames.length > nPast) { L.push([at(now + 12 * 36e5), '+12 h']); L.push([at(now + 24 * 36e5), '+24 h']); L.push([at(now + 48 * 36e5), '+48 h']); } return L.map(([p, t]) => `<span style="left:${p}%">${t}</span>`).join(''); })()}</div>
         <div class="radar-legend"><i style="flex:1;background:#9BE1FF"></i><i style="flex:1;background:#2F9BFF"></i><i style="flex:1;background:#1F5BD6"></i><i style="flex:1;background:#F6D743"></i><i style="flex:1;background:#F08A24"></i><i style="flex:1;background:#D62020"></i><i style="flex:.8;background:#B9A0FA"></i></div>
         <div class="row muted" style="justify-content:space-between;font-size:10.5px;margin-top:2px"><span>schwach</span><span>stark</span><span>Schnee</span></div>
         <div class="muted" style="font-size:10.5px;margin-top:2px"><i style="display:inline-block;width:8px;height:8px;border-radius:50%;background:#1D4ED8"></i> Messstation: es regnet jetzt</div>
@@ -285,6 +330,12 @@
     AP.$('#rPlay').innerHTML = AP.ic('pause', 18);
     R.timer = setInterval(() => R.show((R.idx + 1) % R.frames.length), R.frames[R.idx]?.future ? 160 : 420);
   }
+  R.jump = (ms) => {
+    if (!R.frames.length) return;
+    let bi = 0, bd = 1e15;
+    R.frames.forEach((f, i) => { const dd = Math.abs(f.time - ms); if (dd < bd) { bd = dd; bi = i; } });
+    stop(); R.show(bi);
+  };
   R.stop = () => stop();
   function stop() { clearInterval(R.timer); R.timer = null; const b = AP.$('#rPlay'); if (b) b.innerHTML = AP.ic('play', 18); }
 

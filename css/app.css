@@ -484,3 +484,52 @@ body.season-winter .season-seg button.on { color: #2563C9; }
 body:has(.radar-bar:not(.hidden)) .maplibregl-ctrl-scale { display: none; }
 
 body.route-focus .cam-pin{display:none}
+
+/* ===== 3.5: Regen-Vorhersage (Nowcast) ===== */
+.nc { padding: 14px; }
+.nc-where { display: flex; align-items: center; gap: 6px; font-size: 13px; font-weight: 700; color: var(--ink-2); margin-bottom: 8px; }
+.nc-head { display: flex; align-items: center; gap: 12px; }
+.nc-head > svg { width: 30px; height: 30px; padding: 7px; border-radius: 12px; box-sizing: content-box; }
+.nc-head.wet > svg { background: #E0EDFF; color: #1F5BD6; }
+.nc-head.dry > svg { background: #FFF6D6; color: #B7791F; }
+.nc-head b { display: block; font-size: 17px; line-height: 1.25; }
+.nc-head small { display: block; color: var(--ink-3); font-size: 13px; margin-top: 2px; }
+.nc-t { font-size: 12.5px; font-weight: 700; color: var(--ink-2); margin: 14px 0 6px; }
+.nc-bars { display: flex; align-items: flex-end; gap: 2px; height: 54px; padding-bottom: 1px; border-bottom: 1px solid var(--line); background: repeating-linear-gradient(0deg, transparent 0 17px, #F1F4F2 17px 18px); }
+.nc-bars i { flex: 1; min-width: 2px; border-radius: 3px 3px 0 0; background: #4C8DF6; }
+.nc-bars i.sn { background: #A78BFA; }
+.nc-bars i.st { background: #1E40AF; }
+.nc-bars i[style*="height:2%"] { background: #D7DEDA; }
+.nc-ax { display: flex; justify-content: space-between; font-size: 10.5px; color: var(--ink-3); margin-top: 4px; font-variant-numeric: tabular-nums; }
+.r-axis { position: relative; height: 14px; margin: 2px 6px 4px; font-size: 10.5px; color: var(--ink-3); font-variant-numeric: tabular-nums; }
+.r-axis span { position: absolute; top: 0; transform: translateX(-50%); white-space: nowrap; }
+.r-axis span:first-child:not(:only-child) { transform: none; }
+.r-axis span:last-child:not(:only-child) { transform: translateX(-100%); }
+.live { display: inline-flex; align-items: center; gap: 6px; font-size: 12.5px; font-weight: 750; color: var(--danger); background: var(--danger-soft); padding: 4px 10px; border-radius: 999px; }
+.live i { width: 8px; height: 8px; border-radius: 50%; background: var(--danger); animation: livePulse 1.6s ease-in-out infinite; }
+@keyframes livePulse { 50% { opacity: 0.35; } }
+.rain-pin { width: 34px; height: 34px; border-radius: 50% 50% 50% 4px; transform: rotate(-45deg); background: #1F5BD6; border: 3px solid #fff; box-shadow: 0 3px 10px rgba(0,0,0,0.3); display: grid; place-items: center; color: #fff; }
+.rain-pin svg { transform: rotate(45deg); width: 16px; height: 16px; }
+#rJump .chip { height: 34px; }
+
+/* ===== 3.5: moderner, ruhiger ===== */
+:root { --shadow: 0 8px 28px rgba(16, 32, 26, 0.12); --shadow-sm: 0 1px 2px rgba(16,32,26,0.05), 0 2px 8px rgba(16,32,26,0.05); }
+.label { font-size: 14px; font-weight: 750; color: var(--ink); text-transform: none; letter-spacing: 0; margin: 18px 0 8px; }
+.card, .tile, .tcard { border-color: #E8ECEA; box-shadow: var(--shadow-sm); }
+.btn { border-radius: 14px; }
+.chip { border-color: #E2E7E4; }
+.map-btn { border-radius: 15px; box-shadow: 0 2px 6px rgba(0,0,0,0.10), 0 6px 18px rgba(0,0,0,0.08); }
+.map-btn:active { transform: scale(0.94); }
+.tabbar { border-top: 1px solid #EDF0EE; box-shadow: 0 -4px 18px rgba(16,32,26,0.05); }
+.tabbar button:not(.sos) .ic { position: relative; z-index: 1; }
+.tabbar button:not(.sos)::before { content: ''; position: absolute; top: 8px; left: 50%; width: 56px; height: 30px; margin-left: -28px; border-radius: 999px; background: var(--accent-soft); transform: scaleX(0.4); opacity: 0; transition: transform 0.2s ease, opacity 0.2s ease; }
+.tabbar button.active:not(.sos)::before { transform: scaleX(1); opacity: 1; }
+.tabbar button.active { font-weight: 750; }
+.tabbar .sos { box-shadow: 0 4px 12px rgba(215,38,30,0.35); }
+.nc-none { display: flex; align-items: center; gap: 8px; font-size: 13px; color: var(--ink-2); background: #F6F8F7; border-radius: 12px; padding: 10px 12px; }
+.nc-none svg { color: #D69E2E; }
+@media (max-width: 899px) {
+  body[data-view='plan'] .panel[data-snap='peek'], body[data-view='radar'] .panel[data-snap='peek'] { transform: translate3d(0, calc(var(--full) - 182px), 0); }
+}
+.mk.mk-hide { opacity: 0; pointer-events: none; }
+@media (min-width: 900px) { .nogl-msg { padding-left: calc(var(--panel-w) + 40px) !important; } } @media (max-width: 899px) { .nogl-msg { place-items: start center !important; padding-top: 140px !important; } }

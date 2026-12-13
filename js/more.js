@@ -74,13 +74,46 @@
     AP.$$('[data-legal]', el).forEach((b) => (b.onclick = () => MO.legal(b.dataset.legal)));
   };
 
+  /* Regenradar: Karte mit Radar + Prognose, darunter Regen für einen Ort (Standort, Startort oder angetippt) */
+  let rainPin = null;
   MO.radarView = (el) => {
-    el.innerHTML = `<button class="back" data-back>${AP.ic('back', 18)} Zurück</button><h1>Regen: Radar und Prognose</h1>
-      <p class="sub">Links die letzte Stunde vom Radar, danach die Prognose des MeteoSchweiz-Modells für die nächsten 48 Stunden. Regler ziehen oder ▶ antippen.</p>
-      <div class="card"><div class="row">${AP.ic('info')}<span class="muted">Blau = Regen (hell schwach, dunkel kräftig), gelb bis rot = Starkregen, violett = Schnee.</span></div></div>`;
+    const M = AP.map;
+    const start = M.me?.ll ? { ll: M.me.ll, name: 'Dein Standort' } : AP.settings.origin ? { ll: AP.settings.origin.ll, name: AP.settings.origin.name } : { ll: [8.23, 46.8], name: 'Kartenmitte' };
+    el.innerHTML = `<div class="row" style="justify-content:space-between"><button class="back" data-back>${AP.ic('back', 18)} Zurück</button><span class="live"><i></i> Live</span></div>
+      <div class="card nc" id="ncCard"><div class="skeleton" style="height:46px"></div></div>
+      <div class="label">Springen zu</div>
+      <div class="chips" id="rJump">${[['Jetzt', 0], ['+1 h', 1], ['+3 h', 3], ['+6 h', 6], ['+12 h', 12], ['Morgen', 'm'], ['+48 h', 47]].map(([l, h]) => `<button class="chip" data-h="${h}">${l}</button>`).join('')}</div>
+      <div class="card" style="margin-top:12px"><div class="row">${AP.ic('pin')}<span class="muted" style="font-size:13px"><b style="color:var(--ink)">Karte antippen</b> und du siehst, wann es dort regnet. Ziehen am Regler oben zeigt Radar der letzten 2 Stunden und die Prognose bis 48 Stunden.</span></div></div>
+      <p class="muted" style="margin-top:10px">Radar: RainViewer. Prognose: MeteoSchweiz-Modell ICON-CH über Open-Meteo. Punkte: MeteoSchweiz-Messstationen, an denen es gerade regnet.</p>`;
     AP.$('[data-back]', el).onclick = () => history.back();
     if (!AP.radar.on) AP.radar.toggle(true);
-    AP.panel.set('peek');
+    // Überblick über die Schweiz (Radar ist nur grob aufgelöst)
+    if (M.gl?.getZoom?.() > 8.6) M.gl.easeTo({ center: [8.23, 46.8], zoom: M.mobile ? 6.8 : 7.3, pitch: 0, bearing: 0, duration: 900 });
+    AP.panel.set(window.innerWidth >= 900 ? 'full' : 'peek');
+    AP.$$('#rJump [data-h]', el).forEach((b) => (b.onclick = () => {
+      AP.$$('#rJump .chip', el).forEach((x) => x.classList.toggle('on', x === b));
+      const h = b.dataset.h;
+      let t = Date.now() + (+h || 0) * 36e5;
+      if (h === 'm') { const d = new Date(); d.setDate(d.getDate() + 1); d.setHours(12, 0, 0, 0); t = +d; }
+      AP.radar.jump(t);
+    }));
+    const load = async (p) => {
+      const card = AP.$('#ncCard', el);
+      if (!card) return;
+      if (rainPin) rainPin.remove();
+      const pe = document.createElement('div'); pe.className = 'rain-pin'; pe.innerHTML = AP.ic('drop', 16);
+      rainPin = M.addHtmlMarker(pe, p.ll);
+      card.innerHTML = `<div class="nc-where">${AP.ic('pin', 16)} ${AP.esc(p.name)}</div><div class="skeleton" style="height:46px"></div>`;
+      try {
+        const nc = await AP.weather.nowcast(p.ll);
+        if (AP.app.view !== 'radar') return;
+        card.innerHTML = `<div class="nc-where">${AP.ic('pin', 16)} ${AP.esc(p.name)}</div>${AP.weather.nowcastHtml(nc)}`;
+      } catch { card.innerHTML = `<div class="nc-where">${AP.ic('pin', 16)} ${AP.esc(p.name)}</div><p class="muted">Vorhersage gerade nicht erreichbar. Bitte später nochmals versuchen.</p>`; }
+    };
+    MO._rainTap && AP.off?.('radar:tap', MO._rainTap);
+    MO._rainTap = async (ll) => { if (AP.app.view !== 'radar') return; AP.panel.set(window.innerWidth >= 900 ? 'full' : 'half'); load({ ll, name: 'Gewählter Ort' }); const r = AP.place?.commune ? await AP.place.commune(ll).catch(() => null) : null; if (r && AP.app.view === 'radar') { const w = AP.$('.nc-where', el); if (w) w.innerHTML = `${AP.ic('pin', 16)} ${AP.esc(r)}`; } };
+    if (!MO._rainBound) { MO._rainBound = true; AP.on('radar:tap', (ll) => MO._rainTap(ll)); AP.on('view', (v) => { if (v !== 'radar' && rainPin) { rainPin.remove(); rainPin = null; } }); }
+    load(start);
   };
 
   MO.install = () => {
@@ -97,7 +130,7 @@
     <div class="card"><b>1 · Wohin?</b><p class="muted">Unter Entdecken Startort, Tag, Gehzeit und maximale Anreise wählen. Du siehst passende offizielle Wanderrouten, sortiert nach ÖV-Anreise und Wetter.</p></div>
     <div class="card"><b>2 · Strecke und Anreise prüfen</b><p class="muted">Höhenprofil, Sperrungen, schnellste Verbindung hin und zurück.</p></div>
     <div class="card"><b>3 · Wetter und Sicherheit</b><p class="muted">Stündliches Bergwetter im Zeitfenster deiner Wanderung, Nullgradgrenze, im Winter die Lawinenlage.</p></div>
-    <div class="card"><b>4 · Packen und los</b><p class="muted">«Tour passt» erstellt eine Packliste für genau diese Tour. Unterwegs zeigt die App, wie weit es noch ist.</p></div>
+    <div class="card"><b>4 · Packen und los</b><p class="muted">«Diese Tour machen» erstellt eine Packliste für genau diese Tour. Unterwegs zeigt die App, wie weit es noch ist.</p></div>
     <div class="notice danger" style="margin-top:10px">${AP.ic('sos')}<span>Der rote Notruf-Knopf unten ist immer da.</span></div>`);
 
   MO.legal = (k) => {

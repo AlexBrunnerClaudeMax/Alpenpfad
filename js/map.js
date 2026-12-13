@@ -307,7 +307,7 @@
       M.noGL = true;
       const d = new Proxy(function () {}, { get: (t, k) => (k === 'then' || typeof k === 'symbol' ? undefined : k === 'loaded' || k === 'isStyleLoaded' ? () => false : k === 'valueOf' ? () => 0 : k === 'toString' ? () => '' : d), apply: () => d });
       map = M.gl = d;
-      document.getElementById('map').innerHTML = '<div style="display:grid;place-items:center;height:100%;padding:24px;text-align:center;color:#55606A;font-size:15px">Die Karte braucht WebGL. Bitte Browser aktualisieren oder Hardware-Beschleunigung einschalten.</div>';
+      document.getElementById('map').innerHTML = '<div class="nogl-msg" style="display:grid;place-items:center;height:100%;padding:24px;text-align:center;color:#55606A;font-size:15px">Die Karte braucht WebGL. Bitte Browser aktualisieren oder Hardware-Beschleunigung einschalten.</div>';
     }
     map.touchZoomRotate.enableRotation();
     // Automatisch flüssig: ruckelt das Verschieben, wird die Karte etwas weniger fein gezeichnet (merkt sich das Handy)
@@ -358,6 +358,7 @@
     });
     // Antippen: immer passende Infos
     map.on('click', (e) => {
+      if (AP.app.view === 'radar') return AP.emit('radar:tap', [e.lngLat.lng, e.lngLat.lat]);
       if (AP.plan?.active) return AP.plan.tap([e.lngLat.lng, e.lngLat.lat]);
       M.stopOrbit();
       const pad = 12, box = [[e.point.x - pad, e.point.y - pad], [e.point.x + pad, e.point.y + pad]];
@@ -509,7 +510,14 @@
       el.onclick = (e) => { e.stopPropagation(); AP.emit('tour:tap', t.key); };
       return new maplibregl.Marker({ element: el }).setLngLat(t.s).addTo(map);
     });
+    // Nummern, die sich überdecken: nur die bessere Tour zeigen (beim Zoomen neu)
+    if (!M._mkDecl) { M._mkDecl = true; map.on('moveend', () => M.declutter()); }
+    M.declutter();
   });
+  M.declutter = () => {
+    const shown = [];
+    markers.forEach((m) => { const p = map.project(m.getLngLat()); const hit = shown.some((q) => Math.abs(q.x - p.x) < 30 && Math.abs(q.y - p.y) < 30); m.getElement().classList.toggle('mk-hide', hit); if (!hit) shown.push(p); });
+  };
   M.highlight = () => markers.forEach((m) => m.getElement().classList.remove('sel'));
 
   M.showRoute = (coords, tour) => M.whenReady(() => {

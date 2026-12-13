@@ -81,18 +81,14 @@
         <div class="card mini"><small>UV-Index</small><b class="num">${today.uv != null ? Math.round(today.uv) : '–'}</b></div>
       </div>
       <div id="wvSnow"></div>
-      <div class="label">Karten</div>
-      <div class="grid2">
-        <button class="tile" data-go="radar">${AP.ic('radar')}<div><b>Regen</b><small>Radar + 48 h Prognose</small></div></button>
-        <button class="tile" id="wvMap">${AP.ic('map')}<div><b>Wetterkarte</b><small>Symbole Schweiz</small></div></button>
-        <button class="tile" id="wvSnowMap">${AP.ic('snow')}<div><b>Schnee live</b><small>gemessene Höhe</small></div></button>
-        <button class="tile" data-go="webcams">${AP.ic('camera')}<div><b>Webcams</b><small>Live-Bilder</small></div></button>
-      </div>
+      <div class="label">Regen in den nächsten Stunden</div>
+      <div class="card nc" id="wvRain"><div class="skeleton" style="height:46px"></div></div>
+      <div class="row" style="gap:8px;margin-top:10px"><button class="btn block" data-go="radar">${AP.ic('radar', 18)} Regenradar</button><button class="btn block" id="wvMap">${AP.ic('map', 18)} Wetter der Regionen</button></div>
       <p class="muted" style="margin-top:12px">Prognose: ${AP.esc(f.model)} über Open-Meteo. Offizielle Warnungen: <a href="https://www.meteoschweiz.admin.ch" target="_blank" rel="noopener">MeteoSchweiz</a>.</p>`;
     AP.wxat.mount(AP.$('#wvAt', el), f, ele);
     AP.$$('[data-day]', el).forEach((b) => (b.onclick = () => AP.wxat.select(b.dataset.day, 12)));
     AP.$('#wvMap', el).onclick = () => { AP.panel.set('peek'); AP.map.gl.easeTo({ center: [8.23, 46.8], zoom: 7.2, pitch: 0, bearing: 0 }); AP.weather.pins(true); AP.toast('Wetter heute in den Regionen'); };
-    AP.$('#wvSnowMap', el).onclick = () => { AP.panel.set('peek'); AP.snow.toggle(true); };
+    AP.weather.nowcast(place.ll).then((nc) => { const b = AP.$('#wvRain', el); if (b) b.innerHTML = AP.weather.nowcastHtml(nc); }).catch(() => { const b = AP.$('#wvRain', el); if (b) b.innerHTML = '<p class="muted">Gerade nicht erreichbar.</p>'; });
     if (winter) AP.snow.near(place.ll).then((arr) => { const b = AP.$('#wvSnow', el); if (b && arr.length) b.innerHTML = `<div class="label">Schnee in der Nähe</div>${AP.snow.nearHtml(arr)}`; }).catch(() => {});
   };
 })();

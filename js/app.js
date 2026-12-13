@@ -7,7 +7,7 @@
     discover: { tab: 'discover', snap: 'half', render: (el) => AP.discover.render(el) },
     tour: { tab: null, snap: 'half', render: (el, p) => AP.tour.render(el, p) },
     mytour: { tab: 'mytour', snap: 'half', render: (el) => AP.mytour.render(el) },
-    map: { tab: 'map', snap: 'peek', render: (el) => AP.more.mapView(el) },
+    map: { tab: 'map', snap: 'half', render: (el) => AP.more.mapView(el) },
     more: { tab: 'more', snap: 'full', render: (el) => AP.more.render(el) },
     radar: { tab: 'more', snap: 'peek', render: (el) => AP.more.radarView(el) },
     avalanche: { tab: 'more', snap: 'half', render: (el) => AP.avalanche.view(el) },
