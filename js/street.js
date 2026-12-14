@@ -194,8 +194,8 @@
       AP.$('#svBarSet').onclick = () => S.settings(() => S.on && S.toggle(true));
       if (AP.panel?.get?.() !== 'peek') AP.panel?.set?.('peek');
       const g = AP.map.gl; if (g?.getZoom?.() < 12.5) g.easeTo({ zoom: 13.5, duration: 700 });
-      setTimeout(cView, 800);
-    } else { bar.classList.add('hidden'); }
+      setTimeout(() => { cView(); cThumbs(); }, 800);
+    } else { bar.classList.add('hidden'); tmTok++; clearThumbs(); }
   };
 
   // ---------- Ort antippen: alle Bilder in der Nähe sammeln ----------
@@ -507,20 +507,72 @@
   };
 
   // ---------- Fotos aus der Gegend (Ortsansicht, Tour) ----------
-  S.fillStrip = async (box, lls, title = 'Fotos aus der Gegend') => {
+  S.fillStrip = async (box, lls, title = 'Fotos aus der Gegend', opt = {}) => {
     if (!box) return;
     lls = (Array.isArray(lls?.[0]) ? lls : [lls]).filter(Boolean);
-    const res = await Promise.all(lls.flatMap((ll) => [cNear(ll, 3000, 30), cSpecial(ll)])).catch(() => []);
+    const hero = !!opt.hero;
+    if (hero) box.innerHTML = '<div class="ph-hero"><div class="phh sk"></div><div class="phh sk"></div></div>';
     const m = new Map();
-    res.flat().forEach((x) => { const d = Math.min(...lls.map((ll) => AP.dist(ll, x.ll))); if (d < (x.kind === '360' || x.kind === 'drone' ? 7000 : 3500)) m.set(x.id, Object.assign(x, { d })); });
-    const list = [...m.values()].map((x) => (score(x), x)).sort(byScore).slice(0, 18);
-    if (!list.length || !box.isConnected) return;
-    const n360 = list.filter((x) => x.kind === '360').length, nDr = list.filter((x) => x.kind === 'drone').length;
-    box.innerHTML = `<div class="label">${AP.ic('camera', 16)} ${title}</div>
-      <div class="ph-strip">${list.map((x, i) => `<button class="ph" data-i="${i}" title="${AP.esc(x.name)}"><img src="${AP.esc(x.thumb)}" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.parentNode.remove()">${x.kind !== 'foto' ? `<em style="background:${COL[x.kind]}">${LABEL[x.kind]}</em>` : ''}</button>`).join('')}</div>
-      <p class="muted" style="font-size:11.5px;margin:6px 0 0">${[n360 && n360 + '× 360°', nDr && nDr + '× Drohne'].filter(Boolean).join(', ')}${n360 || nDr ? ' · ' : ''}Fotos von Leuten auf Wikimedia Commons (freie Lizenzen). Antippen zum Ansehen.</p>`;
-    box.onclick = (e) => { const b = e.target.closest('.ph'); if (b) S.openList(list, +b.dataset.i); };
+    let list = [];
+    const render = () => {
+      if (!box.isConnected) return;
+      list = [...m.values()].map((x) => (score(x), x)).sort(byScore).slice(0, hero ? 24 : 18);
+      if (!list.length) return;
+      const badge = (x) => (x.kind !== 'foto' ? `<em style="background:${COL[x.kind]}">${LABEL[x.kind]}</em>` : '');
+      if (hero) {
+        box.innerHTML = `<div class="ph-hero">${list.map((x, i) => `<button class="phh${i === 0 ? ' big' : ''}" data-i="${i}" title="${AP.esc(x.name)}"><img src="${AP.esc(size(x, 500))}" alt="" ${i > 2 ? 'loading="lazy"' : ''} decoding="async" referrerpolicy="no-referrer" onerror="this.parentNode.remove()">${badge(x)}${x.who ? `<small>${AP.esc(x.who.slice(0, 32))}</small>` : ''}</button>`).join('')}
+          <button class="phh more" data-i="0">${AP.ic('camera', 22)}<b>Alle ${list.length} Fotos</b><small>Commons</small></button></div>`;
+      } else {
+        const n360 = list.filter((x) => x.kind === '360').length, nDr = list.filter((x) => x.kind === 'drone').length;
+        box.innerHTML = `<div class="label">${AP.ic('camera', 16)} ${title}</div>
+          <div class="ph-strip">${list.map((x, i) => `<button class="ph" data-i="${i}" title="${AP.esc(x.name)}"><img src="${AP.esc(x.thumb)}" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.parentNode.remove()">${badge(x)}</button>`).join('')}</div>
+          <p class="muted" style="font-size:11.5px;margin:6px 0 0">${[n360 && n360 + '× 360°', nDr && nDr + '× Drohne'].filter(Boolean).join(', ')}${n360 || nDr ? ' · ' : ''}Fotos von Leuten auf Wikimedia Commons (freie Lizenzen). Antippen zum Ansehen.</p>`;
+      }
+    };
+    box.onclick = (e) => { const b = e.target.closest('.ph, .phh'); if (b && list.length) S.openList(list, +b.dataset.i || 0); };
+    // Fotos in der Nähe kommen schnell, 360° und Drohnen werden nachgereicht
+    const add = (arr) => { (arr || []).forEach((x) => { const d = Math.min(...lls.map((ll) => AP.dist(ll, x.ll))); if (d < (x.kind === '360' || x.kind === 'drone' ? 7000 : 3500)) m.set(x.id, Object.assign(x, { d })); }); render(); };
+    await Promise.all(lls.flatMap((ll) => [cNear(ll, 3000, 30).then(add), cSpecial(ll).then(add)])).catch(() => {});
+    if (!m.size && box.isConnected) box.innerHTML = '';
   };
+
+  // ---------- Vorschaubilder direkt auf der Karte (wie Google Maps / Earth) ----------
+  const tm = new Map(); let tmTok = 0, tmPick = [];
+  const KPRI = { 360: 0, drone: 1, wide: 2, foto: 3 };
+  function clearThumbs() { tm.forEach((mk) => mk.remove()); tm.clear(); tmPick = []; }
+  async function cThumbs() {
+    const g = AP.map.gl;
+    if (!S.on || AP.map.noGL || !g || g.getZoom() < 12.3) { tmTok++; return clearThumbs(); }
+    const tok = ++tmTok;
+    const c = g.getCenter(), ll = [c.lng, c.lat], b = g.getBounds();
+    const r = Math.max(300, Math.min(10000, AP.dist(ll, [b.getEast(), b.getNorth()])));
+    await cNear(ll, r, 50);
+    if (tok !== tmTok || !S.on) return;
+    const W = g.getContainer().clientWidth, H = g.getContainer().clientHeight;
+    const cand = [...cms.values()].filter((x) => x.th && b.contains(x.ll)).map((x) => ({ x, p: g.project(x.ll) }))
+      .filter((o) => o.p.x > 24 && o.p.x < W - 24 && o.p.y > 70 && o.p.y < H - 40)
+      .sort((a, d) => (KPRI[a.x.kind] ?? 3) - (KPRI[d.x.kind] ?? 3) || Math.hypot(a.p.x - W / 2, a.p.y - H / 2) - Math.hypot(d.p.x - W / 2, d.p.y - H / 2));
+    const cell = AP.map.mobile ? 78 : 92, used = new Set(), pick = [];
+    for (const o of cand) {
+      const k = Math.floor(o.p.x / cell) + ':' + Math.floor(o.p.y / cell);
+      if (used.has(k)) continue;
+      used.add(k); pick.push(o.x);
+      if (pick.length >= (AP.map.mobile ? 14 : 24)) break;
+    }
+    tmPick = pick;
+    const ids = new Set(pick.map((x) => x.id));
+    for (const [id, mk] of tm) if (!ids.has(id)) { mk.remove(); tm.delete(id); }
+    for (const x of pick) {
+      if (tm.has(x.id)) continue;
+      // Äussere Hülle bewegt MapLibre, die innere darf animieren
+      const el = document.createElement('div'); el.className = 'ph-pin-w';
+      el.innerHTML = `<button type="button" class="ph-pin" style="--c:${COL[x.kind] || '#fff'}" aria-label="${AP.esc((LABEL[x.kind] || 'Foto') + ': ' + x.name)}"><img src="${AP.esc(size(x, 250))}" alt="" decoding="async" referrerpolicy="no-referrer">${x.kind === '360' || x.kind === 'drone' ? `<em>${LABEL[x.kind]}</em>` : ''}</button>`;
+      el.querySelector('img').onerror = () => { el.style.display = 'none'; };
+      el.addEventListener('click', (e) => { e.stopPropagation(); const l = tmPick.length ? tmPick : [x]; const i = l.indexOf(x); S.openList(i >= 0 ? l : [x], Math.max(0, i)); });
+      tm.set(x.id, new maplibregl.Marker({ element: el, anchor: 'bottom' }).setLngLat(x.ll).addTo(g));
+    }
+  }
+  S.thumbs = cThumbs;
 
   // ---------- Eigene Schlüssel: Google Street View und Mapillary ----------
   S.settings = (done) => {
@@ -577,7 +629,7 @@
     addLayers();
     if (AP.map.noGL) return;
     AP.map.gl.on('style.load', addLayers);
-    AP.map.gl.on('moveend', () => { if (!S.on) return; clearTimeout(viewT); viewT = setTimeout(cView, 350); });
+    AP.map.gl.on('moveend', () => { if (!S.on) return; clearTimeout(viewT); viewT = setTimeout(() => { cView(); cThumbs(); }, 350); });
   });
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', initBtn); else initBtn();
 })();

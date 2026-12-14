@@ -30,6 +30,7 @@
     if (!styleCache[name]) styleCache[name] = AP.fetchJSON(`${VT}/styles/${name}/style.json`, { ttl: 6 * 3600e3, timeout: 12000 });
     try { return JSON.parse(JSON.stringify(await styleCache[name])); } catch (e) { delete styleCache[name]; throw e; }
   }
+  M.bldOn = () => !LOWEND && (M.is3d || M.base === 'modern');
   M.kind = () => (M.base === 'photo' ? 'img' : M.base === 'modern' || M.is3d ? 'vec' : 'lk');
 
   const vtSource = (name) => ({ type: 'vector', tiles: [`${VT}/tiles/ch.swisstopo.${name}.vt/v1.0.0/{z}/{x}/{y}.pbf`], minzoom: 0, maxzoom: 14, bounds: [3.57, 44.18, 13.66, 48.88], attribution: '© swisstopo' });
@@ -56,35 +57,66 @@
     return LEG.includes(f[0]) && typeof f[1] === 'string' && !(f[0] === 'in' && Array.isArray(f[2]));
   }
 
-  // Moderne Karte: helle, ruhige Farben wie bei Karten-Apps (statt Landeskarten-Look)
+  // Moderne Karte «Alpen modern»: eigenes Relief aus dem Höhenmodell, klare Farben, Wanderwege als Vektorlinien nach Kategorie
+  const VTRAIL_CLS = ['path', 'footway', 'track', 'trail', 'minor', 'service', 'via_ferrata', 'path_construction', 'footway_construction'];
   function modernize(st, winter) {
     const HIDE = /^(hachure|pattern_landcover|hillshade_yellow|scree_|contour_line_blue|landcover_casing|landuse_outline|hazard|boundary_disputed|construct_line)/;
+    const C = winter
+      ? { bg: '#EEF3F8', forest: '#C3D9CB', grass: '#F7F9FB', rock: '#E3E7ED', ice: '#FFFFFF', wet: '#DCEBF0', other: '#F2F5F8', res: '#E7EAEF', ind: '#E6E5EE', water: '#8FC3EC', waterLn: '#6FAEE0', shadow: '#36506E', light: '#FFFFFF', accent: '#4B6585', contour: '#8C9BAE' }
+      : { bg: '#F4F1E8', forest: '#B2D59F', grass: '#E3EDCF', rock: '#E9E4DC', ice: '#FBFDFF', wet: '#D2ECE6', other: '#ECEFE1', res: '#ECE6DC', ind: '#E8E3EC', water: '#86C8F2', waterLn: '#5FB1E7', shadow: '#3A4F66', light: '#FFF9EC', accent: '#4D6174', contour: '#A9865D' };
     const road = (motor, main, other) => ['match', ['get', 'class'], ['motorway', 'trunk'], motor, ['primary', 'secondary'], main, other];
     const P = (l, k, v) => { l.paint = l.paint || {}; l.paint[k] = v; };
     st.layers.forEach((l) => {
       if (HIDE.test(l.id)) { l.layout = { ...(l.layout || {}), visibility: 'none' }; return; }
       const id = l.id;
-      if (id === 'background') P(l, 'background-color', winter ? '#F6F8FA' : '#F5F4F0');
-      else if (id === 'hillshade_grey') P(l, 'fill-opacity', ['interpolate', ['linear'], ['zoom'], 6, 0.5, 12, 0.32, 15, 0.18]);
-      else if (id === 'landcover') P(l, 'fill-color', ['match', ['get', 'class'], ['forest', 'wood'], winter ? '#D5E3D6' : '#C9E4BE', ['ice', 'glacier'], '#FFFFFF', ['rock', 'scree', 'bare_rock'], '#ECEAE6', ['grass', 'meadow', 'scrub'], winter ? '#F0F3F5' : '#E3F0D6', ['wetland', 'swamp'], '#D7ECE6', winter ? '#F2F4F6' : '#EEF2E6']);
-      else if (id === 'landuse') P(l, 'fill-color', ['match', ['get', 'class'], ['residential', 'suburb', 'neighbourhood'], '#EEEBE6', ['industrial', 'commercial', 'retail'], '#ECE8F0', ['cemetery'], '#DDEBD7', ['pitch', 'stadium', 'golf_course'], '#D6EECB', '#EEEBE6']);
-      else if (id === 'water') P(l, 'fill-color', '#A6D3F1');
-      else if (id === 'water_outline') P(l, 'line-color', '#93C6EA');
-      else if (id === 'water_line') P(l, 'line-color', '#A6D3F1');
-      else if (id === 'contour_line') { P(l, 'line-color', '#B9B2A6'); P(l, 'line-opacity', ['interpolate', ['linear'], ['zoom'], 11, 0, 13, 0.22, 16, 0.32]); }
-      else if (id === 'park') P(l, 'line-color', '#B7DCA8');
-      else if (/^(l1_|l2_)?road_casing$|_road_casing$/.test(id) || id === 'road_casing') { P(l, 'line-color', road('#E3A23B', '#D9CDB4', '#D8D5CF')); P(l, 'line-blur', 0); }
-      else if (/^(l1_|l2_)?fill$/.test(id) || id === 'road_fill' || /^l\d_fill$/.test(id)) { P(l, 'line-color', road('#F8C56A', '#FFE8A6', '#FFFFFF')); P(l, 'line-blur', 0); }
-      else if (id === 'tunnel_road') P(l, 'line-color', '#E4E1DB');
-      else if (id === 'building') { P(l, 'fill-color', '#E2DDD5'); }
-      else if (id === 'building_casing' || id === 'building_ln') P(l, 'line-color', '#D2CCC2');
+      if (id === 'background') P(l, 'background-color', C.bg);
+      else if (id === 'hillshade_grey') l.layout = { ...(l.layout || {}), visibility: 'none' };
+      else if (id === 'landcover') { const m = (f, i, r, o) => ['match', ['get', 'class'], ['forest', 'wood'], f, ['ice', 'glacier'], i, ['rock', 'scree', 'bare_rock'], r, o]; P(l, 'fill-opacity', ['interpolate', ['linear'], ['zoom'], 5, 0, 7, m(0.7, 0.95, 0.65, 0.4), 13, m(0.85, 0.95, 0.8, 0.6)]); P(l, 'fill-color', ['match', ['get', 'class'], ['forest', 'wood'], C.forest, ['ice', 'glacier'], C.ice, ['rock', 'scree', 'bare_rock'], C.rock, ['grass', 'meadow', 'scrub'], C.grass, ['wetland', 'swamp'], C.wet, C.other]); }
+      else if (id === 'landuse') P(l, 'fill-color', ['match', ['get', 'class'], ['residential', 'suburb', 'neighbourhood'], C.res, ['industrial', 'commercial', 'retail'], C.ind, ['cemetery'], '#D9E8D2', ['pitch', 'stadium', 'golf_course'], '#D2EBC4', C.res]);
+      else if (id === 'water') P(l, 'fill-color', C.water);
+      else if (id === 'water_outline') P(l, 'line-color', C.waterLn);
+      else if (id === 'water_line' || id === 'water_line_intermittent') P(l, 'line-color', C.water);
+      else if (id === 'contour_line') { P(l, 'line-color', C.contour); P(l, 'line-blur', 0); P(l, 'line-opacity', ['interpolate', ['linear'], ['zoom'], 12.5, 0, 13.5, 0.3, 16, 0.45]); }
+      else if (id === 'park') P(l, 'line-color', '#A9D59A');
+      else if (/^(l1_|l2_)?road_casing$|_road_casing$/.test(id) || id === 'road_casing') { P(l, 'line-color', road('#E4963A', '#D6C6A2', '#D8D1C4')); P(l, 'line-blur', 0); }
+      else if (/^(l1_|l2_)?fill$/.test(id) || id === 'road_fill' || /^l\d_fill$/.test(id)) { P(l, 'line-color', road('#FFBE5C', '#FFE49B', '#FFFFFF')); P(l, 'line-blur', 0); }
+      else if (id === 'tunnel_road') P(l, 'line-color', '#E2DDD4');
+      else if (id === 'building') P(l, 'fill-color', '#DCD4C7');
+      else if (id === 'building_casing' || id === 'building_ln') P(l, 'line-color', '#CBC1B2');
+      else if (id === 'road_path_footway_ferry') P(l, 'line-color', ['match', ['get', 'class'], ['ferry', 'car_ferry'], '#4FA7DD', '#8A847A']);
       else if (l.type === 'symbol' && l.paint) {
-        // ruhige Schrift mit weissem Rand
-        if (!/water|glacier|waterway|country|park/.test(id)) P(l, 'text-color', id.startsWith('place_city') || id.startsWith('place_town') ? '#2F3439' : '#555B61');
-        P(l, 'text-halo-color', 'rgba(255,255,255,0.95)'); P(l, 'text-halo-width', 1.4); P(l, 'text-halo-blur', 0.2);
+        // klare, kräftige Schrift mit weissem Rand
+        const big = /^place_(city|town)/.test(id);
+        if (/water/.test(id)) P(l, 'text-color', '#2C77B0');
+        else if (/glacier/.test(id)) P(l, 'text-color', '#5B87B5');
+        else if (!/country|park/.test(id)) P(l, 'text-color', big ? '#16212A' : '#3F4A53');
+        P(l, 'text-halo-color', winter ? 'rgba(255,255,255,0.96)' : 'rgba(255,253,247,0.96)'); P(l, 'text-halo-width', big ? 1.8 : 1.5); P(l, 'text-halo-blur', 0.2);
         if (id === 'contour_line_pt' || id === 'spot_elevation') l.layout = { ...(l.layout || {}), visibility: 'none' };
       }
     });
+    const at = (id) => st.layers.findIndex((l) => l.id === id);
+    // Relief aus dem Höhenmodell (wie bei Outdoor-Apps), Höhenlinien darüber
+    {
+      st.sources.demhs = { type: 'raster-dem', tiles: ['https://tiles.mapterhorn.com/{z}/{x}/{y}.webp'], encoding: 'terrarium', tileSize: 512, maxzoom: LOWEND ? 11 : 12 };
+      const hs = { id: 'relief', type: 'hillshade', source: 'demhs', paint: { 'hillshade-shadow-color': C.shadow, 'hillshade-highlight-color': C.light, 'hillshade-accent-color': C.accent, 'hillshade-illumination-direction': 315, 'hillshade-illumination-anchor': 'map', 'hillshade-exaggeration': ['interpolate', ['linear'], ['zoom'], 6, 0.72, 10, 0.62, 12, 0.5, 14, 0.4, 16, 0.3] } };
+      let k = at('landuse'); if (k < 0) k = at('landcover');
+      st.layers.splice(k + 1, 0, hs);
+      const ci = at('contour_line');
+      if (ci >= 0) { const [cl] = st.layers.splice(ci, 1); st.layers.splice(at('relief') + 1, 0, cl); }
+    }
+    // Wanderwege direkt aus der Vektorkarte: gelb-orange = Wanderweg, rot gestrichelt = Bergweg, blau gestrichelt = Alpinweg
+    const flt = (kinds) => ['all', ['has', 'sac_scale'], ['match', ['get', 'class'], VTRAIL_CLS, true, false], ['match', ['get', 'sac_scale'], kinds, true, false]];
+    const w = (a, b, c, d) => ['interpolate', ['linear'], ['zoom'], 11.5, a, 13, b, 15, c, 18, d];
+    const base = { type: 'line', source: 'base_v1.0.0', 'source-layer': 'transportation', minzoom: 11.5, layout: { visibility: 'none', 'line-cap': 'round', 'line-join': 'round' } };
+    const op = ['interpolate', ['linear'], ['zoom'], 11.5, 0, 12.3, 1];
+    const trails = [
+      { ...base, id: 'vtrail-case', filter: flt(['hiking', 'mountain_hiking', 'alpine_hiking', 'demanding_mountain_hiking', 'demanding_alpine_hiking', 'difficult_alpine_hiking']), paint: { 'line-color': '#FFFFFF', 'line-width': w(2.2, 3.4, 4.6, 7), 'line-opacity': ['interpolate', ['linear'], ['zoom'], 11.5, 0, 12.3, 0.85] } },
+      { ...base, id: 'vtrail', filter: flt(['hiking']), paint: { 'line-color': winter ? '#D9468F' : '#EE8A12', 'line-width': w(1, 1.7, 2.5, 4.2), 'line-opacity': op } },
+      { ...base, id: 'vtrail-mtn', filter: flt(['mountain_hiking', 'demanding_mountain_hiking']), layout: { ...base.layout, 'line-cap': 'butt' }, paint: { 'line-color': '#E0362C', 'line-width': w(1, 1.7, 2.5, 4.2), 'line-opacity': op, 'line-dasharray': [2.4, 1.3] } },
+      { ...base, id: 'vtrail-alp', filter: flt(['alpine_hiking', 'demanding_alpine_hiking', 'difficult_alpine_hiking']), layout: { ...base.layout, 'line-cap': 'butt' }, paint: { 'line-color': '#2563EB', 'line-width': w(1, 1.7, 2.5, 4.2), 'line-opacity': op, 'line-dasharray': [1.6, 1.4] } }
+    ];
+    let ti = at('l1_road_casing'); if (ti < 0) ti = st.layers.findIndex((l) => l.type === 'symbol');
+    st.layers.splice(ti < 0 ? st.layers.length : ti, 0, ...trails);
   }
   async function buildStyle() {
     const kind = M.kind();
@@ -222,7 +254,7 @@
     // 3D-Häuser (swisstopo-Gebäude mit Höhe), nur im 3D-Modus
     if (!map.getLayer('bld3d')) {
       const before = map.getStyle().layers.find((l) => l.type === 'symbol')?.id;
-      map.addLayer({ id: 'bld3d', type: 'fill-extrusion', source: 'base_v1.0.0', 'source-layer': 'building', minzoom: MOBILE ? 14 : 13, layout: { visibility: M.is3d ? 'visible' : 'none' },
+      map.addLayer({ id: 'bld3d', type: 'fill-extrusion', source: 'base_v1.0.0', 'source-layer': 'building', minzoom: MOBILE ? 14 : 13, layout: { visibility: M.bldOn() ? 'visible' : 'none' },
         paint: { 'fill-extrusion-color': M.kind() === 'img' ? '#E7E2DA' : ['match', ['get', 'class'], 'roof', '#D6D3CE', '#E4E0DA'], 'fill-extrusion-height': ['coalesce', ['get', 'render_height'], 6], 'fill-extrusion-base': ['coalesce', ['get', 'render_min_height'], 0], 'fill-extrusion-opacity': ['interpolate', ['linear'], ['zoom'], MOBILE ? 14 : 13, 0, MOBILE ? 14.8 : 14, 0.92], 'fill-extrusion-vertical-gradient': true } }, before);
     }
     const symTxt = { 'text-font': ['Frutiger Neue Condensed Medium'], 'text-offset': [0, 1.05], 'text-anchor': 'top', 'text-optional': true, 'text-max-width': 8, 'text-pitch-alignment': 'viewport', 'icon-pitch-alignment': 'viewport' };
@@ -287,6 +319,8 @@
 
   M.init = () => {
     globalThis.__apLodScale = 1;
+    // Mehr Kacheln gleichzeitig laden (HTTP/2), damit beim Hineinzoomen schneller alles scharf ist
+    try { maplibregl.setMaxParallelImageRequests(LOWEND ? 16 : 24); } catch (e) {}
     try {
       map = M.gl = new maplibregl.Map({
         container: 'map',
@@ -294,8 +328,9 @@
         center: [8.23, 46.45], zoom: 6.9, minZoom: 6.5, maxZoom: 18.5, maxPitch: 75,
         maxBounds: [[3.5, 44.8], [13, 49]],
         pixelRatio: Math.min(dpr, LOWEND ? 1.5 : 2, AP.store.get('pr', 9)),
-        maxTileCacheZoomLevels: MOBILE ? 3 : 5,
+        maxTileCacheZoomLevels: LOWEND ? 4 : 6,
         refreshExpiredTiles: false,
+        renderWorldCopies: false,
         trackResize: true,
         attributionControl: { compact: true },
         fadeDuration: MOBILE ? 100 : 150,
@@ -412,8 +447,7 @@
     const bd = AP.$('#btnDraw'); if (bd) { bd.innerHTML = AP.ic('pen', 22); bd.title = 'Route zeichnen'; bd.onclick = () => (AP.plan.active ? null : AP.plan.start({ free: true })); }
     AP.$('#btnLocate').innerHTML = AP.ic('locate');
     AP.$('#btnLocate').onclick = () => M.locateBtn();
-    AP.$('#btnLayers').innerHTML = AP.ic('layers');
-    AP.$('#btnLayers').onclick = () => (AP.app.view === 'map' ? AP.panel.set('half') : AP.app.go('map'));
+    const bl = AP.$('#btnLayers'); if (bl) { bl.innerHTML = AP.ic('layers'); bl.onclick = () => (AP.app.view === 'map' ? AP.panel.set('half') : AP.app.go('map')); }
     AP.on('season', () => M.applyStyle());
   };
 
@@ -432,7 +466,9 @@
     // Route offen: nur Karte + Route, keine Symbol-Flut (Planen behält die Wanderwege)
     const fo = !!M.focus && !AP.plan?.active;
     const tr = (M.overlays.trails && !fo) || !!AP.plan?.active;
-    vis('ov-trails', !winter && tr);
+    const vec = M.kind() === 'vec';
+    vis('ov-trails', !winter && tr && !vec);
+    for (const id of ['vtrail-case', 'vtrail', 'vtrail-mtn', 'vtrail-alp']) vis(id, !winter && tr && vec);
     vis('ov-wtrails', winter && tr);
     vis('ov-snowshoe', winter && tr);
     vis('ov-slope', M.overlays.slope);
@@ -450,12 +486,12 @@
     const go = () => {
       if (on) {
         map.setTerrain({ source: 'dem', exaggeration: 1.25 });
-        if (map.getLayer('bld3d') && !LOWEND) map.setLayoutProperty('bld3d', 'visibility', 'visible');
+        if (map.getLayer('bld3d')) map.setLayoutProperty('bld3d', 'visibility', M.bldOn() ? 'visible' : 'none');
         globalThis.__apLodScale = MOBILE ? 1 : dpr >= 2 ? 1.3 : 1;
         if (map.getPitch() < 30) map.easeTo({ pitch: 58, duration: 700 });
       } else {
         map.setTerrain(null);
-        if (map.getLayer('bld3d')) map.setLayoutProperty('bld3d', 'visibility', 'none');
+        if (map.getLayer('bld3d')) map.setLayoutProperty('bld3d', 'visibility', M.bldOn() ? 'visible' : 'none');
         globalThis.__apLodScale = 1;
         map.easeTo({ pitch: 0, bearing: 0, duration: 600 });
       }

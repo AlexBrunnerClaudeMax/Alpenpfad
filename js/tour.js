@@ -143,6 +143,7 @@
       <button class="back" id="tBack">${AP.ic('back', 18)} Zurück</button>
       <h1>${AP.esc(t.name)}</h1>
       <p class="sub">${AP.esc(t.fromTo)}</p>
+      <div id="tHero"></div>
       <div class="stats num">
         <div class="stat"><b>${AP.fmtMin(AP.data.time(t))}</b><small>Gehzeit${AP.settings.tempo !== 1 ? (AP.settings.tempo < 1 ? ' (zügig)' : ' (gemütlich)') : ''}</small></div>
         <div class="stat"><b>${t.km.toFixed(1)}</b><small>km</small></div>
@@ -180,7 +181,7 @@
       ${winter ? `<div id="tAva" style="margin-top:10px"><div class="skeleton" style="height:90px"></div></div>` : ''}
       <div id="tHuts"></div>
       <div id="tCams"></div>
-      <div id="tStreet"></div><div id="tPhotos"></div>
+      <div id="tStreet"></div>
       ${t.own ? `<div class="row" style="gap:8px;margin-top:14px"><button class="btn grow" id="tEdit">${AP.ic('route', 18)} Route bearbeiten</button><button class="btn ghost grow" id="tDel">${AP.ic('trash', 18)} Löschen</button></div>` : ''}
 
       <div class="sticky-cta"><button class="btn primary block" id="tChoose">${AP.ic('check', 18)} Diese Tour machen</button></div>`;
@@ -188,7 +189,7 @@
     AP.$('#tBack', el).onclick = () => (history.length > 1 ? history.back() : AP.app.go('discover'));
     const ed = AP.$('#tEdit', el); if (ed) ed.onclick = () => AP.plan.edit(t);
     const del = AP.$('#tDel', el); if (del) del.onclick = () => { AP.store.set('own', AP.store.get('own', []).filter((x) => x.key !== t.key)); AP.toast('Route gelöscht'); AP.app.go('mytour'); };
-    { const g = T.cur.coords || t.g || [], mid = g[Math.floor(g.length / 2)]; AP.street?.fillStrip(AP.$('#tPhotos', el), [t.s, mid].filter(Boolean), 'Fotos von unterwegs'); }
+    { const g = T.cur.coords || t.g || [], mid = g[Math.floor(g.length / 2)]; AP.street?.fillStrip(AP.$('#tHero', el), [t.s, mid, g[g.length - 1]].filter(Boolean), 'Fotos von unterwegs', { hero: true }); }
     AP.place.street(t.s).then((sv) => { const b = AP.$('#tStreet', el); if (b && sv?.thumb) b.innerHTML = `<h3>${AP.ic('camera')} So sieht es am Start aus</h3>` + AP.place.streetHtml(sv, t.s); });
     AP.$('#tShowMap', el).onclick = () => { AP.panel.set('peek'); setTimeout(() => AP.map.fit(T.cur.coords), 350); };
     AP.$('#t3d', el).onclick = () => { AP.panel.set('peek'); if (!AP.map.is3d) { AP.map.set3d(true); AP.$('#btn3d').classList.add('on'); } setTimeout(() => AP.map.fit(T.cur.coords, { pitch: 62, bearing: -20, duration: 1600 }), 350); };

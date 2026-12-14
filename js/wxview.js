@@ -34,6 +34,11 @@
         <div><h1 style="margin:0" id="wvName">${AP.esc(place.name)}</h1><p class="sub" id="wvSub" style="margin:2px 0 0">Wetter</p></div>
         <div class="row" style="gap:6px"><button class="btn sm ghost" id="wvGps" aria-label="Mein Standort">${AP.ic('gps', 18)}</button><button class="btn sm ghost" id="wvSearch">${AP.ic('search', 18)} Ort</button></div>
       </div>
+      <div class="qtiles">
+        <button data-go="radar"><span class="qt-ic">${AP.ic('radar', 20)}</span><b>Regenradar</b></button>
+        <button data-go="webcams"><span class="qt-ic">${AP.ic('camera', 20)}</span><b>Webcams</b></button>
+        ${AP.settings.season === 'winter' ? `<button data-go="avalanche"><span class="qt-ic">${AP.ic('avalanche', 20)}</span><b>Lawinen</b></button>` : ''}
+      </div>
       <div id="wvBody"><div class="skeleton sk-card" style="height:120px"></div><div class="skeleton sk-card" style="height:200px"></div></div>`;
     AP.$('#wvSearch', el).onclick = () => AP.search.pick('Wetter für …', (r) => WV.render(el, { ll: r.ll, name: r.name }));
     AP.$('#wvGps', el).onclick = async () => { const me = await AP.map.locate(false); if (me) WV.render(el, { ll: me.ll, name: 'Mein Standort' }); };

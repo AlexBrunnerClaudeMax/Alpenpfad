@@ -59,7 +59,7 @@
     C.toggle(true);
     const me = AP.map.me?.ll || AP.settings.origin?.ll;
     const list = C.list.map((w) => ({ ...w, d: me ? AP.dist(me, w.ll) / 1000 : null })).sort((a, b) => (a.d ?? 0) - (b.d ?? 0) || a.name.localeCompare(b.name));
-    el.innerHTML = `<button class="back" data-go="more">${AP.ic('back', 18)} Mehr</button><h1>Webcams</h1>
+    el.innerHTML = `<button class="back" data-go="weather">${AP.ic('back', 18)} Wetter</button><h1>Webcams</h1>
       <p class="sub">${list.length} Livecams in der ganzen Schweiz${me ? ', die nächsten zuerst' : ''}. Auf der Karte das Kamera-Symbol antippen.</p>
       <input id="camQ" class="search" type="search" placeholder="Webcam suchen (Ort, Berg)" style="width:100%;margin:0 0 10px"><div class="card" id="camList">${list.slice(0, 60).map(C.rowHtml).join('')}</div>
       <div class="spacer"></div>

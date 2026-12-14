@@ -3,7 +3,7 @@
   'use strict';
   const AP = (window.AP = window.AP || {});
   AP.isApk = location.host === 'appassets.androidplatform.net';
-  AP.VERSION = '3.7.0';
+  AP.VERSION = '3.8.0';
 
   AP.$ = (sel, root = document) => root.querySelector(sel);
   AP.$$ = (sel, root = document) => Array.from(root.querySelectorAll(sel));
@@ -124,6 +124,7 @@
     set(snap) {
       const p = AP.$('#panel');
       p.dataset.snap = snap;
+      document.body.dataset.snap = snap;
       AP.emit('panel', snap);
     },
     get() { return AP.$('#panel').dataset.snap; },

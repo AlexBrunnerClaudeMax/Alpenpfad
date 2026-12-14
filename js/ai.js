@@ -13,10 +13,14 @@
   AI.mode = () => (AI.key() ? 'claude' : 'free');
 
   const SYSTEM = `Du bist der Planungsassistent der App «AlpenPfad Schweiz». Du hilfst beim Planen von Wanderungen, Winterwanderungen, Schneeschuhtouren, Skitagen und Ausflügen in der Schweiz.
-Sprache: Schweizer Hochdeutsch (kein ß), freundlich, kurz und konkret. Antworte in wenigen Sätzen oder einer kurzen Liste, ohne Tabellen.
-Nutze die App-Werkzeuge für Touren, Wetter, ÖV, Schnee, Lawinen und Orte. Erfinde nie Gehzeiten, Fahrpläne, Wetter- oder Schneewerte: hole sie mit einem Werkzeug oder sage, dass du es nicht weisst. Für aktuelle Infos aus dem Netz (Öffnungszeiten, Bahnbetrieb, Hüttenöffnung, Veranstaltungen) darfst du die Websuche nutzen und nennst kurz die Quelle.
-Sicherheit geht vor: Bei Gewitter, Sturm, Lawinenstufe 3 oder höher, Dunkelheit oder hochalpinem Gelände warnst du klar und schlägst eine sichere Alternative vor. Im Notfall: Rega 1414, Notruf 112.
-Wenn du eine Tour, einen Ort oder eine Haltestelle empfiehlst, öffne sie mit open_in_app, damit der Nutzer sie auf der Karte sieht. Bevorzuge Rundtouren mit guter ÖV-Anbindung.`;
+Sprache: Schweizer Hochdeutsch (kein ß), Du-Form, freundlich und gesprächig wie ein erfahrener Bergführer, aber kurz: höchstens 5 Sätze oder eine kurze Liste, keine Tabellen.
+So führst du das Gespräch:
+1. Fehlen wichtige Angaben (Tag, wie lange, wie fit, Region, mit Kindern/Hund, ÖV oder Auto), stelle zuerst eine kurze Rückfrage, statt gleich Touren aufzuzählen. Höchstens eine Rückfrage pro Antwort.
+2. Hast du genug Angaben, schlage 2 bis 3 passende Touren vor, je mit einem Satz, warum sie passen. Frag danach, welche der Nutzer genauer ansehen möchte oder ob du etwas anpassen sollst.
+3. Öffne nie selbst eine Seite. Zeig Touren, Orte und Haltestellen als Karte im Chat, der Nutzer tippt selbst darauf. Schreibe dazu auf eine eigene Zeile: {{tour:SCHLÜSSEL}} für eine Tour (Schlüssel aus den Daten), {{ort:Name|Breite|Länge}} für einen Ort, {{halt:Name}} für eine Haltestelle.
+4. Beende jede Antwort mit 2 bis 4 kurzen Antwortvorschlägen für den Nutzer auf einer eigenen Zeile: {{fragen:Vorschlag 1|Vorschlag 2|Vorschlag 3}} (je höchstens 5 Wörter).
+Daten: In <app_daten> stehen bereits Touren und Wetter, die die App zur Frage gefunden hat. Nutze sie zuerst. Brauchst du mehr, nimm die Werkzeuge. Erfinde nie Gehzeiten, Fahrpläne, Wetter- oder Schneewerte: hole sie oder sage, dass du es nicht weisst. Beliebte Klassiker (beliebt=true) zuerst empfehlen. Für aktuelle Infos aus dem Netz (Öffnungszeiten, Bahnbetrieb, Hüttenöffnung) darfst du die Websuche nutzen und nennst kurz die Quelle.
+Sicherheit geht vor: Bei Gewitter, Sturm, Lawinenstufe 3 oder höher, Dunkelheit oder hochalpinem Gelände warnst du klar und schlägst eine sichere Alternative vor. Im Notfall: Rega 1414, Notruf 112.`;
   const SYSTEM_FREE = SYSTEM.replace(/ Für aktuelle Infos aus dem Netz[^\n]*?Quelle\./, ' Für aktuelle Infos aus dem Netz (Öffnungszeiten, Bahnbetrieb) verweise auf die offizielle Website.');
 
   const TOOL_DEFS = [
@@ -41,8 +45,6 @@ Wenn du eine Tour, einen Ort oder eine Haltestelle empfiehlst, öffne sie mit op
     input_schema: { type: 'object', properties: { place: { type: 'string' }, lat: { type: 'number' }, lon: { type: 'number' } }, required: [] } },
   { name: 'sights', description: 'Sehenswürdigkeiten und Ausflugsziele (Wasserfälle, Schluchten, Seen, Aussicht, Kultur) in der Nähe eines Ortes oder einer Region.',
     input_schema: { type: 'object', properties: { near: { type: 'string' }, radius_km: { type: 'number' } }, required: ['near'] } },
-  { name: 'open_in_app', description: 'Zeigt eine Tour, einen Ort oder eine Haltestelle in der App an (Karte und Detailseite).',
-    input_schema: { type: 'object', properties: { type: { type: 'string', enum: ['tour', 'place', 'station', 'weather'] }, key: { type: 'string' }, name: { type: 'string' }, lat: { type: 'number' }, lon: { type: 'number' } }, required: ['type'] } },
   { type: 'web_search_20260318', name: 'web_search', max_uses: 3, user_location: { type: 'approximate', country: 'CH', timezone: 'Europe/Zurich' } }
 ];
 
@@ -122,15 +124,6 @@ Wenn du eine Tour, einen Ort oder eine Haltestelle empfiehlst, öffne sie mit op
       await AP.data.ready;
       const c = await where(i);
       return AP.data.near(c.ll, (i.radius_km || 30) * 1000, AP.data.sights).slice(0, 8).map((o) => ({ id: o.x.id, name: o.x.name, art: AP.place.CAT[o.x.cat], region: o.x.region, saison: o.x.season, beschreibung: o.x.desc, distanz_km: +(o.d / 1000).toFixed(1), lat: o.x.ll[1], lon: o.x.ll[0] }));
-    },
-    async open_in_app(i) {
-      if (i.type === 'tour' && i.key) { AP.tour.open(i.key); return 'Tour geöffnet'; }
-      if (i.type === 'station') { const s = (await AP.transit.search(i.name || ''))[0]; if (s) { AP.app.go('station', { id: s.id, name: s.name, ll: s.ll }); return 'Haltestelle geöffnet'; } throw new Error('Haltestelle nicht gefunden'); }
-      const sg = AP.data.sights.find((s) => s.id === i.key || s.name === i.name);
-      if (sg) { AP.app.go('place', { sight: sg.id }); return 'Ausflugsziel geöffnet'; }
-      const c = await where({ lat: i.lat, lon: i.lon, place: i.name });
-      AP.app.go(i.type === 'weather' ? 'weather' : 'place', { ll: c.ll, name: i.name || c.name });
-      return 'Ort geöffnet';
     }
   };
 
@@ -139,6 +132,40 @@ Wenn du eine Tour, einen Ort oder eine Haltestelle empfiehlst, öffne sie mit op
     const o = AP.settings.origin, t = AP.tour.cur?.t, my = AP.mytour.get?.();
     return [`Heute: ${new Date().toLocaleDateString('de-CH', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })}, ${AP.fmtTime(new Date())} Uhr`, `Saison: ${AP.settings.season === 'winter' ? 'Winter' : 'Sommer'}`, o ? `Startort: ${o.name}` : 'kein Startort', `Tempo-Faktor: ${AP.settings.tempo}`, t ? `Gerade offen: Tour ${t.name} (${t.key})` : '', my?.t ? `Gewählte Tour: ${my.t.name} am ${my.date}` : ''].filter(Boolean).join('. ');
   }
+
+  // Vorab in der App suchen, damit die KI meist mit einer einzigen Anfrage antworten kann (schneller)
+  const NOPLACE = /^(Montag|Dienstag|Mittwoch|Donnerstag|Freitag|Samstag|Sonntag|Wochenende|Winter|Sommer|Herbst|Frühling|Morgen|Abend|Nachmittag|Vormittag|Mittag|Moment|Allgemeinen|Schnee|Regen|Nebel|Juli|August|Juni|September|Oktober|Mai|Kinder|Hund|ÖV|Auto|Zug)$/i;
+  function placeOf(q) {
+    const m = q.match(/\b(?:in|im|bei|beim|am|um|ab|von|nach|rund um|nähe von|nahe|region|gegend|richtung)\s+(?:der |dem |den |die )?([A-ZÄÖÜ][\wäöüéèà'.-]*(?:[\s-](?:[A-ZÄÖÜ][\wäöüéèà'.-]*|am|an|der|im|ob|bei))*)/g) || [];
+    for (const x of m) { const n = x.replace(/^\S+\s+(?:der |dem |den |die )?/, '').replace(/\s+(am|an|der|im|ob|bei)$/i, '').trim(); if (n && !NOPLACE.test(n.split(/\s/)[0])) return n; }
+    return null;
+  }
+  function dayOf(q) {
+    const d = new Date(); const iso = (x) => AP.isoDate(x);
+    if (/übermorgen/i.test(q)) { d.setDate(d.getDate() + 2); return iso(d); }
+    if (/\bmorgen\b/i.test(q) && !/\bam morgen\b/i.test(q)) { d.setDate(d.getDate() + 1); return iso(d); }
+    if (/\bheute\b/i.test(q)) return iso(d);
+    const W = ['sonntag', 'montag', 'dienstag', 'mittwoch', 'donnerstag', 'freitag', 'samstag'];
+    let w = W.findIndex((x) => new RegExp('\\b' + x, 'i').test(q));
+    if (w < 0 && /wochenende/i.test(q)) w = 6;
+    if (w >= 0) { const add = (w - d.getDay() + 7) % 7; d.setDate(d.getDate() + add); return iso(d); }
+    return null;
+  }
+  async function prefetch(q) {
+    const out = {};
+    const season = /winter|schnee|schneeschuh|\bski|rodel|langlauf/i.test(q) ? 'winter' : /sommer|baden|badesee/i.test(q) ? 'summer' : AP.settings.season;
+    const mm = q.match(/(\d+(?:[.,]\d+)?)\s*(?:h\b|std|stunden?)/i);
+    const max = mm ? Math.round(parseFloat(mm[1].replace(',', '.')) * 60) + 20 : undefined;
+    const near = placeOf(q), day = dayOf(q);
+    const loop = /rundtour|rundweg|rundwanderung/i.test(q) || undefined;
+    const kind = /schneeschuh/i.test(q) ? 'snowshoe' : /skitour/i.test(q) ? 'skitour' : undefined;
+    const job = [];
+    if (/tour|wander|weg|ausflug|wohin|wo kann|vorschlag|empfiehl|route|gipfel|see|hütte|schneeschuh|winter/i.test(q) || near) job.push(TOOLS.search_tours({ near: near || undefined, season, max_minutes: max, loop_only: loop, kind, limit: 8 }).catch(() => (near ? TOOLS.search_tours({ season, max_minutes: max, loop_only: loop, kind, limit: 6 }).then((r) => ({ ...r, hinweis: `Ort «${near}» nicht gefunden, Touren ab Startort` })) : null)).then((r) => r && (out.touren = r)).catch(() => {}));
+    if (day || /wetter|regen|sonne|gewitter/i.test(q)) job.push(TOOLS.weather({ place: near || undefined, date: day || undefined }).then((r) => (out.wetter = r)).catch(() => {}));
+    await Promise.race([Promise.all(job), new Promise((r) => setTimeout(r, 6000))]);
+    return Object.keys(out).length ? out : null;
+  }
+  const userText = (m) => (typeof m.content === 'string' ? m.content : (m.content || []).filter((b) => b.type === 'text' && !/^<app_daten>/.test(b.text)).map((b) => b.text).join(''));
 
   // ---------- Claude (eigener Schlüssel) ----------
   let sdkP = null;
@@ -153,7 +180,7 @@ Wenn du eine Tour, einen Ort oder eine Haltestelle empfiehlst, öffne sie mit op
         betas: ['server-side-fallback-2026-07-01'],
         fallbacks: 'default',
         thinking: { type: 'adaptive' },
-        output_config: { effort: 'medium' },
+        output_config: { effort: 'low' },
         system: [{ type: 'text', text: SYSTEM, cache_control: { type: 'ephemeral' } }, { type: 'text', text: 'Kontext aus der App: ' + context() }],
         tools: TOOL_DEFS,
         messages: AI.msgs.slice(-60)
@@ -174,7 +201,11 @@ Wenn du eine Tour, einen Ort oder eine Haltestelle empfiehlst, öffne sie mit op
     for (const m of AI.msgs.slice(-40)) {
       if (m.role === 'user') {
         if (typeof m.content === 'string') out.push({ role: 'user', content: m.content });
-        else for (const b of m.content) if (b.type === 'tool_result') out.push({ role: 'tool', tool_call_id: b.tool_use_id, content: String(b.content) });
+        else {
+          const tx = m.content.filter((b) => b.type === 'text').map((b) => b.text).join('\n\n');
+          if (tx) out.push({ role: 'user', content: tx });
+          for (const b of m.content) if (b.type === 'tool_result') out.push({ role: 'tool', tool_call_id: b.tool_use_id, content: String(b.content) });
+        }
       } else {
         const text = (m.content || []).filter((b) => b.type === 'text').map((b) => b.text).join('');
         const calls = (m.content || []).filter((b) => b.type === 'tool_use').map((b) => ({ id: b.id, type: 'function', function: { name: b.name, arguments: JSON.stringify(b.input || {}) } }));
@@ -192,7 +223,7 @@ Wenn du eine Tour, einen Ort oder eine Haltestelle empfiehlst, öffne sie mit op
   async function turnFree(onText) {
     for (let attempt = 0; attempt < 4; attempt++) {
       let res;
-      try { res = await fetch(FREE_URL, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ model: 'openai', messages: toOpenAI(), tools: FREE_TOOLS(), private: true }) }); }
+      try { res = await fetch(FREE_URL, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ model: 'openai', messages: toOpenAI(), tools: FREE_TOOLS(), private: true, stream: true }) }); }
       catch { throw new Error('Keine Verbindung zur KI. Bitte Internet prüfen.'); }
       if (res.status === 402 || res.status === 429 || res.status >= 500) {
         let wait = +(res.headers.get('retry-after') || 0);
@@ -203,11 +234,37 @@ Wenn du eine Tour, einen Ort oder eine Haltestelle empfiehlst, öffne sie mit op
         continue;
       }
       if (!res.ok) throw new Error('Die Gratis-KI ist gerade nicht erreichbar (' + res.status + '). Mit eigenem Claude-Schlüssel geht es immer.');
-      const d = await res.json();
-      const msg = d.choices?.[0]?.message || {};
+      const msg = { content: '', tool_calls: [] };
+      if (/event-stream/.test(res.headers.get('content-type') || '') && res.body?.getReader) {
+        // Antwort Wort für Wort anzeigen (wie bei ChatGPT)
+        const rd = res.body.getReader(), dec = new TextDecoder(); let buf = '';
+        for (;;) {
+          const { value, done } = await rd.read(); if (done) break;
+          buf += dec.decode(value, { stream: true });
+          let k;
+          while ((k = buf.indexOf('\n')) >= 0) {
+            const line = buf.slice(0, k).trim(); buf = buf.slice(k + 1);
+            if (!line.startsWith('data:')) continue;
+            const data = line.slice(5).trim(); if (data === '[DONE]') continue;
+            let j; try { j = JSON.parse(data); } catch { continue; }
+            const dl = j.choices?.[0]?.delta || {};
+            if (dl.content) { msg.content += dl.content; onText(dl.content); }
+            for (const tc of dl.tool_calls || []) {
+              const c = (msg.tool_calls[tc.index ?? msg.tool_calls.length] ||= { id: '', function: { name: '', arguments: '' } });
+              if (tc.id) c.id = tc.id; if (tc.function?.name) c.function.name += tc.function.name; if (tc.function?.arguments) c.function.arguments += tc.function.arguments;
+            }
+          }
+        }
+      } else {
+        const d = await res.json();
+        const m = d.choices?.[0]?.message || {};
+        msg.content = m.content || ''; msg.tool_calls = m.tool_calls || [];
+        if (msg.content) onText(msg.content);
+      }
+      msg.tool_calls = msg.tool_calls.filter((c) => c?.function?.name);
       const content = [];
-      if (msg.content) { content.push({ type: 'text', text: msg.content }); onText(msg.content); }
-      for (const c of msg.tool_calls || []) { let input = {}; try { input = JSON.parse(c.function?.arguments || '{}'); } catch {} content.push({ type: 'tool_use', id: String(c.id || 'call_' + Math.random().toString(36).slice(2)).replace(/[^a-zA-Z0-9_-]/g, '_'), name: c.function?.name, input }); }
+      if (msg.content) content.push({ type: 'text', text: msg.content });
+      for (const c of msg.tool_calls) { let input = {}; try { input = JSON.parse(c.function?.arguments || '{}'); } catch {} content.push({ type: 'tool_use', id: String(c.id || 'call_' + Math.random().toString(36).slice(2)).replace(/[^a-zA-Z0-9_-]/g, '_'), name: c.function?.name, input }); }
       return { stop: (msg.tool_calls || []).length ? 'tool_use' : 'end_turn', content };
     }
     throw new Error('Die Gratis-KI ist gerade überlastet. Bitte in einer Minute nochmals versuchen.');
@@ -218,7 +275,10 @@ Wenn du eine Tour, einen Ort oder eine Haltestelle empfiehlst, öffne sie mit op
     AI.busy = true;
     AI._ui = ui;
     const start = AI.msgs.length;
-    AI.msgs.push({ role: 'user', content: q });
+    ui.status('Schaue in der App nach …');
+    const pre = await prefetch(q).catch(() => null);
+    ui.status('');
+    AI.msgs.push({ role: 'user', content: pre ? [{ type: 'text', text: q }, { type: 'text', text: '<app_daten>' + JSON.stringify(pre).slice(0, 9000) + '</app_daten>' }] : q });
     try {
       for (let step = 0; step < 10; step++) {
         let text = '';
@@ -254,20 +314,42 @@ Wenn du eine Tour, einen Ort oder eine Haltestelle empfiehlst, öffne sie mit op
       AP.store.set(KEY, AI.msgs.slice(-40));
     }
   };
-  const STATUS = { search_tours: 'Suche Touren', tour_details: 'Lese Tour', find_place: 'Suche Ort', weather: 'Hole Wetter', connections: 'Suche Verbindungen', departures: 'Lese Abfahrten', snow_and_avalanche: 'Prüfe Schnee und Lawinen', sights: 'Suche Ausflugsziele', open_in_app: 'Öffne in der App' };
+  const STATUS = { search_tours: 'Suche Touren', tour_details: 'Lese Tour', find_place: 'Suche Ort', weather: 'Hole Wetter', connections: 'Suche Verbindungen', departures: 'Lese Abfahrten', snow_and_avalanche: 'Prüfe Schnee und Lawinen', sights: 'Suche Ausflugsziele' };
 
   // ---------- Ansicht ----------
-  const md = (s) => AP.esc(s).replace(/\*\*(.+?)\*\*/g, '<b>$1</b>').replace(/^[-•] (.+)$/gm, '<li>$1</li>').replace(/(<li>.*<\/li>\n?)+/g, (m) => `<ul>${m}</ul>`).replace(/\n{2,}/g, '<br><br>').replace(/\n/g, '<br>');
+  const mdText = (s) => AP.esc(s).replace(/\*\*(.+?)\*\*/g, '<b>$1</b>').replace(/^#{1,4}\s*(.+)$/gm, '<b>$1</b>').replace(/^\s*(?:[-•*]|\d+\.) (.+)$/gm, '<li>$1</li>').replace(/(<li>.*<\/li>\n?)+/g, (m) => `<ul>${m}</ul>`).replace(/\n{2,}/g, '<br><br>').replace(/\n/g, '<br>').replace(/(<br>)+(<ul>|$)/g, '$2').replace(/<\/ul>(<br>)+/g, '</ul>');
+  // Karten im Chat: {{tour:KEY}}, {{ort:Name|lat|lon}}, {{halt:Name}}; Antwortknöpfe: {{fragen:A|B}}
+  function cardHtml(kind, arg) {
+    if (kind === 'tour') {
+      const t = AP.data.get?.(arg.trim());
+      if (!t) return `<button class="ai-card" data-tour="${AP.esc(arg.trim())}"><span class="aic-ic">${AP.ic('route', 20)}</span><div class="grow"><b>Tour ansehen</b></div><span class="aic-go">${AP.ic('next', 16)}</span></button>`;
+      const facts = [AP.fmtMin(AP.data.time(t)), AP.fmtKm(t.km), t.up + ' m ↑', t.loop ? 'Rundtour' : ''].filter(Boolean).join(' · ');
+      return `<button class="ai-card" data-tour="${AP.esc(t.key)}"><span class="aic-ic">${AP.ic(t.winter ? 'snowshoe' : 'walk', 20)}</span><div class="grow"><b>${AP.esc(t.name)}</b><small>${facts}</small></div><span class="aic-go">Ansehen ${AP.ic('next', 14)}</span></button>`;
+    }
+    if (kind === 'ort') {
+      const [n, la, lo] = arg.split('|').map((x) => x.trim());
+      return `<button class="ai-card" data-place="${AP.esc(n)}" data-ll="${+lo || ''},${+la || ''}"><span class="aic-ic">${AP.ic('pin', 20)}</span><div class="grow"><b>${AP.esc(n)}</b><small>Ort auf der Karte</small></div><span class="aic-go">Ansehen ${AP.ic('next', 14)}</span></button>`;
+    }
+    if (kind === 'halt') return `<button class="ai-card" data-station="${AP.esc(arg.trim())}"><span class="aic-ic">${AP.ic('train', 20)}</span><div class="grow"><b>${AP.esc(arg.trim())}</b><small>Haltestelle, Abfahrten</small></div><span class="aic-go">Ansehen ${AP.ic('next', 14)}</span></button>`;
+    return '';
+  }
+  const md = (src, last) => {
+    const parts = [], q = [];
+    const txt = String(src || '').replace(/\{\{\s*(tour|ort|halt|fragen)\s*:([^}]*)\}\}/gi, (m, k, a) => { k = k.toLowerCase(); if (k === 'fragen') { q.push(...a.split('|').map((x) => x.trim()).filter(Boolean)); return ''; } parts.push(cardHtml(k, a)); return `\u0000${parts.length - 1}\u0000`; });
+    let html = mdText(txt.replace(/\n{3,}/g, '\n\n').trim()).replace(/(?:<br>)*\u0000(\d+)\u0000(?:<br>)*/g, (m, n) => parts[+n]);
+    if (last && q.length) html += `<div class="ai-quick">${q.slice(0, 4).map((x) => `<button class="chip" data-q="${AP.esc(x)}">${AP.esc(x)}</button>`).join('')}</div>`;
+    return html;
+  };
   const SUGGEST = () => AP.settings.season === 'winter'
-    ? ['Schöne Winterwanderung morgen, max. 3 Stunden', 'Wie viel Schnee liegt in Grindelwald?', 'Schneeschuhtour mit wenig Lawinengefahr am Wochenende']
-    : ['Rundtour im Berner Oberland mit Seeblick, max. 4 Stunden', 'Wo ist das Wetter am Samstag am besten?', 'Was kann man bei Regen im Oberland machen?'];
+    ? ['Ich möchte morgen in den Schnee', 'Wie viel Schnee liegt in Grindelwald?', 'Schneeschuhtour mit wenig Lawinengefahr', 'Winterwanderung mit Kindern']
+    : ['Ich suche eine Wanderung fürs Wochenende', 'Rundtour im Berner Oberland mit Seeblick', 'Wo ist das Wetter am Samstag am besten?', 'Was kann man bei Regen machen?'];
 
   AI.open = (q) => AP.app.go('ai', q ? { q } : {});
   AI.render = (el, p = {}) => {
     if (!AI.msgs.length) AI.msgs = AP.store.get(KEY, []);
     el.innerHTML = `
       <div class="row" style="justify-content:space-between"><h1 style="margin:0">${AP.ic('spark', 22)} Planungs-KI</h1>${AI.msgs.length ? `<button class="btn sm ghost" id="aiNew">${AP.ic('plus', 16)} Neu</button>` : ''}</div>
-      <p class="sub" style="margin:4px 0 10px">Frag nach Touren, Wetter, ÖV, Schnee oder Ausflugszielen. Die KI nutzt die Daten der App und öffnet Vorschläge direkt auf der Karte.</p>
+      <p class="sub" style="margin:4px 0 10px">Erzähl, worauf du Lust hast. Die KI fragt nach, sucht in den Touren, im Wetter und im Fahrplan der App und zeigt dir passende Vorschläge. Antippen zum Ansehen.</p>
       <div class="chat" id="aiChat"></div>
       <div class="ai-status muted" id="aiStatus"></div>
       <div class="chips" id="aiSug">${AI.msgs.length ? '' : SUGGEST().map((s) => `<button class="chip">${AP.esc(s)}</button>`).join('')}</div>
@@ -276,13 +358,26 @@ Wenn du eine Tour, einen Ort oder eine Haltestelle empfiehlst, öffne sie mit op
     const chat = AP.$('#aiChat', el), inp = AP.$('#aiQ', el);
     const add = (cls, html) => { const d = document.createElement('div'); d.className = 'msg ' + cls; d.innerHTML = html; chat.appendChild(d); d.scrollIntoView({ block: 'end' }); return d; };
     // Bisherige Unterhaltung anzeigen
-    AI.msgs.forEach((m) => {
-      if (m.role === 'user' && typeof m.content === 'string') add('me', AP.esc(m.content));
-      if (m.role === 'assistant') { const t = (m.content || []).filter((b) => b.type === 'text').map((b) => b.text).join(''); if (t) add('bot', md(t)); }
+    const lastBot = AI.msgs.map((m, k) => (m.role === 'assistant' && (m.content || []).some((b) => b.type === 'text' && b.text) ? k : -1)).reduce((a, b) => Math.max(a, b), -1);
+    AI.msgs.forEach((m, k) => {
+      if (m.role === 'user') { const t = userText(m); if (t) add('me', AP.esc(t)); }
+      if (m.role === 'assistant') { const t = (m.content || []).filter((b) => b.type === 'text').map((b) => b.text).join(''); if (t) add('bot', md(t, k === lastBot)); }
+    });
+    // Karten und Antwortknöpfe im Chat
+    chat.addEventListener('click', (e) => {
+      const c = e.target.closest('.ai-card, .ai-quick .chip'); if (!c) return;
+      if (c.dataset.q) { AP.$$('.ai-quick', chat).forEach((x) => x.remove()); send(c.dataset.q); return; }
+      if (c.dataset.tour) { AP.data.loadFor(c.dataset.tour).then(() => AP.tour.open(c.dataset.tour)); return; }
+      if (c.dataset.station) { AP.transit.search(c.dataset.station).then((r) => { const s0 = r[0]; if (s0) AP.app.go('station', { id: s0.id, name: s0.name, ll: s0.ll }); else AP.toast('Haltestelle nicht gefunden'); }); return; }
+      if (c.dataset.place) {
+        const ll = c.dataset.ll.split(',').map(Number);
+        if (ll.length === 2 && ll.every(Number.isFinite) && ll[0]) { AP.app.go('place', { ll, name: c.dataset.place }); return; }
+        AP.search.query(c.dataset.place).then((r) => { const x = r.find((y) => y.ll); if (x) AP.app.go('place', { ll: x.ll, name: x.name }); else AP.toast('Ort nicht gefunden'); });
+      }
     });
     const ui = {
       bot: () => add('bot typing', '<span class="dots"><i></i><i></i><i></i></span>'),
-      update: (b, t) => { b.classList.remove('typing'); b.innerHTML = md(t); AP.$('#panelScroll').scrollTop = 1e9; },
+      update: (b, t) => { b.classList.remove('typing'); AP.$$('.ai-quick', chat).forEach((x) => x.remove()); b.innerHTML = md(t, true); AP.$('#panelScroll').scrollTop = 1e9; },
       remove: (b) => b.remove(),
       status: (s) => { AP.$('#aiStatus', el).textContent = s; }
     };

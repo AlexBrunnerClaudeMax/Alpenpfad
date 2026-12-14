@@ -8,10 +8,10 @@
     tour: { tab: null, snap: 'half', render: (el, p) => AP.tour.render(el, p) },
     mytour: { tab: 'mytour', snap: 'half', render: (el) => AP.mytour.render(el) },
     map: { tab: 'map', snap: 'half', render: (el) => AP.more.mapView(el) },
-    more: { tab: 'more', snap: 'full', render: (el) => AP.more.render(el) },
-    radar: { tab: 'more', snap: 'peek', render: (el) => AP.more.radarView(el) },
-    avalanche: { tab: 'more', snap: 'half', render: (el) => AP.avalanche.view(el) },
-    webcams: { tab: 'more', snap: 'half', render: (el) => AP.webcams.view(el) },
+    more: { tab: 'mytour', snap: 'full', render: (el) => AP.mytour.render(el) },
+    radar: { tab: 'weather', snap: 'peek', render: (el) => AP.more.radarView(el) },
+    avalanche: { tab: 'weather', snap: 'half', render: (el) => AP.avalanche.view(el) },
+    webcams: { tab: 'weather', snap: 'half', render: (el) => AP.webcams.view(el) },
     place: { tab: null, snap: 'half', render: (el, p) => AP.place.render(el, p) },
     station: { tab: null, snap: 'half', render: (el, p) => AP.place.station(el, p) },
     plan: { tab: 'map', snap: 'peek', render: (el, p) => AP.plan.render(el, p) },
@@ -80,9 +80,20 @@
     history.replaceState({ view: start[0], params: start[1] }, '', location.hash || '#discover');
     if (start[0] === 'tour' || start[0] === 'place') (start[0] === 'tour' ? AP.data.loadFor(start[1]?.key) : AP.data.ready).then(() => A.go(start[0], start[1], { fromHistory: true }));
     else A.go(start[0], start[1], { fromHistory: true });
+    setTimeout(() => AP.more.intro(), 900);
     AP.on('panel', (snap) => { if (A.view === 'tour' && snap !== 'full' && AP.tour.cur?.coords) AP.map.fit(AP.tour.cur.coords); });
 
-    if ('serviceWorker' in navigator && location.protocol === 'https:' && !AP.isApk) navigator.serviceWorker.register('sw.js').catch(() => {});
+    if ('serviceWorker' in navigator && location.protocol === 'https:' && !AP.isApk) {
+      // Neue Version im Hintergrund geladen: kurz nach dem Start gleich neu laden, später nur Hinweis zum Antippen
+      const t0 = Date.now(), had = !!navigator.serviceWorker.controller;
+      navigator.serviceWorker.addEventListener('controllerchange', () => {
+        if (!had) return;
+        if (Date.now() - t0 < 6000 && !AP.mytour?.watch) return location.reload();
+        AP.toast('Neue Version bereit: hier tippen zum Laden', 9000);
+        AP.$('#toast').onclick = () => location.reload();
+      });
+      navigator.serviceWorker.register('sw.js').catch(() => {});
+    }
   }
   // Im Hintergrund keine Animationen (spart Akku)
   document.addEventListener('visibilitychange', () => { if (document.hidden) { AP.map?.stopOrbit?.(); AP.radar?.stop?.(); } });

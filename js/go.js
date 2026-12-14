@@ -35,8 +35,10 @@
         <div class="row" style="gap:8px"><button class="btn primary grow" data-go="discover">${AP.ic('compass', 18)} Tour finden</button><button class="btn grow" data-plan>${AP.ic('route', 18)} Selbst planen</button></div>
         ${MT.ownHtml()}
         <div class="card" style="margin-top:14px"><b>So geht's</b><ol class="muted" style="padding-left:18px;margin:8px 0 0;line-height:1.7">
-          <li>Tour unter <b>Entdecken</b> wählen oder selbst planen</li><li>Strecke, Anreise und Wetter prüfen</li><li>«Diese Tour machen» antippen</li><li>Hier packen und losgehen</li></ol></div>`;
+          <li>Tour unter <b>Entdecken</b> wählen oder selbst planen</li><li>Strecke, Anreise und Wetter prüfen</li><li>«Diese Tour machen» antippen</li><li>Hier packen und losgehen</li></ol></div>
+        ${AP.more.settingsHtml()}`;
       MT.bindOwn(el);
+      AP.more.bindSettings(el, () => MT.render(el));
       return;
     }
     const going = !!MT.watch;
@@ -53,8 +55,10 @@
       ${going ? '' : MT.ownHtml()}
       <div class="spacer"></div>
       <button class="btn ghost block" id="mtDrop">${AP.ic('trash', 18)} Tour entfernen</button>
+      ${going ? '' : AP.more.settingsHtml()}
       <div class="sticky-cta"><button class="btn ${going ? 'danger' : 'primary'} block" id="mtGo">${going ? AP.ic('close', 18) + ' Unterwegs beenden' : AP.ic('walk', 18) + ' Alles gepackt? Los geht\'s'}</button></div>`;
     AP.$('#mtTour', el).onclick = () => AP.tour.open(t.key);
+    AP.more.bindSettings(el, () => MT.render(el));
     AP.$('#mtGo', el).onclick = () => (MT.watch ? MT.stop() : MT.start(t));
     AP.$('#mtDrop', el).onclick = () => { MT.stop(); MT.save(null); AP.store.set('plan', null); AP.$('#myTourDot').classList.add('hidden'); AP.map.clearRoute(); MT.render(el); };
     if (!going) AP.pack.render(AP.$('#mtPack', el), plan);
