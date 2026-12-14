@@ -19,6 +19,7 @@
         ${t('mvFog', AP.fog?.on, 'cloud', 'Nebel')}
         ${t('mvSnow', AP.snow?.on, 'snow', 'Schnee')}
         ${t('mvCams', AP.webcams?.on, 'camera', 'Webcams')}
+        ${t('mvPhotos', AP.street?.on, 'globe', 'Fotos 360°')}
         ${winter ? t('mvSlf', AP.avalanche?.mapOn, 'avalanche', 'Lawinen') : ''}
         ${t('mvSlope', M.overlays.slope, 'alert', 'Steile Hänge')}
         ${t('mvOev', M.overlays.oev !== false, 'train', 'ÖV')}
@@ -38,6 +39,7 @@
     on('mvFog', (v) => AP.fog.toggle(v));
     on('mvSnow', (v) => AP.snow.toggle(v));
     on('mvCams', (v) => AP.webcams.toggle(v));
+    on('mvPhotos', (v) => AP.street?.toggle(v));
     on('mvSlf', (v) => AP.avalanche.toggleMap(v));
     M.clearRoute();
     showTours();
@@ -136,9 +138,9 @@
   MO.legal = (k) => {
     const B = {
       impressum: ['Impressum', `<div class="card"><b>Verantwortlich</b><p class="muted" style="line-height:1.7">Alex Brunner<br>Breitistrasse 60, 8421 Dättlikon, Schweiz<br>E-Mail: <a href="mailto:alex.brunner464@gmail.com">alex.brunner464@gmail.com</a><br>Telefon: <a href="tel:+41774597708">+41 77 459 77 08</a></p></div>`],
-      privacy: ['Datenschutz', `<div class="card"><p class="muted">AlpenPfad speichert Startort, gewählte Tour und Packliste nur lokal auf deinem Gerät. Es gibt kein Konto, kein Tracking und keine Werbung. Dein GPS-Standort verlässt das Gerät nicht, ausser du teilst ihn im Notruf-Fenster selbst.</p><p class="muted">Beim Laden von Karten, Routen, Wetter und Fahrplan wird deine IP-Adresse technisch bedingt an die Datenanbieter übermittelt (swisstopo/geo.admin.ch, Mapterhorn, Open-Meteo, transport.opendata.ch, SLF, RainViewer). Für die ÖV-Suche wird der gewählte Startort übermittelt.</p><p class="muted">Kontakt und Auskunft: Alex Brunner, Breitistrasse 60, 8421 Dättlikon, <a href="mailto:alex.brunner464@gmail.com">alex.brunner464@gmail.com</a>. Daten löschen: Browserdaten dieser Seite löschen.</p></div>`],
+      privacy: ['Datenschutz', `<div class="card"><p class="muted">AlpenPfad speichert Startort, gewählte Tour und Packliste nur lokal auf deinem Gerät. Es gibt kein Konto, kein Tracking und keine Werbung. Dein GPS-Standort verlässt das Gerät nicht, ausser du teilst ihn im Notruf-Fenster selbst.</p><p class="muted">Beim Laden von Karten, Routen, Wetter und Fahrplan wird deine IP-Adresse technisch bedingt an die Datenanbieter übermittelt (swisstopo/geo.admin.ch, Mapterhorn, Open-Meteo, transport.opendata.ch, SLF, RainViewer, bei Fotos Wikimedia Commons und Panoramax, mit eigenem Schlüssel auch Google und Mapillary). Für die ÖV-Suche wird der gewählte Startort übermittelt.</p><p class="muted">Kontakt und Auskunft: Alex Brunner, Breitistrasse 60, 8421 Dättlikon, <a href="mailto:alex.brunner464@gmail.com">alex.brunner464@gmail.com</a>. Daten löschen: Browserdaten dieser Seite löschen.</p></div>`],
       disclaimer: ['Haftung', `<div class="card"><p class="muted">Routen, Gehzeiten, Wetter, Fahrplan und Lawineninfos sind Planungshilfen. Sie ersetzen nicht die eigene Beurteilung vor Ort, offizielle Sperrungen, das SLF-Lawinenbulletin, Erfahrung und gute Ausrüstung. Keine Gewähr für Vollständigkeit und Aktualität.</p><p><b>Im Notfall: Rega 1414 oder 112.</b></p></div>`],
-      sources: ['Datenquellen', `<div class="card"><p class="muted" style="line-height:1.7">Wanderrouten, Winterwander- und Schneeschuhwege, Sperrungen: SchweizMobil / ASTRA über geo.admin.ch<br>Karten, Höhenprofil, Haltestellen: swisstopo, BAV (geo.admin.ch)<br>3D-Gelände: Mapterhorn<br>Fahrplan: transport.opendata.ch<br>Wetter: Open-Meteo (CC BY 4.0)<br>Regenradar: RainViewer<br>Lawinenbulletin: WSL-Institut SLF (CC BY 4.0)<br>Hütten und Gipfel: Wikidata (CC0)<br>Kartenbibliothek: MapLibre GL JS</p></div>`]
+      sources: ['Datenquellen', `<div class="card"><p class="muted" style="line-height:1.7">Wanderrouten, Winterwander- und Schneeschuhwege, Sperrungen: SchweizMobil / ASTRA über geo.admin.ch<br>Karten, Höhenprofil, Haltestellen: swisstopo, BAV (geo.admin.ch)<br>3D-Gelände: Mapterhorn<br>Fahrplan: transport.opendata.ch<br>Wetter: Open-Meteo (CC BY 4.0)<br>Regenradar: RainViewer<br>Lawinenbulletin: WSL-Institut SLF (CC BY 4.0)<br>Hütten und Gipfel: Wikidata (CC0)<br>Fotos, 360°-Panoramen, Drohnenbilder: Wikimedia Commons (freie Lizenzen, Urheber steht beim Bild)<br>Strassenbilder: Panoramax (CC BY-SA), Mapillary (CC BY-SA, nur mit eigenem Schlüssel)<br>Google Street View: Google Maps Embed API (nur mit eigenem Schlüssel, sonst Link zu Google Maps)<br>Kartenbibliothek: MapLibre GL JS</p></div>`]
     }[k];
     AP.modal(`<div class="row" style="justify-content:space-between;margin-bottom:8px"><h2 style="margin:0">${B[0]}</h2><button data-close>${AP.ic('close')}</button></div>${B[1]}`);
   };

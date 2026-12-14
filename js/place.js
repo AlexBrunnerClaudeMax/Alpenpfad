@@ -116,7 +116,7 @@
       ${sight ? `<div class="card"><p style="margin:0;line-height:1.55">${AP.esc(sight.desc)}</p>${sight.season !== 'alle' ? `<div class="tags" style="margin-top:8px"><span class="tag ${sight.season === 'sommer' ? 'green' : 'blue'}">${sight.season === 'sommer' ? 'vor allem Sommer' : 'Winter'}</span></div>` : ''}</div>` : ''}
       <div id="plWx"><div class="skeleton sk-card" style="height:96px"></div></div>
       <div class="label">ÖV in der Nähe</div><div class="card" id="plOev"><div class="skeleton sk-line"></div></div>
-      <div class="label">Strassenansicht</div><div id="plStreet"><div class="skeleton sk-card" style="height:120px"></div></div>
+      <div class="label">Strassenansicht</div><div id="plStreet"><div class="skeleton sk-card" style="height:120px"></div></div><div id="plPhotos"></div>
       <div id="plTours"></div><div id="plSights"></div><div id="plHuts"></div><div id="plCams"></div>
       <p class="muted coords" id="plCoords"></p>`;
     AP.$('[data-back]', el).onclick = () => history.back();
@@ -153,7 +153,7 @@
     // ÖV
     P.stations(ll).then((st) => { AP.$('#plOev', el).innerHTML = st.length ? st.map(P.stationRow).join('') : `<p class="muted" style="margin:0">Keine Haltestelle in der Nähe gefunden.</p>`; bindCommon(el, ll); });
     // Strassenansicht
-    P.street(ll).then((s) => { AP.$('#plStreet', el).innerHTML = P.streetHtml(s, ll); });
+    P.street(ll).then((s) => { AP.$('#plStreet', el).innerHTML = P.streetHtml(s, ll); AP.street?.fillStrip(AP.$('#plPhotos', el), ll); });
     // Touren, die hier vorbeiführen oder starten
     const winter = AP.settings.season === 'winter';
     const tours = AP.data.tours.filter((t) => t.winter === winter).map((t) => ({ t, d: Math.min(...t.g.map((c) => AP.dist(ll, c))) })).filter((o) => o.d < 2500).sort((a, b) => (b.t.loop - a.t.loop) || a.d - b.d).slice(0, 5);

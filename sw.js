@@ -1,5 +1,5 @@
 /* AlpenPfad 2.1 Service Worker: App sofort aktuell, Karten offline zwischengespeichert */
-const V = 'ap2-3.6.0';
+const V = 'ap2-3.7.0';
 const SHELL = 'ap2-shell-' + V;
 const TILES = 'ap2-tiles';
 const DATA = 'ap2-data-' + V;
