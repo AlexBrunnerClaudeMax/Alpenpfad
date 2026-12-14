@@ -1,11 +1,10 @@
 <!DOCTYPE html><html><head><meta charset="utf-8"><title>dbg</title></head><body><pre id="o">läuft...</pre><script>
 const o=document.getElementById('o');const log=s=>o.textContent+='\n'+s;
-async function t(name,url,kind){try{const r=await fetch(url);const ct=r.headers.get('content-type');if(kind==='json'){const j=await r.json();const f=j.features||[];log(name+' OK '+r.status+' n='+f.length+' '+JSON.stringify(f[0]||j).slice(0,700));if(f.length){const vals=f.slice(0,8).map(x=>JSON.stringify(x.properties).slice(0,200));log(vals.join('\n'))}}else{const b=await r.blob();log(name+' OK '+r.status+' '+ct+' '+b.size)}}catch(e){log(name+' FEHLER '+e)}}
+async function t(name,url){try{const r=await fetch(url);const j=await r.json();log(name+' OK '+r.status+' n='+(j.length??'-')+' '+JSON.stringify(Array.isArray(j)?j.slice(0,3):j).slice(0,400));if(Array.isArray(j)){const hs=j.filter(x=>x.HS!=null);log(' mit HS: '+hs.length+' Beispiel '+hs.slice(0,8).map(x=>x.station_code+':'+x.HS).join(' '))}}catch(e){log(name+' FEHLER '+e)}}
 (async()=>{
-await t('snow10','https://data.geo.admin.ch/ch.meteoschweiz.messwerte-schneehoehe-automatisch-10min/ch.meteoschweiz.messwerte-schneehoehe-automatisch-10min_de.json','json');
-await t('snow1d','https://data.geo.admin.ch/ch.meteoschweiz.messwerte-gesamtschnee-1d/ch.meteoschweiz.messwerte-gesamtschnee-1d_de.json','json');
-await t('neu1d','https://data.geo.admin.ch/ch.meteoschweiz.messwerte-neuschnee-1d/ch.meteoschweiz.messwerte-neuschnee-1d_de.json','json');
-await t('pistes','https://tiles.opensnowmap.org/pistes/10/534/361.png','blob');
-await t('commons','https://commons.wikimedia.org/w/api.php?action=query&list=geosearch&gscoord=46.6|8.0&gsradius=5000&gslimit=5&gsnamespace=6&format=json&origin=*','json');
+await t('stations','https://measurement-api.slf.ch/public/api/imis/stations');
+await t('daily','https://measurement-api.slf.ch/public/api/imis/daily-snow');
+await t('studyst','https://measurement-api.slf.ch/public/api/study-plot/stations');
+await t('studym','https://measurement-api.slf.ch/public/api/study-plot/measurements');
 log('FERTIG');})();
 </script></body></html>
