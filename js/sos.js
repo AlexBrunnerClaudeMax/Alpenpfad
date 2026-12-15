@@ -12,6 +12,8 @@
     AP.store.set('lastPos', { ll: me.ll, acc: me.acc, alt: me.alt, t: me.t || Date.now() });
   });
 
+  // SMS-Link: iOS braucht «sms:&body=», Android «sms:?body=»
+  const smsHref = (body) => (/iPhone|iPad|iPod|Macintosh/.test(navigator.userAgent) && 'ontouchend' in document ? 'sms:&body=' : 'sms:?body=') + encodeURIComponent(body);
   const fmtLV = (n) => AP.fmtNum(Math.round(n));
   const ago = (t) => { const m = Math.round((Date.now() - t) / 60000); return m < 1 ? 'gerade eben' : m < 60 ? `vor ${m} Min.` : m < 1440 ? `vor ${Math.round(m / 60)} Std.` : `am ${new Date(t).toLocaleDateString('de-CH')}`; };
 
@@ -37,9 +39,9 @@
       </div>
       <div class="row" style="gap:8px;margin-top:12px;flex-wrap:wrap">
         <button class="btn sm grow" id="sosCopy">${AP.ic('check', 16)} Koordinaten kopieren</button>
-        <a class="btn sm primary grow" id="sosSms" href="sms:?&body=${encodeURIComponent(text(pos, ele))}">${AP.ic('send', 16)} Notfall-SMS vorbereiten</a>
+        <a class="btn sm primary grow" id="sosSms" href="${smsHref(text(pos, ele))}">${AP.ic('send', 16)} Notfall-SMS vorbereiten</a>
       </div>
-      <p class="muted" style="margin:8px 0 0;font-size:13px">Die SMS geht an eine Person deiner Wahl (Begleitung, Angehörige). Sie ersetzt keinen Notruf: Rega und Sanität immer anrufen.</p>
+      <p class="muted" style="margin:8px 0 0;font-size:13px"><b>Wichtig: Rega 1414 und 112 empfangen keine regulären SMS!</b> SMS an eine Kontaktperson oder Hütte senden, damit diese 1414 anruft.</p>
       ${pos.src !== 'gps' ? `<button class="btn sm block" id="sosRetry" style="margin-top:8px">${AP.ic('gps', 16)} GPS nochmals suchen</button>` : ''}
       ${navigator.share ? `<button class="btn sm ghost block" id="sosShare" style="margin-top:8px">${AP.ic('share', 16)} Standort teilen</button>` : ''}`;
     AP.$('#sosCopy', c).onclick = async () => { const t = text(pos, ele); try { await navigator.clipboard.writeText(t); AP.toast('Koordinaten kopiert'); } catch { AP.toast(t, 9000); } };

@@ -68,9 +68,12 @@
   const RX360 = /(^|[\s_(:-])360(°|[\s_.-]|$)|\bspherical|\bsph[äe]risch|equirect|photo ?sphere|pano360|kugelpanorama|vollpanorama/i;
   const RXDRONE = /(^|[^a-z])(drones?|drohnen?|dji|mavic|uav|quadcopter|multicopter)(?![a-z])|\bphantom ?\d|\baerial (photo|view|image|shot|panoram|picture|footage)|\bluftaufnahme|\bluftbild|\bvogelperspektive|\bfrom the air\b/i;
   const RXOLD = /swisstopo|\.tiff?$|ETH-BIB|LBS[ _]/i; // alte Luftbild-Scans sind keine Drohnenbilder
+  // Dateinamen lesbar machen: Wikidata-IDs (Q12345) und Kamera-Nummern (IMG_1234, DSC01234, Hex-Ketten) weg
+  const cleanName = (n) => { const x = String(n || '').replace(/\(?\bQ\d{2,}\b\)?/g, '').replace(/\b(IMG|DSC|DSCN|DJI|PXL|GOPR|MVIMG|P)[ _-]?\d{3,}[\w-]*/gi, '').replace(/\b[0-9a-f]{12,}\b/gi, '').replace(/\b\d{8}[ _-]?\d{4,6}\b/g, '').replace(/\s{2,}/g, ' ').replace(/^[\s,.;:_-]+|[\s,.;:_-]+$/g, '').trim(); return x.length >= 3 ? x : ''; };
+  S.cleanName = cleanName;
   const RXNOIMG = /\.(svg|pdf|ogg|oga|ogv|webm|mp3|wav|flac|midi?|djvu|stl|gif|tab|map|json)$/i;
   // keine Satellitenfotos aus dem All, Karten, Wappen, Logos, Pläne usw.
-  const RXJUNK = /\b(ISS\d{2,3}|STS-?\d{2,3}|view of earth|landsat|sentinel-?\d|astronaut|satellite image|karte|landkarte|map of|location map|locator map|lagekarte|positionskarte|situationsplan|topographic map|relief map|carte|wappen|coat of arms|blason|logo|unsplash|icon|symbolbild|stock photo|diagram|diagramm|grundriss|floor plan|fahrplan|briefmarke|stamp|signatur|signature|plakat|poster|screenshot|scan of|postkarte|postcard|zeitung|newspaper)\b/i;
+  const RXJUNK = /\b(ISS\d{2,3}|STS-?\d{2,3}|view of earth|landsat|sentinel-?\d|astronaut|satellite image|karte|landkarte|map of|location map|location_map|locator map|lagekarte|positionskarte|situationsplan|topographic map|relief map|carte|wappen|coat of arms|blason|logo|unsplash|icon|symbolbild|stock photo|diagram|diagramm|grundriss|floor plan|fahrplan|briefmarke|stamp|signatur|signature|plakat|poster|screenshot|scan of|postkarte|postcard|zeitung|newspaper)\b/i;
   const RXQI = /quality images|featured pictures|valued images|pictures of the day|exzellente bilder|wiki loves earth \d{4} winners/i;
   function kindOf(title, cats, w, h) {
     const t = title + ' ' + (cats || '');
@@ -101,7 +104,7 @@
     const it = {
       src: 'cm', id: p.pageid, ll: [c.lon, c.lat], kind: kindOf(p.title, em.Categories?.value, ii.width, ii.height),
       qi: RXQI.test(em.Categories?.value || ''), wp: wp || cms.get(p.pageid)?.wp || null,
-      name: p.title.replace(/^(File|Datei):/i, '').replace(/\.[a-z0-9]+$/i, '').replace(/_/g, ' '),
+      name: cleanName(p.title.replace(/^(File|Datei):/i, '').replace(/\.[a-z0-9]+$/i, '').replace(/_/g, ' ')),
       w: ii.width, h: ii.height, url: ii.url, th: ii.thumburl, page: ii.descriptionurl,
       who: S.artist(em.Artist?.value), lic: txt(em.LicenseShortName?.value), date: S.photoDate(em.DateTimeOriginal?.value)
     };
@@ -551,7 +554,7 @@
   function renderStrip() {
     const v = ensureViewer(), s = $v('#svStrip'), L = S.list;
     v.el.classList.toggle('has-strip', L.length > 1);
-    s.innerHTML = L.length > 1 ? L.map((x, i) => `<button class="sv-th${x === S.cur ? ' on' : ''}" data-i="${i}" title="${AP.esc(x.name || LABEL[x.kind] || 'Foto')}">${x.src === 'g' ? '<span class="g">G</span>' : x.thumb ? `<img src="${AP.esc(x.thumb)}" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.style.visibility='hidden'">` : `<span class="g">${AP.ic('camera', 18)}</span>`}<em style="background:${x.src === 'mly' && x.kind === 'street' ? COL.mly : COL[x.kind] || '#555'}">${LABEL[x.kind] || 'Foto'}</em>${x.src !== 'g' && x.d > 30 ? `<small>${fmtD(x.d)}</small>` : ''}</button>`).join('') : '';
+    s.innerHTML = L.length > 1 ? L.map((x, i) => `<button class="sv-th${x === S.cur ? ' on' : ''}" data-i="${i}" title="${AP.esc(x.name || LABEL[x.kind] || 'Foto')}">${x.src === 'g' ? '<span class="g">G</span>' : x.thumb ? `<img src="${AP.esc(x.thumb)}" alt="" loading="lazy" referrerpolicy="no-referrer" data-err="hide">` : `<span class="g">${AP.ic('camera', 18)}</span>`}<em style="background:${x.src === 'mly' && x.kind === 'street' ? COL.mly : COL[x.kind] || '#555'}">${LABEL[x.kind] || 'Foto'}</em>${x.src !== 'g' && x.d > 30 ? `<small>${fmtD(x.d)}</small>` : ''}</button>`).join('') : '';
   }
 
   S.openList = (list, i = 0) => {
@@ -603,12 +606,12 @@
       if (!list.length) return;
       const badge = (x) => (x.kind !== 'foto' ? `<em style="background:${COL[x.kind]}">${LABEL[x.kind]}</em>` : '');
       if (hero) {
-        box.innerHTML = `<div class="ph-hero">${list.map((x, i) => `<button class="phh${i === 0 ? ' big' : ''}" data-i="${i}" title="${AP.esc(x.name)}"><img src="${AP.esc(size(x, 500))}" alt="" ${i > 2 ? 'loading="lazy"' : ''} decoding="async" referrerpolicy="no-referrer" onerror="this.parentNode.remove()">${badge(x)}${x.who ? `<small>${AP.esc(x.who.slice(0, 32))}</small>` : ''}</button>`).join('')}
+        box.innerHTML = `<div class="ph-hero">${list.map((x, i) => `<button class="phh${i === 0 ? ' big' : ''}" data-i="${i}" title="${AP.esc(x.name)}"><img src="${AP.esc(size(x, 500))}" alt="" ${i > 2 ? 'loading="lazy"' : ''} decoding="async" referrerpolicy="no-referrer" data-err="rmp">${badge(x)}${x.who ? `<small>${AP.esc(x.who.slice(0, 32))}</small>` : ''}</button>`).join('')}
           <button class="phh more" data-all="1" aria-label="Alle ${list.length} Fotos als Raster zeigen">${AP.ic('grid', 22)}<b>Alle ${list.length} Fotos</b><small>Wikipedia & Commons</small></button></div>`;
       } else {
         const n360 = list.filter((x) => x.kind === '360').length, nDr = list.filter((x) => x.kind === 'drone').length;
         box.innerHTML = `<div class="label">${AP.ic('camera', 16)} ${title}</div>
-          <div class="ph-strip">${list.map((x, i) => `<button class="ph" data-i="${i}" title="${AP.esc(x.name)}"><img src="${AP.esc(x.thumb)}" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.parentNode.remove()">${badge(x)}</button>`).join('')}</div>
+          <div class="ph-strip">${list.map((x, i) => `<button class="ph" data-i="${i}" title="${AP.esc(x.name)}"><img src="${AP.esc(x.thumb)}" alt="" loading="lazy" referrerpolicy="no-referrer" data-err="rmp">${badge(x)}</button>`).join('')}</div>
           <p class="muted" style="font-size:11.5px;margin:6px 0 0">${[n360 && n360 + '× 360°', nDr && nDr + '× Drohne'].filter(Boolean).join(', ')}${n360 || nDr ? ' · ' : ''}Freie Fotos von Wikipedia und Wikimedia Commons. Antippen zum Ansehen.</p>`;
       }
     };
@@ -622,7 +625,7 @@
   // Alle Fotos als Raster; Antippen öffnet das Bild im Betrachter
   S.gallery = (list, title = 'Fotos') => {
     AP.modal(`<div class="row" style="justify-content:space-between;margin-bottom:8px"><h2 style="margin:0">${AP.esc(title)} (${list.length})</h2><button class="icon-btn" data-close aria-label="Schliessen">${AP.ic('close')}</button></div>
-      <div class="ph-grid">${list.map((x, i) => `<button data-i="${i}" aria-label="${AP.esc(x.wp || x.name)}${x.who ? ', Foto: ' + AP.esc(x.who) : ''}"><img src="${AP.esc(x.thumb || x.th)}" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.parentNode.remove()"></button>`).join('')}</div>
+      <div class="ph-grid">${list.map((x, i) => `<button data-i="${i}" aria-label="${AP.esc(x.wp || x.name)}${x.who ? ', Foto: ' + AP.esc(x.who) : ''}"><img src="${AP.esc(x.thumb || x.th)}" alt="" loading="lazy" referrerpolicy="no-referrer" data-err="rmp"></button>`).join('')}</div>
       <p class="muted" style="font-size:11.5px;margin:8px 0 0">Freie Fotos von Wikipedia und Wikimedia Commons. Urheber und Lizenz stehen beim Bild.</p>`, (c, close) => {
       AP.$$('.ph-grid button', c).forEach((b) => (b.onclick = () => { close(); S.openList(list, +b.dataset.i); }));
     });

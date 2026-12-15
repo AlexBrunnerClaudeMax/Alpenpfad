@@ -39,7 +39,9 @@
       prods,
       from: c.from.station?.name,
       to: c.to.station?.name,
-      platform: c.from.platform
+      platform: c.from.platform,
+      // Abschnitte für die aufklappbare Ansicht: Linie, Ab/An mit Zeit, Fusswege
+      legs: secs.map((x) => x.journey ? { kind: 'ride', label: product(x)?.label || '', pk: product(x)?.kind, to: x.journey.to, from: x.departure?.station?.name, dep: x.departure?.departure, at: x.arrival?.station?.name, arr: x.arrival?.arrival, platform: x.departure?.platform } : x.walk ? { kind: 'walk', min: Math.round((x.walk.duration || 0) / 60), from: x.departure?.station?.name, at: x.arrival?.station?.name } : null).filter(Boolean)
     };
   };
 
@@ -84,7 +86,11 @@
     return `https://www.sbb.ch/de?${q}`;
   };
 
-  T.connHtml = (c) => `
+  const legsHtml = (c) => (c.legs || []).map((l) => l.kind === 'walk'
+    ? `<li class="muted">Fussweg${l.min ? ` ca. ${l.min} min` : ''}${l.at ? ` bis ${AP.esc(l.at)}` : ''}</li>`
+    : `<li><b class="num">${AP.fmtTime(l.dep)}</b> ${AP.esc(l.from || '')}${l.platform ? ` (Gleis/Kante ${AP.esc(l.platform)})` : ''} <span class="line-badge ${l.pk || ''}">${AP.esc(l.label || (l.pk === 'bus' ? 'Bus' : 'Bahn'))}</span>${l.to ? ` Richtung ${AP.esc(l.to)}` : ''}<br><b class="num">${AP.fmtTime(l.arr)}</b> an ${AP.esc(l.at || '')}</li>`).join('');
+  T.connHtml = (c) => c.legs?.length ? `<details class="conn-d"><summary>${connRow(c)}</summary><ol class="conn-legs">${legsHtml(c)}</ol></details>` : connRow(c);
+  const connRow = (c) => `
     <div class="conn">
       <div class="grow">
         <div class="times num">${AP.fmtTime(c.dep)} → ${AP.fmtTime(c.arr)}</div>

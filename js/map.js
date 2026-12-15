@@ -193,6 +193,7 @@
     chair: 'M2.5 3.5 21.5 6l-.3 1.6-8.2-1.1V10h-2V6.2L2.2 5zM7 11h2v4h7a2 2 0 0 1 2 2v3h-2v-3H9a2 2 0 0 1-2-2z',
     boat: 'M11 2h2v3h4l1 5.2 3 1-3 7.3c-1 .5-2 1-3.5 1S13 19 12 18.5c-1 .5-2 1-3.5 1S6 19 6 18.5L3 11.2l3-1L7 5h4zM8.8 7l-.4 2.4L12 8.3l3.6 1.1L15.2 7z'
   };
+  M.styleUrls = () => Object.keys(styleCache).map((n) => `${VT}/styles/${n}/style.json`);
   M.oevSvg = (kind, size = 22) => `<svg class="oev-ic" width="${size}" height="${size}" viewBox="-3 -3 30 30" aria-hidden="true"><rect x="-3" y="-3" width="30" height="30" rx="7" fill="${OEV_COL[kind] || '#2563EB'}"/><path d="${ICONS[kind] || ICONS.bus}" fill="#fff" fill-rule="evenodd"/></svg>`;
   function canvasIcon(draw, size) {
     const ratio = Math.min(dpr, 2.5), s = Math.round(size * ratio);
@@ -365,6 +366,8 @@
     const st = await buildStyle();
     if (tok !== styleToken) return;
     M.curKind = M.kind();
+    // Landeskarte nicht weiter als ihre echte Auflösung vergrössern (sonst leere oder verpixelte Kacheln)
+    map.setMaxZoom(M.curKind === 'lk' ? 17.5 : 18.5);
     map.setStyle(st, { diff: false });
   };
 
@@ -573,6 +576,8 @@
 
   M.set3d = (on) => {
     M.is3d = on;
+    // Viele Zusatzebenen in 3D sind auf dem Handy schwer: kurz darauf hinweisen
+    if (on && M.mobile) { const n = [M.overlays.slope, M.overlays.wrz === true, M.overlays.pistes === true, M.overlays.ski === true, AP.avalanche?.mapOn, AP.snow?.on, AP.radar?.on].filter(Boolean).length; if (n >= 2) AP.toast(`3D mit ${n} Zusatzebenen kann auf dem Handy ruckeln. Tipp: nicht benötigte Ebenen ausschalten.`, 5000); }
     AP.store.set('3d', on);
     AP.$('#btn3d').classList.toggle('on', on);
     AP.$('#btn3d').setAttribute('aria-pressed', String(!!on));

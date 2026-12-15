@@ -124,6 +124,17 @@
     }
     return { up, dn };
   };
+  // Höhen glätten: Mittel über ±30 m Weg (fehlende Werte bleiben fehlend)
+  PL.smoothEle = (hs, cum, half = 30) => {
+    const out = new Array(hs.length);
+    let a = 0, b = 0, sum = 0, n = 0;
+    for (let i = 0; i < hs.length; i++) {
+      while (b < hs.length && cum[b] <= cum[i] + half) { if (Number.isFinite(hs[b])) { sum += hs[b]; n++; } b++; }
+      while (cum[a] < cum[i] - half) { if (Number.isFinite(hs[a])) { sum -= hs[a]; n--; } a++; }
+      out[i] = Number.isFinite(hs[i]) && n ? sum / n : null;
+    }
+    return out;
+  };
   // Rundtour oder Hin und zurück? Liegt der Rückweg grösstenteils auf dem Hinweg, ist es keine Rundtour.
   PL.shape = (c) => {
     if (c.length < 3) return 'ab';
@@ -184,6 +195,7 @@
 
   // Gespeicherte eigene Route wieder bearbeiten
   PL.edit = (t) => {
+    if (t.gpx) return AP.tour.rename(t);
     PL.reset();
     PL.pts = (t.pts || [t.coords[0], t.coords[t.coords.length - 1]]).map((p) => p.slice());
     PL.ss = t.ss || null; PL.es = t.ss ? t.es : null; PL.toName = t.toName || null; PL.editKey = t.key;
@@ -283,15 +295,20 @@
     draw();
     PL.tv = false;
   };
-  PL.leave = () => { PL.active = false; busy++; hist = []; setTimeout(() => AP.map.applyOverlays?.(), 0); document.body.classList.remove('planning'); marks.forEach((m) => m.remove()); marks = []; AP.map.setData('plan', AP.map.fc([])); el = null; };
+  PL.leave = () => { PL.active = false; PL.pts = []; PL.segs = []; PL.loop = false; PL.ss = PL.es = null; PL.editKey = null; busy++; hist = []; setTimeout(() => AP.map.applyOverlays?.(), 0); document.body.classList.remove('planning'); marks.forEach((m) => m.remove()); marks = []; AP.map.setData('plan', AP.map.fc([])); el = null; };
 
   // ---------- GPX importieren ----------
   // liest <trkpt>, sonst <rtept>, sonst <wpt>; alles lokal, nichts wird hochgeladen
   PL.parseGpx = (text) => {
     const doc = new DOMParser().parseFromString(text, 'application/xml');
     if (doc.getElementsByTagName('parsererror').length) throw new Error('Keine gültige GPX-Datei');
-    const pick = (tag) => [...doc.getElementsByTagName(tag)];
-    let pts = pick('trkpt'); if (pts.length < 2) pts = pick('rtept'); if (pts.length < 2) pts = pick('wpt');
+    const pick = (tag, root = doc) => [...root.getElementsByTagName(tag)];
+    // Mehrere <trk>/<trkseg>: in Dateireihenfolge aneinanderhängen, sehr kurze Stücke (GPS-Ausreisser) weglassen
+    const segs = pick('trkseg').map((sg) => pick('trkpt', sg)).filter((a) => a.length >= 2);
+    const good = segs.filter((a) => a.length >= 5);
+    let pts = segs.length > 1 && good.length ? good.flat() : pick('trkpt');
+    const parts = segs.length > 1 ? Math.max(1, good.length) : 1;
+    if (pts.length < 2) pts = pick('rtept'); if (pts.length < 2) pts = pick('wpt');
     const out = [];
     for (const p of pts) {
       const lat = parseFloat(p.getAttribute('lat')), lon = parseFloat(p.getAttribute('lon'));
@@ -304,7 +321,7 @@
     }
     if (out.length < 2) throw new Error('Keine Wegpunkte in der Datei');
     const nameEl = doc.querySelector('trk > name') || doc.querySelector('rte > name') || doc.querySelector('metadata > name');
-    return { name: (nameEl?.textContent || '').trim().slice(0, 80), pts: out };
+    return { name: (nameEl?.textContent || '').trim().slice(0, 80), pts: out, parts };
   };
   PL.fromGpx = async (gpx, fileName) => {
     let pts = gpx.pts;
@@ -322,7 +339,8 @@
       prof = AP.tour.smooth(pts.map((p, i) => ({ d: cum[i], h: p.ele, ll: p.c })).filter((p, i) => p.h != null && (i % step === 0 || i === pts.length - 1)));
     } else prof = await AP.tour.profile(c).catch(() => []);
     const hs = prof.map((p) => p.h).filter(Number.isFinite);
-    const { up, dn } = PL.climb(withEle ? pts.map((p) => p.ele) : hs);
+    // Rohe GPS-Höhen springen um einige Meter: erst über ~60 m Weg glätten, dann zählen (sonst viel zu viele Höhenmeter)
+    const { up, dn } = withEle ? PL.climb(PL.smoothEle(pts.map((p) => p.ele), cum), 5) : PL.climb(hs);
     const min = din(km, up, dn);
     const shape = PL.shape(c);
     const own = AP.store.get('own', []);
@@ -330,14 +348,13 @@
     const t = {
       key: 'u:' + Date.now().toString(36), own: true, l: 'u', id: 'u' + (own.length + 1), gpx: true,
       name: gpx.name || String(fileName || 'Importierte Route').replace(/\.gpx$/i, '').slice(0, 80),
-      fromTo: shape === 'loop' ? 'Importiert · Rundtour' : shape === 'back' ? 'Importiert · Hin und zurück' : 'Importiert (GPX)',
+      fromTo: (shape === 'loop' ? 'Importiert · Rundtour' : shape === 'back' ? 'Importiert · Hin und zurück' : 'Importiert (GPX)') + (gpx.parts > 1 ? ` · ${gpx.parts} Teilstücke` : ''),
       km, up: Math.round(up), dn: Math.round(dn), min, max: hs.length ? Math.max(...hs) : null, mn: hs.length ? Math.min(...hs) : null,
       p: hs.length ? Array.from({ length: 40 }, (_, i) => Math.round(hs[Math.round((i / 39) * (hs.length - 1))])) : [0, 0],
       g: c.filter((_, i) => i % step === 0 || i === c.length - 1), coords: c, s: c[0], e: c[c.length - 1], loop: shape === 'loop', back: shape === 'back',
       kind: AP.settings.season === 'winter' ? 'winterhike' : 'hike', winter: AP.settings.season === 'winter', scope: '',
       lkm: km + up / 100 + dn / 150, pts: [c[0], c[c.length - 1]]
     };
-    { const TT = Math.max(1, ...PL.segs.filter((s) => !s.straight).map((s) => s.T || 1)); if (!PL.segs.every((s) => s.straight)) t.tech = 'T' + TT; }
     t.effort = t.lkm < 10 ? 1 : t.lkm < 18 ? 2 : t.lkm < 26 ? 3 : 4;
     t.effortText = ['', 'leicht', 'mittel', 'anstrengend', 'sehr anstrengend'][t.effort];
     own.unshift(t);

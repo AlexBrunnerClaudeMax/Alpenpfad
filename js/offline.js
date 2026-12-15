@@ -55,6 +55,8 @@
     if (!gl?.getStyle) return [];
     const st = gl.getStyle();
     const used = new Set(st.layers.filter((l) => l.source && l.layout?.visibility !== 'none').map((l) => l.source));
+    // Wanderwege der Saison immer mitnehmen, auch wenn sie bei offener Tour (Fokus) gerade ausgeblendet sind
+    if (AP.map.overlays?.trails !== false) (AP.settings.season === 'winter' ? ['wtrails', 'snowshoe'] : ['trails']).forEach((id) => st.sources[id] && used.add(id));
     // Höhendaten immer mitnehmen: für 3D, Relief und Profil auch ohne Netz
     for (const [id, s] of Object.entries(st.sources)) if (s.type === 'raster-dem') used.add(id);
     if (st.terrain?.source) used.add(st.terrain.source);
@@ -70,12 +72,12 @@
     }
     return out;
   }
-  function tileUrls(shape, zMin, zMax) {
+  function tileUrls(shape, zMin, zMax, opt = {}) {
     const urls = new Set();
     for (const s of sources()) {
-      const top = Math.min(zMax, s.max, s.dem ? zMax - 2 : s.vector ? 14 : zMax);
+      const top = Math.min(zMax, s.max, s.dem ? (opt.demMax || zMax - 2) : s.vector ? 14 : zMax);
       for (let z = Math.max(zMin, s.min); z <= top; z++) {
-        const set = shape(z);
+        const set = shape(z, s);
         for (const k of set) {
           const [zz, x, y] = k.split('/').map(Number);
           if (!inBounds(s.bounds, x, y, zz)) continue;
@@ -84,6 +86,21 @@
       }
     }
     return [...urls];
+  }
+
+  // Stil, Schriften und Symbole der Vektorkarte (sonst bleiben Namen und Symbole offline leer)
+  function styleUrls() {
+    const gl = AP.map.gl; const st = gl?.getStyle?.(); if (!st) return [];
+    const out = new Set();
+    try {
+      if (st.sprite) { const sp = Array.isArray(st.sprite) ? st.sprite.map((x) => x.url) : [st.sprite]; sp.forEach((u) => { if (/^https?:/.test(u)) ['.json', '.png', '@2x.json', '@2x.png'].forEach((x) => out.add(u + x)); }); }
+      if (st.glyphs && /^https?:/.test(st.glyphs)) {
+        const stacks = new Set(); st.layers.forEach((l) => { const f = l.layout?.['text-font']; if (Array.isArray(f) && f.every((x) => typeof x === 'string')) stacks.add(f.join(',')); });
+        stacks.forEach((fs) => ['0-255', '256-511', '8192-8447'].forEach((r) => out.add(st.glyphs.replace('{fontstack}', encodeURIComponent(fs)).replace('{range}', r))));
+      }
+      (AP.map.styleUrls?.() || []).forEach((u) => out.add(u));
+    } catch {}
+    return [...out].filter((u) => { try { return HOSTS.test(new URL(u).host); } catch { return false; } });
   }
 
   // ---------- Herunterladen ----------
@@ -176,14 +193,17 @@
     if (!coords?.length) return;
     const bb = bboxOf(coords);
     const pad = 0.02;
-    const urls = tileUrls((z) => (z <= 10 ? box([bb[0] - pad, bb[1] - pad, bb[2] + pad, bb[3] + pad], z) : corridor(coords, z, z >= 15 ? 250 : 400)), 8, 16);
-    const date = AP.isoDate(new Date());
+    // Höhen (3D, Relief): ganzes Tal als Box bis Zoom 12. Karte: Korridor, ganz nah (Zoom 17) nur 150 m um die Linie.
+    const vb = [bb[0] - 0.05, bb[1] - 0.04, bb[2] + 0.05, bb[3] + 0.04];
+    const urls = tileUrls((z, s) => (s.dem ? box(z <= 12 ? vb : bb, z) : z <= 10 ? box([bb[0] - pad, bb[1] - pad, bb[2] + pad, bb[3] + pad], z) : corridor(coords, z, z >= 17 ? 150 : z >= 15 ? 250 : 400)), 8, 17, { demMax: 12 }).concat(styleUrls());
+    // Wetter für den gewählten Tourentag, nicht immer für heute
+    const date = AP.isoDate(AP.discover.date());
     const hp = AP.discover.highPoint(t);
     const extra = async () => {
       const [prof, wx, ava] = await Promise.all([
         (T.cur?.t === t && T.cur.prof) || T.profile(coords).catch(() => null),
         AP.weather.hourly(hp, t.max, date).catch(() => null),
-        t.winter || /^(ww|sn|sx|sk)/.test(String(t.key)) ? AP.avalanche.at(hp, { minEle: t.mn, maxEle: t.max, date }).catch(() => null) : null
+        t.winter || /^(ww|sn|sx|sk)/.test(String(t.key)) ? AP.avalanche.along(t, { minEle: t.mn, maxEle: t.max, date }).catch(() => null) : null
       ]);
       return { prof, wx, ava };
     };
@@ -215,9 +235,10 @@
       <div id="offAreaBox"></div>
       <button class="btn primary block" id="offAreaGo" ${urls.length > MAX_TILES ? 'disabled' : ''}>${AP.ic('down', 18)} Jetzt speichern</button>`, (c, close) => {
       AP.$('#offAreaGo', c).onclick = async (e) => {
-        e.currentTarget.disabled = true;
-        const res = await run(AP.$('#offAreaBox', c), 'Ausschnitt wird gespeichert', urls);
-        if (!res) { e.currentTarget.disabled = false; return; }
+        const btn = e.currentTarget;
+        btn.disabled = true;
+        const res = await run(AP.$('#offAreaBox', c), 'Ausschnitt wird gespeichert', urls.concat(styleUrls()));
+        if (!res) { if (btn.isConnected) btn.disabled = false; return; }
         const id = 'area-' + Date.now().toString(36);
         const ctr = [(bb[0] + bb[2]) / 2, (bb[1] + bb[3]) / 2];
         const near = (AP.data.sights || []).filter((s) => s.ll).reduce((a, s) => (!a || AP.dist(s.ll, ctr) < AP.dist(a.ll, ctr) ? s : a), null);

@@ -681,7 +681,7 @@ body.sv-open .searchbar, body.sv-open .map-ctrls, body.sv-open .panel, body.sv-o
 .src-note { margin-top: 16px; } .src-note summary { cursor: pointer; font-size: 13px; } .src-note p { font-size: 12.5px; }
 
 /* ===== 3.10: Legende auf der Karte (Schnee) ===== */
-.map-leg { position: fixed; z-index: 6; left: 10px; top: calc(66px + var(--safe-t)); width: 214px; padding: 8px 10px 7px; border-radius: 14px; background: rgba(255,255,255,.94); box-shadow: 0 4px 16px rgba(15,23,42,.16); font-size: 12px; color: #0F172A; }
+.map-leg { position: fixed; z-index: 6; left: 10px; top: calc(96px + var(--safe-t)); width: 214px; padding: 8px 10px 7px; border-radius: 14px; background: rgba(255,255,255,.94); box-shadow: 0 4px 16px rgba(15,23,42,.16); font-size: 12px; color: #0F172A; }
 .map-leg .ml-head { display: flex; align-items: center; justify-content: space-between; gap: 6px; }
 .map-leg .ml-head b { display: inline-flex; align-items: center; gap: 5px; font-size: 13px; }
 .map-leg .ml-head button { border: 0; background: #F1F5F9; border-radius: 50%; width: 24px; height: 24px; display: grid; place-items: center; color: #334155; }
@@ -802,3 +802,20 @@ body:has(#ovLeg) .maplibregl-ctrl-scale { display: none; }
 .map-btn[hidden] { display: none !important; }
 #btnSki.on { background: #0B5CAD; color: #fff; }
 .tabbar .sos.intro-hl { background: var(--danger); color: #fff; }
+
+/* 3.15: Blatt halb offen (Handy): Knopf unten im Fluss statt schwebend, Inhalt bis ganz unten scrollbar */
+@media (max-width: 899px) {
+  .panel[data-snap='half'] .sticky-cta { position: static; margin: 16px 0 0; padding: 0; background: none; }
+  .panel[data-snap='half'] .cta-space { display: none; }
+  .panel[data-snap='half'] .panel-scroll { padding-bottom: calc(var(--full) * 0.45 + 32px); }
+  body[data-view='plan'] .panel-scroll { padding-bottom: calc(var(--full) * 0.45 + 32px); }
+}
+/* 3.15: deutlicher Hinweis, dass Chip-Leisten seitlich weitergehen */
+.chips.more, .kind-chips.more { -webkit-mask-image: linear-gradient(90deg, #000 calc(100% - 56px), transparent); mask-image: linear-gradient(90deg, #000 calc(100% - 56px), transparent); }
+/* 3.15: aufklappbare ÖV-Verbindung */
+.conn-d > summary { list-style: none; cursor: pointer; }
+.conn-d > summary::-webkit-details-marker { display: none; }
+.conn-d > summary .conn::after { content: 'Details'; font-size: 11.5px; color: var(--accent); font-weight: 700; margin-left: 6px; align-self: center; }
+.conn-d[open] > summary .conn::after { content: 'zu'; }
+.conn-legs { margin: 4px 0 10px; padding-left: 20px; font-size: 13px; line-height: 1.5; }
+.conn-legs li { margin: 4px 0; }

@@ -1,6 +1,6 @@
 {
   "name": "alpenpfad-schweiz",
-  "version": "3.13.0",
+  "version": "3.15.0",
   "description": "AlpenPfad Schweiz – Wander-, Winter- und Ausflugs-App für die Schweiz (PWA, Android/iOS via Capacitor): Karte von swisstopo, offizielle Routen, ÖV, Wetter, Lawinen, Offline-Karten",
   "private": true,
   "type": "module",

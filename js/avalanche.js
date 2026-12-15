@@ -49,18 +49,50 @@
     if (!Number.isFinite(maxEle)) return true;
     const lo = bound(el.lowerBound, TL_LOW), hi = bound(el.upperBound, TL_HIGH);
     const mn = Number.isFinite(minEle) ? minEle : maxEle;
-    if (lo != null && maxEle < lo) return false;
-    if (hi != null && mn > hi) return false;
+    // 150 m Übergangspuffer: knapp unter der Grenze gilt das Problem schon
+    if (lo != null && maxEle < lo - 150) return false;
+    if (hi != null && mn > hi + 150) return false;
     return true;
   };
   const maxOf = (vals) => vals.filter((v) => ORDER.includes(v)).sort((a, b) => ORDER.indexOf(b) - ORDER.indexOf(a))[0] || null;
   const PERIOD = { earlier: 'Vormittag', later: 'Nachmittag', all_day: 'ganzer Tag' };
 
   // Bulletin am Punkt, auf die Höhen der Tour bezogen: { props, r (Region), tr (für die Tour), probs, outside, period, valid }
+  const featAt = (gj, ll) => (gj.features || []).find((x) => x.geometry && x.properties?.dangerRatings && inGeom(ll, x.geometry));
   A.at = async (ll, opts = {}) => {
     const gj = await A.load();
-    const f = (gj.features || []).find((x) => x.geometry && x.properties?.dangerRatings && inGeom(ll, x.geometry));
-    if (!f) return null;
+    const f = featAt(gj, ll);
+    return f ? atFeature(f, opts) : null;
+  };
+  // Ganze Route: ~25 Punkte mit ihrer Höhe, alle durchquerten Regionen, die höchste Stufe zählt
+  A.along = async (t, opts = {}) => {
+    const gj = await A.load();
+    const g = t.g || [];
+    if (g.length < 2) return A.at(t.s || g[0], opts);
+    const cum = AP.data.cum(g), total = cum[cum.length - 1] || 1;
+    const p = Array.isArray(t.p) && t.p.length > 1 ? t.p : null;
+    const eleAt = (f) => { if (!p) return null; const x = f * (p.length - 1), i = Math.floor(x), k = x - i; return p[i] + ((p[Math.min(p.length - 1, i + 1)] - p[i]) * k); };
+    const N = 25, groups = new Map();
+    let j = 0;
+    for (let n = 0; n < N; n++) {
+      const d = (n / (N - 1)) * total;
+      while (j < cum.length - 2 && cum[j + 1] < d) j++;
+      const f0 = featAt(gj, g[j]);
+      if (!f0) continue;
+      const h = eleAt(d / total);
+      const gr = groups.get(f0) || { f: f0, mn: Infinity, mx: -Infinity, n: 0 };
+      if (Number.isFinite(h)) { gr.mn = Math.min(gr.mn, h); gr.mx = Math.max(gr.mx, h); }
+      gr.n++; groups.set(f0, gr);
+    }
+    if (!groups.size) return null;
+    const res = [...groups.values()].map((gr) => atFeature(gr.f, { ...opts, minEle: Number.isFinite(gr.mn) ? Math.round(gr.mn) : opts.minEle, maxEle: Number.isFinite(gr.mx) ? Math.round(gr.mx) : opts.maxEle }));
+    res.sort((a, b) => ((b.tr || b.r)?.n || 0) - ((a.tr || a.r)?.n || 0));
+    const worst = res[0];
+    worst.minEle = opts.minEle ?? worst.minEle; worst.maxEle = opts.maxEle ?? worst.maxEle;
+    if (res.length > 1) worst.regions = res.map((x) => ({ region: x.region, tr: x.tr, r: x.r }));
+    return worst;
+  };
+  function atFeature(f, opts = {}) {
     const props = f.properties, r = rating(props);
     const { minEle, maxEle, date } = opts;
     const probs = (props.avalancheProblems || []).map((p) => ({ ...p, hit: overlaps(p.elevation, minEle, maxEle) }));
@@ -73,18 +105,22 @@
       const fromRatings = maxOf(ratings.filter((x) => x.elevation && (x.elevation.lowerBound || x.elevation.upperBound)).map((x) => x.mainValue));
       const plain = ratings.some((x) => !x.elevation || (!x.elevation.lowerBound && !x.elevation.upperBound));
       const coreHit = probs.some((p) => p.hit && p.dangerRatingValue === r?.key);
-      const k = plain && (coreHit || !probs.length) ? r?.key : maxOf([fromProbs, fromRatings]);
-      tr = k ? { key: k, ...LV[k] } : null;
+      let k = plain && (coreHit || !probs.length) ? r?.key : maxOf([fromProbs, fromRatings]);
+      // Tour ganz unter den Problem-Höhen: nie «keine Stufe», sondern eine Stufe tiefer als die Region (mindestens 1)
+      if (!k && r) { k = ORDER[Math.max(0, ORDER.indexOf(r.key) - 1)]; }
+      tr = k ? { key: k, ...LV[k], reduced: k !== r?.key && !fromProbs && !fromRatings } : null;
     }
     // Vormittag und Nachmittag getrennt, wenn das Bulletin das so ausweist
     const per = {};
     for (const p of probs.filter((x) => x.hit)) { const v = p.validTimePeriod || 'all_day'; per[v] = maxOf([per[v], p.dangerRatingValue]); }
     for (const x of ratings) { const v = x.validTimePeriod || 'all_day'; per[v] = maxOf([per[v], x.mainValue]); }
-    const period = per.earlier || per.later ? { earlier: maxOf([per.earlier, per.all_day]), later: maxOf([per.later, per.all_day]) } : null;
+    // Vormittag/Nachmittag nie höher als die Stufe für die Tour (sonst Widerspruch zur grossen Zahl oben)
+    const cap = (v) => (v && tr && ORDER.indexOf(v) > ORDER.indexOf(tr.key) ? tr.key : v);
+    const period = per.earlier || per.later ? { earlier: cap(maxOf([per.earlier, per.all_day])), later: cap(maxOf([per.later, per.all_day])) } : null;
     const vt = props.validTime || {};
     const outside = !!date && !!vt.endTime && (date > AP.isoDate(new Date(vt.endTime)) || date < AP.isoDate(new Date(vt.startTime || vt.endTime)));
     return { props, r, tr, probs, minEle, maxEle, period, outside, date, region: (props.regions || []).map((x) => x.name).join(', ') };
-  };
+  }
   const elevText = (el) => {
     if (!el) return 'alle Höhen';
     if (el.lowerBound && el.lowerBound !== 'treeline') return `über ${AP.fmtNum(+el.lowerBound)} m`;
@@ -120,8 +156,10 @@
       ${res.outside ? `<div class="tag orange" style="margin-bottom:8px">Bulletin von heute, gilt bis ${fmtDT(props.validTime?.endTime)}</div>` : ''}
       <div class="row" style="gap:12px">${lvBox(tour ? tr : r)}
       <div class="grow"><b style="font-size:17px">${head}</b><div class="muted">${AP.esc((tour ? tr : r)?.tip || 'Trotzdem auf Schnee und Wegzustand achten.')}</div></div></div>
+      ${res.regions ? `<p class="muted" style="margin:10px 0 0"><b>Die Route führt durch ${res.regions.length} Bulletin-Regionen:</b> ${res.regions.map((x) => `${AP.esc(x.region)} (Stufe ${(x.tr || x.r)?.n || '–'})`).join(', ')}. Angezeigt ist die höchste.</p>` : ''}
+      ${tr?.reduced ? `<p class="muted" style="margin:6px 0 0">Deine Tour liegt unter den Höhen der genannten Lawinenprobleme. Darum hier eine Stufe tiefer als in der Kernzone, mindestens Stufe 1.</p>` : ''}
       ${tour ? `<p class="muted" style="margin:10px 0 0">Region ${AP.esc(res.region || '')}: höchste Stufe ${r.n} (${r.label}). Deine Tour: ${Number.isFinite(res.minEle) ? AP.fmtNum(res.minEle) + ' bis ' : 'bis '}${AP.fmtNum(res.maxEle)} m.${lower ? ' Die höhere Stufe gilt nur in anderen Höhenlagen.' : ''}</p>` : res.region ? `<p class="muted" style="margin:10px 0 0">Region ${AP.esc(res.region)}</p>` : ''}
-      ${res.period ? `<div class="ava-per"><span>Vormittag ${lvBox(res.period.earlier ? { ...LV[res.period.earlier] } : null, 26)}</span><span>Nachmittag ${lvBox(res.period.later ? { ...LV[res.period.later] } : null, 26)}</span></div><p class="muted" style="margin:4px 0 0">Am Nachmittag steigt die Gefahr durch Erwärmung. Früh starten, früh zurück.</p>` : ''}
+      ${res.period ? `<div class="ava-per"><span>Vormittag ${lvBox(res.period.earlier ? { ...LV[res.period.earlier] } : null, 26)}</span><span>Nachmittag ${lvBox(res.period.later ? { ...LV[res.period.later] } : null, 26)}</span></div>${ORDER.indexOf(res.period.later) > ORDER.indexOf(res.period.earlier) ? '<p class="muted" style="margin:4px 0 0">Am Nachmittag steigt die Gefahr durch Erwärmung. Früh starten, früh zurück.</p>' : ''}` : ''}
       ${shown.length ? `<div class="label">${tour ? 'Lawinenprobleme in deinen Höhen' : 'Lawinenprobleme'}</div>${shown.map(pRow).join('')}` : ''}
       ${other.length ? `<details class="ava-more"><summary>${other.length} weitere${other.length > 1 ? '' : 's'} Problem${other.length > 1 ? 'e' : ''} in anderen Höhen</summary>${other.map(pRow).join('')}</details>` : ''}
       ${res.outside ? `<div class="notice warn" style="margin-top:10px">${AP.ic('info')}<span>Für deinen Tag (${AP.esc(AP.fmtDay(new Date(res.date + 'T12:00')))}) gibt es noch kein Bulletin. Das gezeigte gilt bis ${fmtDT(props.validTime?.endTime)}. Am Vorabend nochmals prüfen.</span></div>` : ''}

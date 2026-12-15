@@ -3,7 +3,7 @@
   'use strict';
   const AP = (window.AP = window.AP || {});
   AP.isApk = location.host === 'appassets.androidplatform.net';
-  AP.VERSION = '3.14.0';
+  AP.VERSION = '3.15.0';
 
   AP.$ = (sel, root = document) => root.querySelector(sel);
   AP.$$ = (sel, root = document) => Array.from(root.querySelectorAll(sel));
@@ -185,14 +185,22 @@
   AP.haptic = (ms = 8) => { try { navigator.vibrate && navigator.vibrate(ms); } catch {} };
   // Chip-Leisten: dezenter Verlauf rechts, solange es seitlich weitergeht
   const chipMore = (c) => c.classList.toggle('more', c.scrollWidth > c.clientWidth + 4 && c.scrollLeft + c.clientWidth < c.scrollWidth - 4);
-  AP.chipHints = () => document.querySelectorAll('.chips').forEach(chipMore);
+  AP.chipHints = () => document.querySelectorAll('.chips, .kind-chips').forEach(chipMore);
+  // Bilder ohne Inline-Handler (CSP script-src 'self'): data-err="hide|rmp|hidep"
+  document.addEventListener('error', (e) => {
+    const im = e.target; if (!(im instanceof HTMLImageElement) || !im.dataset.err) return;
+    const k = im.dataset.err;
+    if (k === 'hide') im.style.visibility = 'hidden'; else if (k === 'rmp') im.parentNode?.remove(); else if (k === 'hidep' && im.parentNode) im.parentNode.style.display = 'none';
+  }, true);
+  // Panoramax-Bild im eigenen Betrachter öffnen (statt Inline-onclick)
+  document.addEventListener('click', (e) => { const a = e.target.closest?.('[data-pmx]'); if (a && AP.street?.openId) { e.preventDefault(); AP.street.openId(a.dataset.pmx); } });
   // Am Computer: Mausrad scrollt Chip-Leisten seitlich
   document.addEventListener('wheel', (e) => {
     const c = e.target.closest?.('.chips, .kind-chips');
     if (!c || Math.abs(e.deltaX) > Math.abs(e.deltaY) || c.scrollWidth <= c.clientWidth + 4) return;
     c.scrollLeft += e.deltaY; e.preventDefault();
   }, { passive: false });
-  document.addEventListener('scroll', (e) => { if (e.target?.classList?.contains('chips')) chipMore(e.target); }, true);
+  document.addEventListener('scroll', (e) => { if (e.target?.classList?.contains('chips') || e.target?.classList?.contains('kind-chips')) chipMore(e.target); }, true);
   let chipRaf = 0;
   const chipObs = () => { if (!chipRaf) chipRaf = requestAnimationFrame(() => { chipRaf = 0; AP.chipHints(); }); };
   if (typeof MutationObserver !== 'undefined') document.addEventListener('DOMContentLoaded', () => { const ps = document.getElementById('panelScroll'); if (ps) new MutationObserver(chipObs).observe(ps, { childList: true, subtree: true }); });
@@ -226,8 +234,10 @@
         if (!dragging) return;
         dragging = false;
         if (raf) { cancelAnimationFrame(raf); raf = 0; }
-        const F = PH(), h = baseH - (y - startY), v = (y - startY) / Math.max(1, performance.now() - startT);
+        const F = PH(), h = baseH - (y - startY), dt = performance.now() - startT, v = (y - startY) / Math.max(1, dt);
         let snap;
+        // Antippen ohne Ziehen: halb <-> klein, gross -> halb
+        if (Math.abs(y - startY) < 6 && dt < 400) { p.classList.remove('dragging'); p.style.transform = ''; const cur = p.dataset.snap; AP.panel.set(cur === 'full' ? 'half' : cur === 'half' ? 'peek' : 'half'); return; }
         if (v < -0.5) snap = baseH > F * 0.7 ? 'full' : baseH > 200 ? 'full' : 'half';
         else if (v > 0.5) snap = baseH > F * 0.7 ? 'half' : 'peek';
         else snap = [['full', F], ['half', F * 0.55], ['peek', 128]].reduce((a, b) => (Math.abs(b[1] - h) < Math.abs(a[1] - h) ? b : a))[0];

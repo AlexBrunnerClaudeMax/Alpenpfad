@@ -39,6 +39,12 @@
     // «Stichroute» und Hin-und-zurück sind keine Rundwege
     if (/Stichroute/i.test(String(r.t) + ' ' + String(r.desc || ''))) { r.loop = false; r.back = true; }
     if (r.loop && r.back) r.loop = false;
+    // SAC hin und zurück: Linie endet am Gipfel -> Rückweg auf derselben Route anhängen, Rückreise ab Start-Haltestelle
+    if ((r.l === 'sk' || r.l === 'sx') && r.back && r.g?.length > 1 && AP.dist(r.g[0], r.g[r.g.length - 1]) > 300) {
+      r.g = r.g.concat(r.g.slice(0, -1).reverse());
+      if (Array.isArray(r.p) && r.p.length > 1) r.p = r.p.concat(r.p.slice(0, -1).reverse());
+      r.e = r.s; r.es = r.ss; r.retour = true;
+    }
     const sac = r.l === 'sk' || r.l === 'sx';
     const gen = r.l === 'kl';
     const tt = sac || r.l === 'gw' || gen ? { name: r.t, from: '', to: '' } : parseTitle(r.t);

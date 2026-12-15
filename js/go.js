@@ -55,11 +55,18 @@
     if (d) d.onclick = () => { AP.store.set('trkDone', null); MT.render(el); };
   };
 
+  // Tour aus dem Katalog oder (ohne Netz, nach einem App-Update) aus dem Offline-Paket
+  MT.getTour = async (key) => {
+    await AP.data.loadFor(key).catch(() => {});
+    return AP.data.get(key) || (await AP.offline?.tourPack(key).catch(() => null))?.t || null;
+  };
+  let renderSeq = 0;
   MT.render = async (el) => {
+    const my = ++renderSeq;
     const plan = MT.get();
-    if (plan) await AP.data.loadFor(plan.key).catch(() => {});
-    const t = plan && AP.data.get(plan.key);
+    const t = plan ? await MT.getTour(plan.key) : null;
     const favs = await MT.favHtml();
+    if (my !== renderSeq) return;
     if (AP.app.view !== 'mytour' && AP.app.view !== 'more') return;
     if (!t) {
       el.innerHTML = `<h1>Meine Touren</h1><p class="sub">Noch keine Tour für unterwegs gewählt.</p>
@@ -84,6 +91,7 @@
         <div class="t-stats num"><span>${AP.ic('clock')}${AP.fmtMin(AP.data.time(t))}</span><span>${AP.ic('ruler')}${AP.fmtKm(t.km)}</span><span>${AP.ic('up')}${AP.fmtNum(t.up)} m</span><span>${AP.ic('down')}${AP.fmtNum(t.dn)} m</span></div>
         <div class="muted" style="margin-top:8px">Antippen für Strecke, Anreise und Wetter</div>
       </button>
+      <button class="btn ghost sm" id="mtDrop" style="margin-top:6px">${AP.ic('trash', 16)} Diese Tour entfernen</button>
       <div id="mtLive"></div>
       ${going ? `<label class="switch-row"><input type="checkbox" id="mtWake" ${MT.wakeOn() ? 'checked' : ''}><span><b>Display wachhalten</b><small>Bildschirm bleibt an, solange «Unterwegs» läuft</small></span></label>` : ''}
       ${going ? '' : lastTrackHtml()}
@@ -92,7 +100,6 @@
       ${going ? '' : MT.ownHtml()}
       ${going ? '' : AP.offline.listHtml()}
       <div class="spacer"></div>
-      <button class="btn ghost block" id="mtDrop">${AP.ic('trash', 18)} Tour entfernen</button>
       ${going ? '' : AP.more.settingsHtml()}
       <div class="cta-space" aria-hidden="true"></div>
       <div class="sticky-cta"><button class="btn ${going ? 'danger' : 'primary'} block" id="mtGo">${going ? AP.ic('close', 18) + ' Unterwegs beenden' : AP.ic('walk', 18) + ' Alles gepackt? Los geht\'s'}</button></div>`;
@@ -102,11 +109,14 @@
     AP.$('#mtGo', el).onclick = () => (MT.active ? ask('Unterwegs beenden?', 'Beenden', () => MT.stop()) : MT.start(t));
     const wk = AP.$('#mtWake', el); if (wk) wk.onchange = (e) => MT.setWake(e.target.checked);
     AP.$('#mtDrop', el).onclick = () => (MT.active ? ask('Tour entfernen?', 'Entfernen', drop) : drop());
-    const drop = () => { MT.stop(); MT.save(null); AP.map.clearRoute(); AP.map.setData('track', AP.map.fc([])); AP.toast('Tour entfernt'); MT.render(el); };
+    const drop = () => { MT.save(null); MT.stop(); AP.map.clearRoute(); AP.map.setData('track', AP.map.fc([])); AP.toast('Tour entfernt'); MT.render(el); };
     if (!going) AP.pack.render(AP.$('#mtPack', el), plan);
     MT.bindOwn(el); bindLastTrack(el); AP.offline.bindList(el, () => MT.render(el));
     const coords = await AP.tour.geometry(t);
+    if (my !== renderSeq) return;
     MT.coords = coords;
+    // Linie neu geladen: Distanzen neu rechnen (sonst «NaN km»)
+    if (MT.active && MT.t?.key === t.key) prep(MT.t);
     if (AP.app.view === 'mytour') { AP.map.showTours([]); AP.map.showRoute(coords, t); if (!going) AP.map.fit(coords); }
     if (going) MT.updateLive();
   };
@@ -126,7 +136,7 @@
   const persist = (force) => {
     if (!force && Date.now() - lastSave < 10000) return;
     lastSave = Date.now();
-    AP.store.set('trk', { key: MT.t?.key, name: MT.t?.name, start: MT.startAt, pts: track });
+    AP.store.set('trk', { key: MT.t?.key, name: MT.t?.name, start: MT.startAt, pts: track, along });
   };
   function prep(t) {
     const c = MT.coords || t.g;
@@ -168,6 +178,7 @@
     try { MT.lock?.release(); } catch {}
     MT.lock = null;
     AP.store.set('going', null);
+    if (was && track.length === 1) AP.toast('Nur 1 GPS-Punkt aufgezeichnet: zu wenig für einen Track.');
     if (was && track.length > 1) AP.store.set('trkDone', { key: MT.t?.key, name: MT.t?.name, start: MT.startAt, pts: track });
     AP.store.set('trk', null);
     track = []; along = null;
@@ -212,6 +223,7 @@
     const box = AP.$('#mtLive');
     if (!box) return;
     const t = MT.t, c = MT.coords || t?.g;
+    if (cum && c && cum.length !== c.length && MT.t) prep(MT.t);
     if (!last || !c || !cum) { box.innerHTML = `<div class="card muted" style="margin-top:10px">Warte auf GPS-Signal…</div>`; return; }
     const pr = MT.project(last.ll, c, cum, along);
     // nur weiterzählen, wenn man auf der Route ist (sonst bleibt der Fortschritt stehen)
@@ -241,10 +253,11 @@
   MT.resume = async () => {
     const key = AP.store.get('going', null), saved = AP.store.get('trk', null);
     if (!key || !saved) return;
-    await AP.data.loadFor(key).catch(() => {});
-    const t = AP.data.get(key);
-    if (!t) { AP.store.set('going', null); return; }
+    const t = await MT.getTour(key);
+    // Tour gerade nicht ladbar (z. B. offline nach Update): Aufzeichnung NICHT verwerfen, später nochmals versuchen
+    if (!t) { setTimeout(MT.resume, 20000); return; }
     track = Array.isArray(saved.pts) ? saved.pts : [];
+    along = Number.isFinite(saved.along) ? saved.along : null;
     MT.startAt = saved.start || Date.now();
     MT.coords = await AP.tour.geometry(t).catch(() => t.g);
     MT.start(t, true);

@@ -34,15 +34,19 @@
         add('Notfall', 'Lawinenschaufel und Sonde');
         add('Notfall', 'Erste Hilfe, Rettungsdecke, ggf. Lawinenairbag');
         add('Ausrüstung', 'Tourenski mit Bindung, Skischuhe, Felle und Harscheisen');
-        add('Ausrüstung', 'Skibrille und Helm');
+        add('Ausrüstung', 'Skibrille und Skihelm');
+        add('Notfall', 'Biwaksack', 'Schutz bei Unfall oder Wettersturz');
       }
       if (t.kind === 'snowshoe' && t.sac) {
-        add('Notfall', 'LVS-Gerät, Lawinenschaufel und Sonde', 'nicht signalisierte SAC-Route');
+        add('Notfall', 'LVS-Gerät (eingeschaltet, Batterie geprüft)', 'nicht signalisierte SAC-Route');
+        add('Notfall', 'Lawinenschaufel und Sonde');
+        add('Notfall', 'Biwaksack');
       }
       if (h >= 4) add('Ausrüstung', 'Stirnlampe', 'im Winter wird es früh dunkel');
       if (t.kind === 'snowshoe') {
         add('Ausrüstung', 'Schneeschuhe (oft im Sportgeschäft vor Ort zu mieten)');
-        add('Sicherheit', 'Nur auf dem signalisierten Trail bleiben', 'abseits davon braucht es LVS, Schaufel und Sonde und Lawinenwissen');
+        if (!t.sac) add('Sicherheit', 'Nur auf dem signalisierten Trail bleiben', 'abseits davon braucht es LVS, Schaufel und Sonde und Lawinenwissen');
+        else add('Sicherheit', 'Route und Hänge selbst beurteilen', 'nicht markiert und nicht gesichert');
       }
       add('Sicherheit', 'Lawinenbulletin am Vorabend und am Morgen prüfen');
     } else {
@@ -76,7 +80,7 @@
       <div class="row" style="justify-content:space-between;margin-bottom:6px"><b>${done.size} von ${plan.items.length} gepackt</b><span class="muted num">${pct} %</span></div>
       <div class="progress"><i style="width:${pct}%"></i></div>
       ${Object.entries(groups).map(([g, list]) => `<div class="label">${AP.esc(g)}</div><div class="card" style="padding:4px 14px">${list.map((it) => `
-        <div class="pack-row"><label class="pack-item ${done.has(it.i) ? 'done' : ''}"><input type="checkbox" data-i="${it.i}" ${done.has(it.i) ? 'checked' : ''}><span>${AP.esc(it.name)}${it.why ? `<br><em>${AP.esc(it.why)}</em>` : ''}</span></label><button class="pack-del" type="button" data-del="${it.i}" aria-label="${AP.esc(it.name)} entfernen">${AP.ic('close', 16)}</button></div>`).join('')}</div>`).join('')}
+        <div class="pack-row"><label class="pack-item ${done.has(it.i) ? 'done' : ''}"><input type="checkbox" data-i="${it.i}" ${done.has(it.i) ? 'checked' : ''}><span>${AP.esc(it.name)}${it.why ? `<br><em>${AP.esc(it.why)}</em>` : ''}</span></label>${it.own ? `<button class="pack-del" type="button" data-del="${it.i}" aria-label="${AP.esc(it.name)} entfernen">${AP.ic('close', 16)}</button>` : ''}</div>`).join('')}</div>`).join('')}
       <div class="row pack-add" style="gap:8px;margin-top:12px"><input class="search grow" id="packAdd" placeholder="Eigenen Gegenstand hinzufügen" aria-label="Eigenen Gegenstand hinzufügen"><button class="btn" id="packAddBtn" aria-label="Hinzufügen">${AP.ic('plus', 18)}</button></div>`;
     AP.$$('input[type=checkbox]', box).forEach((c) => (c.onchange = () => {
       const i = +c.dataset.i;

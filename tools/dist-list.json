@@ -4,7 +4,7 @@
   "optionalRootFiles": [],
   "css": ["css/app.css"],
   "vendor": ["vendor/maplibre-gl.js", "vendor/maplibre-gl.css", "vendor/anthropic.js", "vendor/qrcode.js"],
-  "extraJs": ["js/tilework.js"],
+  "extraJs": ["js/tilework.js", "js/download-page.js", "js/qr-page.js", "js/handy-page.js"],
   "dataExclude": ["atlas.json"],
   "dirs": ["icons"],
   "legacy": ["js/aiAssistant.js", "js/api.js", "js/config.js", "js/elevation.js", "js/export.js", "js/home.js", "js/hutDetails.js", "js/i18n.js", "js/liveTracker.js", "js/map3d.js", "js/packlist.js", "js/panorama.js", "js/pois.js", "js/router.js", "js/safety.js", "js/skiMode.js", "js/storage.js", "js/swissAtlas.js", "js/wxLayers.js", "css/styles.css", "data/atlas.json", "manifest.json", "AlpenPfad-Handy-App.html"]

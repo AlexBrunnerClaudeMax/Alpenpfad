@@ -28,7 +28,7 @@
   const TYP = [[/Gebaeude( Einzelhaus)?/g, 'Gebäude'], [/Huegel/g, 'Hügel'], [/Uebrige/g, 'Übrige'], [/Oeffentlich/g, 'Öffentlich'], [/Gewaesser/g, 'Gewässer'], [/Huette/g, 'Hütte'], [/Flurname swisstopo/g, 'Flurname'], [/_/g, ' ']];
   const typText = (t) => TYP.reduce((s, [r, v]) => s.replace(r, v), String(t || '')).trim();
   const STATION_WORDS = /\b(bahnhof|bhf|hb|hauptbahnhof|station|haltestelle|bushaltestelle|bus|tram|gare|stazione)\b/i;
-  const tourSub = (t) => `${t.kind === 'skitour' ? 'Skitour' : t.kind === 'snowshoe' ? 'Schneeschuh' : t.kind === 'winterhike' ? 'Winterwandern' : 'Wanderung'} · ${AP.fmtMin(AP.data.time(t))}${t.loop ? ' · Rundtour' : ''}`;
+  const tourSub = (t) => `${t.own ? 'Eigene Route' : t.kind === 'skitour' ? 'Skitour' : t.kind === 'snowshoe' ? 'Schneeschuh' : t.kind === 'winterhike' ? 'Winterwandern' : 'Wanderung'} · ${AP.fmtMin(AP.data.time(t))}${t.loop ? ' · Rundtour' : ''}${t.fromTo && !t.own && t.fromTo.length < 60 ? ' · ' + t.fromTo : ''}`;
 
   S.query = async (q, { stationsOnly = false } = {}) => {
     q = q.trim();
@@ -46,15 +46,16 @@
       (AP.map.skiList || []).forEach((r) => { const sc = Math.max(S.score(q, r[0]), S.score(q, r[0].split(/ \(| – | - /)[0]), S.score(q, String(r[7] || '')) * 0.8); if (sc >= 0.6) local.push({ kind: 'ski', name: r[0], sub: `Skigebiet · ${r[5] ? AP.fmtNum(r[4]) + '–' + AP.fmtNum(r[5]) + ' m' : 'bei ' + AP.fmtNum(r[4]) + ' m'} · ${r[1]}`, ll: [r[3], r[2]], r, sc }); });
       AP.data.sights.forEach((s) => { const sc = S.score(q, s.name); if (sc >= MIN) local.push({ kind: 'sight', name: s.name, sub: (AP.place.CAT[s.cat] || '') + ' · ' + s.region, ll: s.ll, id: s.id, sc }); });
       const seen = new Map();
-      for (const t of AP.data.tours) {
-        const sc = Math.max(S.score(q, t.name), S.score(q, t.fromTo || '') * 0.9);
+      // Katalog plus eigene Routen; gleiche Touren nur einmal, verschiedene Etappen (gleicher Name, andere Strecke) alle
+      for (const t of AP.data.tours.concat(AP.store.get('own', []))) {
+        const sc = Math.max(S.score(q, t.name), S.score(q, t.fromTo || '') * 0.9, S.score(q, `${t.name} ${t.fromTo || ''}`) * 0.95);
         if (sc < MIN) continue;
-        const k = norm(t.name), o = seen.get(k);
+        const k = norm(t.name + '|' + (t.fromTo || '')), o = seen.get(k);
         if (o && o.sc >= sc) continue;
         const row = { kind: 'tour', name: t.name, sub: tourSub(t), key: t.key, ll: t.s, sc: sc + (t.winter === (AP.settings.season === 'winter') ? 0.03 : 0) + (t.l === 'kl' ? 0.02 : 0) };
         seen.set(k, row);
       }
-      local.push(...[...seen.values()].sort((a, b) => b.sc - a.sc).slice(0, 6));
+      local.push(...[...seen.values()].sort((a, b) => b.sc - a.sc).slice(0, 8));
     }
     const stationQ = STATION_WORDS.test(q);
     const qs = q.replace(STATION_WORDS, ' ');
@@ -91,7 +92,7 @@
       .sort((a, b) => b.sc - a.sc);
     const sights = local.filter((x) => x.kind === 'sight').sort((a, b) => b.sc - a.sc).slice(0, 3);
     const skis = local.filter((x) => x.kind === 'ski').sort((a, b) => b.sc - a.sc).slice(0, 2);
-    const tours = local.filter((x) => x.kind === 'tour').slice(0, 4);
+    const tours = local.filter((x) => x.kind === 'tour').slice(0, 6);
     // Haltestellen zuerst, wenn danach gefragt wird oder der Name genau passt
     const stFirst = stationQ || (stations[0] && stations[0].sc >= 0.92 && stations[0].sc >= (placesF[0]?.sc || 0));
     // Skigebiete gleich nach dem besten Ort (Ort «Zermatt» zuerst, dann Skigebiet «Zermatt – Matterhorn Ski Paradise»)

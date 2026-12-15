@@ -9,7 +9,7 @@
   const AI = (AP.ai = { msgs: [], busy: false });
   const KEY = 'aiChat';
   // Modelle (Stand Dez. 2026, laut Anthropic-Modellliste gültig). Wählbar unter «KI-Einstellungen», auch eigene ID möglich.
-  AI.MODELS = [['claude-opus-5-5', 'Claude Opus 5.5 (beste Antworten)'], ['claude-sonnet-5-5', 'Claude Sonnet 5.5 (schnell, günstiger)'], ['claude-haiku-5-5', 'Claude Haiku 5.5 (am günstigsten)']];
+  AI.MODELS = [['claude-opus-5-5', 'Claude Opus 5.5 (beste Antworten)'], ['claude-sonnet-5-5', 'Claude Sonnet 5.5 (schnell, günstiger)'], ['claude-haiku-5-5', 'Claude Haiku 5.5 (am günstigsten)'], ['claude-opus-4-6', 'Claude Opus 4.6 (ältere Generation)'], ['claude-sonnet-4-5', 'Claude Sonnet 4.5 (ältere Generation)'], ['claude-haiku-4-5', 'Claude Haiku 4.5 (ältere Generation)']];
   const DEFAULT_MODEL = 'claude-opus-5-5';
   AI.model = () => { const m = AP.store.get('aiModel', '') || ''; return /^claude-[a-z0-9.-]{3,60}$/.test(m) ? m : DEFAULT_MODEL; };
   // Anfrage-Einstellungen passend zum Modell: Rückfall-Modell auf dem Server nur bei Opus/Sonnet/Fable 5.x, Denken und Aufwand nur bei 5.x
@@ -329,6 +329,7 @@ Sicherheit geht vor: Bei Gewitter, Sturm, Lawinenstufe 3 oder höher, Dunkelheit
     const start = AI.msgs.length;
     ui.status('Schaue in der App nach …');
     const pre = await prefetch(q).catch(() => null);
+    AI._pre = pre;
     ui.status('');
     AI.msgs.push({ role: 'user', content: pre ? [{ type: 'text', text: q }, { type: 'text', text: '<app_daten>' + JSON.stringify(pre).slice(0, 9000) + '</app_daten>' }] : q });
     try {
@@ -365,6 +366,14 @@ Sicherheit geht vor: Bei Gewitter, Sturm, Lawinenstufe 3 oder höher, Dunkelheit
       ui.status('');
       AP.store.set(KEY, AI.msgs.slice(-40));
     }
+  };
+  // KI nicht erreichbar (403, besetzt, offline): passende Touren direkt aus dem Katalog der App zeigen
+  AI.local = async () => {
+    let r = AI._pre?.touren;
+    if (!r?.touren?.length) r = await TOOLS.search_tours({ season: AP.settings.season, limit: 5 }).catch(() => null);
+    const ts = (r?.touren || []).slice(0, 5);
+    if (!ts.length) return '';
+    return `Ohne KI, direkt aus dem Tourenkatalog der App${r.bezug ? ' (nahe ' + r.bezug + ')' : ''}:\n` + ts.map((t) => `{{tour:${t.key}}}`).join('\n');
   };
   const STATUS = { search_tours: 'Suche Touren', tour_details: 'Lese Tour', find_place: 'Suche Ort', weather: 'Hole Wetter', connections: 'Suche Verbindungen', departures: 'Lese Abfahrten', snow_and_avalanche: 'Prüfe Schnee und Lawinen', sights: 'Suche Ausflugsziele' };
 
@@ -444,6 +453,8 @@ Sicherheit geht vor: Bei Gewitter, Sturm, Lawinenstufe 3 oder höher, Dunkelheit
       catch (e) {
         AP.$$('.msg.typing', chat).forEach((x) => x.remove());
         add('bot err', AP.esc(e.message));
+        const loc = await AI.local().catch(() => '');
+        if (loc) add('bot', md(loc, true));
       }
     };
     AP.$('#aiForm', el).onsubmit = (e) => { e.preventDefault(); send(inp.value); };

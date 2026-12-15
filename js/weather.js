@@ -216,7 +216,7 @@
         const fx = (px / (W2 - 1)) * (g.nx - 1), i = Math.floor(fx), tx = fx - i;
         const bil = (arr) => val(arr, i, j) * (1 - tx) * (1 - ty) + val(arr, i + 1, j) * tx * (1 - ty) + val(arr, i, j + 1) * (1 - tx) * ty + val(arr, i + 1, j + 1) * tx * ty;
         const p = bil(g.p), sn = bil(g.s);
-        const col = sn > 0.05 && sn * 0.7 >= p * 0.5 ? ramp(p, SNOW) : ramp(p, STOPS);
+        const col = sn > 0.05 && sn / 0.7 >= p * 0.5 ? ramp(p, SNOW) : ramp(p, STOPS);
         if (!col) continue;
         const o = (py * W2 + px) * 4;
         img.data[o] = col[0]; img.data[o + 1] = col[1]; img.data[o + 2] = col[2]; img.data[o + 3] = col[3];
@@ -284,7 +284,9 @@
     const now = Date.now();
     // Prognose in 20-Minuten-Schritten (zwischen den Stunden weich überblendet) -> flüssige Animation
     const fut = grid ? grid.times.flatMap((t, i) => [0, 1, 2].filter((k) => k === 0 || i < grid.times.length - 1).map((k) => ({ id: 'fc-' + i + '-' + k, time: t - 30 * 60e3 + k * 20 * 60e3, ti: i + k / 3, future: true }))).filter((f) => f.time > now - 10 * 60e3 && f.time < now + 49 * 36e5) : [];
-    R.frames = past.concat(fut);
+    // Prognose erst nach dem letzten Radarbild (keine Rückwärtssprünge in der Zeit)
+    const lastPast = past.length ? past[past.length - 1].time : 0;
+    R.frames = past.concat(fut.filter((f) => f.time > lastPast));
     if (!R.frames.length) {
       bar.innerHTML = `<span>Regen gerade nicht erreichbar</span><button class="map-btn sm" id="rClose">${AP.ic('close', 16)}</button>`;
       AP.$('#rClose').onclick = () => R.toggle(false);

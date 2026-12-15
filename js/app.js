@@ -134,7 +134,12 @@
     });
     AP.on('tour:tap', (key) => (String(key).startsWith('ski:') ? AP.discover.openSki(AP.discover.skiItem(key)?.r) : AP.tour.open(key)));
     AP.on('view', (v) => { if (v !== 'discover') AP.map.hlTour?.(null); });
-    AP.on('season', () => { if (A.view === 'map') A.go('map', {}, { fromHistory: true }); });
+    AP.on('season', (v) => {
+      // Winter-Ebenen nicht in den Sommer mitnehmen
+      if (v !== 'winter' && (AP.map.overlays.slope || AP.map.overlays.ski || AP.map.overlays.pistes)) { AP.map.overlays.slope = false; AP.map.overlays.ski = false; AP.map.overlays.pistes = false; AP.store.set('overlays4', AP.map.overlays); AP.map.applyOverlays?.(); }
+      if (v !== 'winter' && AP.avalanche?.mapOn) AP.avalanche.toggleMap(false);
+      if (A.view === 'map') A.go('map', {}, { fromHistory: true });
+    });
     window.addEventListener('popstate', (e) => {
       const s = e.state;
       // Zurück schliesst zuerst ein offenes Fenster (Dialog, Einführung), ohne die Seite zu wechseln
