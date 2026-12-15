@@ -120,7 +120,8 @@ foreach ($m in [regex]::Matches($IconsCode, "(?m)^\s{4}([a-zA-Z0-9_]+)\s*:\s*'")
 $AllCode = ($AllJs | ForEach-Object { Read-T $_ }) -join "`n"
 foreach ($m in [regex]::Matches($AllCode, "AP\.ic\(\s*'([a-zA-Z0-9_]+)'")) { if (-not $Icons.Contains($m.Groups[1].Value)) { $Errors.Add("Unbekanntes Symbol AP.ic('$($m.Groups[1].Value)')") } }
 $Ids = New-Object System.Collections.Generic.HashSet[string]
-foreach ($m in [regex]::Matches($IndexHtml + "`n" + $AllCode, "\bid\s*=\s*[`"'\\]*([a-zA-Z0-9_-]+)")) { [void]$Ids.Add($m.Groups[1].Value) }
+$PagesHtml = (@("download.html", "handy.html", "Online-QR-Code.html") | Where-Object { Test-Path -LiteralPath (P $_) } | ForEach-Object { Read-T $_ }) -join "`n"
+foreach ($m in [regex]::Matches($IndexHtml + "`n" + $PagesHtml + "`n" + $AllCode, "\bid\s*=\s*[`"'\\]*([a-zA-Z0-9_-]+)")) { [void]$Ids.Add($m.Groups[1].Value) }
 foreach ($m in [regex]::Matches($AllCode, "getElementById\(\s*'([a-zA-Z0-9_-]+)'\s*\)|AP\.\$\(\s*'#([a-zA-Z0-9_-]+)'\s*\)")) {
   $id = if ($m.Groups[1].Success) { $m.Groups[1].Value } else { $m.Groups[2].Value }
   if (-not $Ids.Contains($id)) { $Errors.Add("Fehlende DOM-ID #$id") }
