@@ -11,6 +11,11 @@
   const MOBILE = matchMedia('(pointer: coarse)').matches && Math.min(screen.width, screen.height) < 820;
   const LOWEND = MOBILE && ((navigator.deviceMemory || 4) <= 3 || (navigator.hardwareConcurrency || 8) <= 4);
   M.mobile = MOBILE; M.lowEnd = LOWEND;
+  // Kartenschärfe: früher dauerhaft gedrosselt gespeichert, das wird jetzt gelöscht (nur noch pro Sitzung)
+  try { localStorage.removeItem('ap2_pr'); } catch (e) {}
+  M.sharp = () => AP.store.get('sharp', false) === true;
+  M.prMax = () => Math.min(dpr, M.sharp() ? 3 : LOWEND ? 1.5 : 2);
+  M.setSharp = (on) => { AP.store.set('sharp', !!on); try { map?.setPixelRatio?.(M.prMax()); } catch (e) {} };
   const TS = !MOBILE && dpr >= 2 ? 192 : 256; // kleinere Kacheln = höhere Zoomstufe = scharf
   const CHB = [5.1, 45.4, 11.3, 48.2];
 
@@ -22,7 +27,7 @@
 
   const fc = (features) => ({ type: 'FeatureCollection', features });
   M.fc = fc;
-  const DATA = { meacc: fc([]), tours: fc([]), route: fc([]), track: fc([]), huts: fc([]), slf: fc([]), sights: fc([]), plan: fc([]), snow: fc([]) };
+  const DATA = { meacc: fc([]), tours: fc([]), route: fc([]), track: fc([]), huts: fc([]), slf: fc([]), sights: fc([]), plan: fc([]), snow: fc([]), ski: fc([]), tourhl: fc([]) };
 
   // ---------- Stile ----------
   const styleCache = {};
@@ -31,7 +36,7 @@
     try { return JSON.parse(JSON.stringify(await styleCache[name])); } catch (e) { delete styleCache[name]; throw e; }
   }
   M.bldOn = () => !LOWEND && (M.is3d || M.base === 'modern');
-  M.kind = () => (M.base === 'photo' ? 'img' : M.base === 'modern' || M.is3d ? 'vec' : 'lk');
+  M.kind = () => (M.base === 'photo' ? 'img' : M.base === 'modern' ? 'vec' : 'lk');
 
   const vtSource = (name) => ({ type: 'vector', tiles: [`${VT}/tiles/ch.swisstopo.${name}.vt/v1.0.0/{z}/{x}/{y}.pbf`], minzoom: 0, maxzoom: 14, bounds: [3.57, 44.18, 13.66, 48.88], attribution: '© swisstopo' });
   function extraSources() {
@@ -39,15 +44,19 @@
       trails: { type: 'raster', tiles: [WMTS('ch.swisstopo.swisstlm3d-wanderwege', 'png')], tileSize: TS, minzoom: 12, maxzoom: 18, bounds: [5.9, 45.8, 10.5, 47.85] },
       wtrails: { type: 'raster', tiles: [WMTS('ch.astra.winterwanderwege', 'png')], tileSize: TS, minzoom: 9, maxzoom: 18, bounds: [5.9, 45.8, 10.5, 47.85] },
       snowshoe: { type: 'raster', tiles: [WMTS('ch.astra.schneeschuhwanderwege', 'png')], tileSize: TS, minzoom: 9, maxzoom: 18, bounds: [5.9, 45.8, 10.5, 47.85] },
-      slope: { type: 'raster', tiles: [WMTS('ch.swisstopo.hangneigung-ueber_30', 'png')], tileSize: TS, minzoom: 10, maxzoom: 17, bounds: [5.9, 45.8, 10.5, 47.85] },
+      slope: { type: 'raster', tiles: [WMTS('ch.swisstopo.hangneigung-ueber_30', 'png')], tileSize: TS, minzoom: 8, maxzoom: 17, bounds: [5.9, 45.8, 10.5, 47.85], attribution: '© swisstopo' },
+      wrz: { type: 'raster', tiles: [WMTS('ch.bafu.wrz-wildruhezonen_portal', 'png')], tileSize: TS, minzoom: 7, maxzoom: 18, bounds: [5.9, 45.8, 10.5, 47.85], attribution: '© BAFU' },
+      pistes: { type: 'raster', tiles: ['https://tiles.opensnowmap.org/pistes/{z}/{x}/{y}.png'], tileSize: 256, minzoom: 9, maxzoom: 18, bounds: [5.9, 45.8, 10.5, 47.85], attribution: '<a href="https://www.opensnowmap.org" target="_blank" rel="noopener">OpenSnowMap</a>' },
       dem: { type: 'raster-dem', tiles: ['https://tiles.mapterhorn.com/{z}/{x}/{y}.webp'], encoding: 'terrarium', tileSize: 512, maxzoom: MOBILE ? 12 : 13, attribution: '© Mapterhorn' }
     };
   }
   const OV_LAYERS = [
-    { id: 'ov-slope', type: 'raster', source: 'slope', layout: { visibility: 'none' }, paint: { 'raster-opacity': 0.55 } },
+    { id: 'ov-slope', type: 'raster', source: 'slope', minzoom: 8, layout: { visibility: 'none' }, paint: { 'raster-opacity': 0.6 } },
+    { id: 'ov-wrz', type: 'raster', source: 'wrz', minzoom: 7, layout: { visibility: 'none' }, paint: { 'raster-opacity': 0.75 } },
     { id: 'ov-trails', type: 'raster', source: 'trails', layout: { visibility: 'none' }, paint: { 'raster-opacity': ['interpolate', ['linear'], ['zoom'], 12, 0.5, 14, 1] } },
-    { id: 'ov-wtrails', type: 'raster', source: 'wtrails', layout: { visibility: 'none' } },
-    { id: 'ov-snowshoe', type: 'raster', source: 'snowshoe', layout: { visibility: 'none' } }
+    { id: 'ov-wtrails', type: 'raster', source: 'wtrails', minzoom: 10.5, layout: { visibility: 'none' } },
+    { id: 'ov-snowshoe', type: 'raster', source: 'snowshoe', minzoom: 10.5, layout: { visibility: 'none' } },
+    { id: 'ov-pistes', type: 'raster', source: 'pistes', minzoom: 9.5, layout: { visibility: 'none' }, paint: { 'raster-opacity': ['interpolate', ['linear'], ['zoom'], 9.5, 0, 10.5, 0.95] } }
   ];
 
   const LEG = ['==', '!=', '>', '>=', '<', '<=', 'in', '!in', 'has', '!has', 'none'];
@@ -97,7 +106,7 @@
     const at = (id) => st.layers.findIndex((l) => l.id === id);
     // Relief aus dem Höhenmodell (wie bei Outdoor-Apps), Höhenlinien darüber
     {
-      st.sources.demhs = { type: 'raster-dem', tiles: ['https://tiles.mapterhorn.com/{z}/{x}/{y}.webp'], encoding: 'terrarium', tileSize: 512, maxzoom: LOWEND ? 11 : 12 };
+      st.sources.demhs = { type: 'raster-dem', tiles: ['https://tiles.mapterhorn.com/{z}/{x}/{y}.webp'], encoding: 'terrarium', tileSize: 512, maxzoom: 11 };
       const hs = { id: 'relief', type: 'hillshade', source: 'demhs', paint: { 'hillshade-shadow-color': C.shadow, 'hillshade-highlight-color': C.light, 'hillshade-accent-color': C.accent, 'hillshade-illumination-direction': 315, 'hillshade-illumination-anchor': 'map', 'hillshade-exaggeration': ['interpolate', ['linear'], ['zoom'], 6, 0.72, 10, 0.62, 12, 0.5, 14, 0.4, 16, 0.3] } };
       let k = at('landuse'); if (k < 0) k = at('landcover');
       st.layers.splice(k + 1, 0, hs);
@@ -184,6 +193,7 @@
     chair: 'M2.5 3.5 21.5 6l-.3 1.6-8.2-1.1V10h-2V6.2L2.2 5zM7 11h2v4h7a2 2 0 0 1 2 2v3h-2v-3H9a2 2 0 0 1-2-2z',
     boat: 'M11 2h2v3h4l1 5.2 3 1-3 7.3c-1 .5-2 1-3.5 1S13 19 12 18.5c-1 .5-2 1-3.5 1S6 19 6 18.5L3 11.2l3-1L7 5h4zM8.8 7l-.4 2.4L12 8.3l3.6 1.1L15.2 7z'
   };
+  M.styleUrls = () => Object.keys(styleCache).map((n) => `${VT}/styles/${n}/style.json`);
   M.oevSvg = (kind, size = 22) => `<svg class="oev-ic" width="${size}" height="${size}" viewBox="-3 -3 30 30" aria-hidden="true"><rect x="-3" y="-3" width="30" height="30" rx="7" fill="${OEV_COL[kind] || '#2563EB'}"/><path d="${ICONS[kind] || ICONS.bus}" fill="#fff" fill-rule="evenodd"/></svg>`;
   function canvasIcon(draw, size) {
     const ratio = Math.min(dpr, 2.5), s = Math.round(size * ratio);
@@ -199,6 +209,24 @@
     x.save(); x.translate(s * 0.17, s * 0.17); x.scale((s * 0.66) / 24, (s * 0.66) / 24);
     x.fillStyle = '#fff'; x.fill(new Path2D(ICONS[kind]), 'evenodd'); x.restore();
   }, 26);
+  // Skigebiete: eigenes Abzeichen (blau mit weissem Rand und Skifahrer) und blaues Namensschild
+  const SKI_BLUE = '#0B5CAD';
+  const skiIcon = () => canvasIcon((x, s) => {
+    x.save(); x.shadowColor = 'rgba(15,35,60,0.35)'; x.shadowBlur = s * 0.08; x.shadowOffsetY = s * 0.03;
+    x.fillStyle = '#fff'; roundRect(x, s * 0.05, s * 0.04, s * 0.9, s * 0.9, s * 0.28); x.fill(); x.restore();
+    const g = x.createLinearGradient(0, 0, 0, s); g.addColorStop(0, '#1C83E6'); g.addColorStop(1, SKI_BLUE);
+    x.fillStyle = g; roundRect(x, s * 0.12, s * 0.11, s * 0.76, s * 0.76, s * 0.22); x.fill();
+    x.save(); x.translate(s * 0.21, s * 0.19); x.scale((s * 0.58) / 24, (s * 0.58) / 24); x.fillStyle = '#fff'; x.fill(new Path2D(POI_IC.ski[1]), 'evenodd'); x.restore();
+  }, 34);
+  const skiPill = () => {
+    const r = Math.min(dpr, 2.5), q = (v) => Math.round(v * r), w = q(28), h = q(24);
+    const c = document.createElement('canvas'); c.width = w; c.height = h;
+    const x = c.getContext('2d');
+    x.fillStyle = '#fff'; roundRect(x, 0, 0, w, h, q(9)); x.fill();
+    x.fillStyle = SKI_BLUE; roundRect(x, q(1.6), q(1.6), w - q(3.2), h - q(3.2), q(7.6)); x.fill();
+    return { img: x.getImageData(0, 0, w, h), opt: { pixelRatio: r, stretchX: [[q(10), q(18)]], stretchY: [[q(9), q(15)]], content: [q(6), q(4), q(22), q(20)] } };
+  };
+  M.skiSvg = (size = 22) => `<svg width="${size}" height="${size}" viewBox="-4 -4 32 32" aria-hidden="true"><rect x="-4" y="-4" width="32" height="32" rx="9" fill="#fff"/><rect x="-2" y="-2" width="28" height="28" rx="7" fill="${SKI_BLUE}"/><path d="${'M15 2.5a2 2 0 1 1 0 4 2 2 0 0 1 0-4zM2.4 15.2l19.8 5.4-.5 1.9L1.9 17.1zM9.5 7.5h5.2l2.6 3.4-1.6 1.2-1.6-2-1.4 2.6 2.4 2.4-.4 3.2-2-.5.3-2-3.3-3.2 1.6-3.2H10l-1.8 2.6-1.6-1.1z'}" fill="#fff" fill-rule="evenodd"/></svg>`;
   const sightIcon = () => canvasIcon((x, s) => {
     x.fillStyle = '#fff'; x.beginPath(); x.arc(s / 2, s / 2, s / 2, 0, 7); x.fill();
     x.fillStyle = '#EA580C'; x.beginPath(); x.arc(s / 2, s / 2, s * 0.42, 0, 7); x.fill();
@@ -216,7 +244,8 @@
     fall: ['#0284C7', 'M5 3h14v2.5c-1.8 0-2.3 2-4.7 2S12 5.5 12 5.5 11.2 7.5 8.7 7.5 6.8 5.5 5 5.5zM6.5 10h2v10h-2zm4.5 0h2v11h-2zm4.5 0h2v10h-2z'],
     chapel: ['#6D28D9', 'M11 2h2v3h3v2h-3v3l5 3v8h-4v-4a2 2 0 0 0-4 0v4H6v-8l5-3V7H8V5h3z'],
     camp: ['#15803D', 'M12 3 22.5 20.5h-21zm0 6.5-4.6 9h9.2z'],
-    view: ['#DB2777', 'M12 5C6.5 5 2.5 12 2.5 12S6.5 19 12 19s9.5-7 9.5-7S17.5 5 12 5zm0 3.5a3.5 3.5 0 1 1 0 7 3.5 3.5 0 0 1 0-7z']
+    view: ['#DB2777', 'M12 5C6.5 5 2.5 12 2.5 12S6.5 19 12 19s9.5-7 9.5-7S17.5 5 12 5zm0 3.5a3.5 3.5 0 1 1 0 7 3.5 3.5 0 0 1 0-7z'],
+    ski: ['#0369A1', 'M15 2.5a2 2 0 1 1 0 4 2 2 0 0 1 0-4zM2.4 15.2l19.8 5.4-.5 1.9L1.9 17.1zM9.5 7.5h5.2l2.6 3.4-1.6 1.2-1.6-2-1.4 2.6 2.4 2.4-.4 3.2-2-.5.3-2-3.3-3.2 1.6-3.2H10l-1.8 2.6-1.6-1.1z']
   };
   M.POI_IC = POI_IC;
   M.poiSvg = (k, size = 22) => { const [c, d] = POI_IC[k] || POI_IC.view; return `<svg width="${size}" height="${size}" viewBox="-3 -3 30 30" aria-hidden="true"><circle cx="12" cy="12" r="15" fill="${c}"/><path d="${d}" fill="#fff" fill-rule="evenodd"/></svg>`; };
@@ -235,6 +264,8 @@
   function addAppLayers() {
     for (const k of Object.keys(OEV_COL)) if (!map.hasImage('oev-' + k)) { const i = oevIcon(k); map.addImage('oev-' + k, i.img, { pixelRatio: i.ratio }); }
     if (!map.hasImage('sight')) { const i = sightIcon(); map.addImage('sight', i.img, { pixelRatio: i.ratio }); }
+    if (!map.hasImage('ski-badge')) { const i = skiIcon(); map.addImage('ski-badge', i.img, { pixelRatio: i.ratio }); }
+    if (!map.hasImage('ski-pill')) { const i = skiPill(); map.addImage('ski-pill', i.img, i.opt); }
     for (const k of Object.keys(POI_IC)) if (!map.hasImage('poi-' + k)) { const i = poiIcon(k); map.addImage('poi-' + k, i.img, { pixelRatio: i.ratio }); }
     for (const [k, d] of Object.entries(DATA)) if (!map.getSource(k)) map.addSource(k, { type: 'geojson', data: d, lineMetrics: k === 'route' });
     const add = (l) => { if (!map.getLayer(l.id)) map.addLayer(l); };
@@ -246,6 +277,9 @@
     add({ id: 'slf-line', type: 'line', source: 'slf', layout: { visibility: avaVis }, paint: { 'line-color': '#fff', 'line-width': 1 } });
     add({ id: 'tours-casing', type: 'line', source: 'tours', paint: { 'line-color': '#fff', 'line-width': ['interpolate', ['linear'], ['zoom'], 7, 2.5, 13, 6], 'line-opacity': 0.9 }, layout: lineL });
     add({ id: 'tours-line', type: 'line', source: 'tours', paint: { 'line-color': ['get', 'color'], 'line-width': ['interpolate', ['linear'], ['zoom'], 7, 1.4, 13, 3.5] }, layout: lineL });
+    // Gewählte Tour aus der Liste: dick hervorgehoben
+    add({ id: 'tourhl-casing', type: 'line', source: 'tourhl', paint: { 'line-color': '#fff', 'line-width': ['interpolate', ['linear'], ['zoom'], 7, 6, 13, 11] }, layout: lineL });
+    add({ id: 'tourhl-line', type: 'line', source: 'tourhl', paint: { 'line-color': '#0F3D2E', 'line-width': ['interpolate', ['linear'], ['zoom'], 7, 3, 13, 6] }, layout: lineL });
     add({ id: 'plan-casing', type: 'line', source: 'plan', paint: { 'line-color': '#fff', 'line-width': 8 }, layout: lineL });
     add({ id: 'plan-line', type: 'line', source: 'plan', paint: { 'line-color': '#7C3AED', 'line-width': 4.5 }, layout: lineL });
     add({ id: 'route-casing', type: 'line', source: 'route', paint: { 'line-color': '#fff', 'line-width': ['interpolate', ['linear'], ['zoom'], 8, 6, 15, 11] }, layout: lineL });
@@ -280,8 +314,26 @@
       layout: { ...symTxt, 'icon-image': ['case', ['==', ps, 'wilderness_hut'], 'poi-whut', ['==', ps, 'inn'], 'poi-inn', ['==', pc, 'waterfall'], 'poi-fall', ['==', pc, 'campsite'], 'poi-camp', ['==', pc, 'place_of_worship'], 'poi-chapel', 'poi-view'],
         'icon-size': ['interpolate', ['linear'], ['zoom'], 12, 0.62, 15, 0.9], 'text-field': ['step', ['zoom'], '', 13.5, ['get', 'name']], 'text-size': 11.5 },
       paint: symPaint('#334155') });
+    // Skigebiete (Winter): Symbol + Name, antippen = Ortsansicht
+    // Skigebiete: Symbol immer sichtbar (auch in der Übersicht), Namen nach Grösse, solange Platz ist
+    // Abzeichen zuerst, das Namensschild liegt darüber (bleibt lesbar). Ab Zoom 10.3 mit Höhe von Tal bis Gipfel.
+    add({ id: 'ski-pt', type: 'symbol', source: 'ski', layout: { visibility: 'none', 'icon-image': 'ski-badge',
+      'icon-size': ['interpolate', ['linear'], ['zoom'], 6, ['case', ['>=', ['get', 'km'], 80], 0.72, 0.6], 9, ['case', ['>=', ['get', 'km'], 80], 0.95, 0.85], 13, 1.1],
+      'icon-allow-overlap': true, 'icon-ignore-placement': true, 'symbol-sort-key': ['-', 0, ['get', 'km']], 'icon-pitch-alignment': 'viewport' } });
+    add({ id: 'ski-txt', type: 'symbol', source: 'ski', minzoom: 7.4, layout: { visibility: 'none',
+      'text-field': ['step', ['zoom'], ['get', 'short'], 10.3, ['format', ['get', 'short'], {}, '\n', {}, ['get', 'range'], { 'font-scale': 0.8 }]],
+      'text-font': ['Frutiger Neue Condensed Bold'], 'text-size': ['interpolate', ['linear'], ['zoom'], 7.4, 11, 10, 12.5, 13, 14], 'text-line-height': 1.15,
+      'text-anchor': 'top', 'text-offset': [0, 1.45], 'text-padding': 4, 'text-max-width': 14, 'symbol-sort-key': ['-', 0, ['get', 'km']],
+      'icon-image': 'ski-pill', 'icon-text-fit': 'both', 'icon-text-fit-padding': [2, 7, 2, 7], 'text-pitch-alignment': 'viewport', 'icon-pitch-alignment': 'viewport' },
+      paint: { 'text-color': '#FFFFFF' } });
     add({ id: 'snow-pts', type: 'circle', source: 'snow', paint: { 'circle-radius': ['interpolate', ['linear'], ['zoom'], 6, 11, 11, 15], 'circle-color': ['get', 'color'], 'circle-stroke-color': '#fff', 'circle-stroke-width': 2 } });
     add({ id: 'snow-txt', type: 'symbol', source: 'snow', layout: { 'text-field': ['get', 'label'], 'text-font': ['Frutiger Neue Condensed Medium'], 'text-size': ['interpolate', ['linear'], ['zoom'], 6, 10.5, 11, 13], 'text-allow-overlap': true, 'text-pitch-alignment': 'viewport' }, paint: { 'text-color': '#0B2540' } });
+    // Landeskarte: unsichtbare, billige Kreise zum Antippen statt unsichtbarer Schrift-Ebenen (spart Rechenzeit beim Zoomen)
+    for (const id of ['peaks', 'huts', 'pois2']) {
+      const l = map.getLayer(id); if (!l || map.getLayer(id + '-tap')) continue;
+      const d = map.getStyle().layers.find((x) => x.id === id);
+      map.addLayer({ id: id + '-tap', type: 'circle', source: d.source, ...(d['source-layer'] ? { 'source-layer': d['source-layer'] } : {}), minzoom: d.minzoom || 0, ...(d.filter ? { filter: d.filter } : {}), layout: { visibility: 'none' }, paint: { 'circle-radius': 12, 'circle-opacity': 0, 'circle-stroke-opacity': 0 } });
+    }
     add({ id: 'sights', type: 'symbol', source: 'sights', layout: { 'icon-image': 'sight', 'icon-size': ['interpolate', ['linear'], ['zoom'], 7, 0.62, 12, 0.95], 'icon-allow-overlap': true, 'symbol-sort-key': ['get', 'rank'], 'text-field': ['step', ['zoom'], '', 9.5, ['get', 'name']], 'text-font': ['Frutiger Neue Condensed Medium'], 'text-size': 12.5, 'text-offset': [0, 1.25], 'text-anchor': 'top', 'text-optional': true, 'text-max-width': 8, 'text-pitch-alignment': 'viewport', 'icon-pitch-alignment': 'viewport' }, paint: { 'text-color': '#7C2D12', 'text-halo-color': '#fff', 'text-halo-width': 1.6 } });
     // ÖV-Haltestellen aus der swisstopo-Vektorkarte (jede Haltestelle der Schweiz, mit Abfahrten)
     const sub = ['get', 'subclass'];
@@ -314,6 +366,8 @@
     const st = await buildStyle();
     if (tok !== styleToken) return;
     M.curKind = M.kind();
+    // Landeskarte nicht weiter als ihre echte Auflösung vergrössern (sonst leere oder verpixelte Kacheln)
+    map.setMaxZoom(M.curKind === 'lk' ? 17.5 : 18.5);
     map.setStyle(st, { diff: false });
   };
 
@@ -327,14 +381,14 @@
         style: { version: 8, sources: {}, layers: [{ id: 'bg', type: 'background', paint: { 'background-color': '#E9EEEA' } }] },
         center: [8.23, 46.45], zoom: 6.9, minZoom: 6.5, maxZoom: 18.5, maxPitch: 75,
         maxBounds: [[3.5, 44.8], [13, 49]],
-        pixelRatio: Math.min(dpr, LOWEND ? 1.5 : 2, AP.store.get('pr', 9)),
+        pixelRatio: M.prMax(),
         maxTileCacheZoomLevels: LOWEND ? 4 : 6,
         refreshExpiredTiles: false,
         renderWorldCopies: false,
         trackResize: true,
         attributionControl: { compact: true },
         fadeDuration: MOBILE ? 100 : 150,
-        cancelPendingTileRequestsWhileZooming: true,
+        cancelPendingTileRequestsWhileZooming: false,
         dragRotate: true, touchPitch: true
       });
     } catch (e) {
@@ -345,16 +399,20 @@
       document.getElementById('map').innerHTML = '<div class="nogl-msg" style="display:grid;place-items:center;height:100%;padding:24px;text-align:center;color:#55606A;font-size:15px">Die Karte braucht WebGL. Bitte Browser aktualisieren oder Hardware-Beschleunigung einschalten.</div>';
     }
     map.touchZoomRotate.enableRotation();
-    // Automatisch flüssig: ruckelt das Verschieben, wird die Karte etwas weniger fein gezeichnet (merkt sich das Handy)
-    { let fr = [], raf = 0, last = 0, slow = 0;
+    // Automatisch flüssig: ruckelt das Verschieben, wird die Karte etwas weniger fein gezeichnet.
+    // Nur für diese Sitzung und mit Erholung: läuft es wieder flüssig, wird sie schrittweise wieder scharf.
+    // Mit «Hohe Kartenschärfe» (Einstellungen) bleibt sie immer voll scharf.
+    { let fr = [], raf = 0, last = 0, slow = 0, fast = 0;
       const tick = (t) => { if (last) fr.push(t - last); last = t; raf = requestAnimationFrame(tick); };
       map.on('movestart', () => { fr = []; last = 0; cancelAnimationFrame(raf); raf = requestAnimationFrame(tick); });
       map.on('moveend', () => {
-        cancelAnimationFrame(raf); if (fr.length < 12) return;
+        cancelAnimationFrame(raf); if (fr.length < 12 || M.sharp()) return;
         fr.sort((a, b) => a - b); const med = fr[fr.length >> 1];
         slow = med > 30 ? slow + 1 : 0;
-        const pr = map.getPixelRatio();
-        if (slow >= 2 && pr > 1.25) { const n = Math.max(1.25, Math.round((pr - 0.25) * 100) / 100); map.setPixelRatio(n); AP.store.set('pr', n); slow = 0; }
+        fast = med < 20 ? fast + 1 : 0;
+        const pr = map.getPixelRatio(), max = M.prMax();
+        if (slow >= 2 && pr > 1.25) { map.setPixelRatio(Math.max(1.25, Math.round((pr - 0.25) * 100) / 100)); slow = 0; fast = 0; }
+        else if (fast >= 3 && pr < max) { map.setPixelRatio(Math.min(max, Math.round((pr + 0.25) * 100) / 100)); fast = 0; }
       });
     }
     // 3D: Kamera nie in den Berg fahren lassen (sonst Wände, keine Namen, Massstab NaN)
@@ -387,6 +445,14 @@
       if (!M.loaded) { M.loaded = true; AP.emit('map:ready'); }
     });
     M.applyStyle();
+    // Skigebiete für die Karte
+    fetch('data/ski.json').then((r) => r.json()).then((list) => {
+      M.skiList = list;
+      M.setData('ski', fc(list.map((r) => ({ type: 'Feature', geometry: { type: 'Point', coordinates: [r[3], r[2]] }, properties: { name: r[0], short: r[0].split(/ \(| – | - /)[0], max: r[5] || r[4], km: r[6] || 0, range: r[5] ? `${AP.fmtNum(r[4])}–${AP.fmtNum(r[5])} m` : `ab ${AP.fmtNum(r[4])} m` } }))));
+    }).catch(() => {});
+    // Pisten-Ebene nicht erreichbar: einmal melden und ausblenden
+    let pisteErr = 0;
+    map.on('error', (e) => { if (e?.sourceId === 'pistes' && ++pisteErr === 4) { M.overlays.pistes = false; M.applyOverlays(); AP.toast('Pistenplan gerade nicht erreichbar'); } });
     AP.data.ready.then(() => {
       const huts = AP.data.poi?.huts || [];
       M.setData('huts', fc(huts.map((h) => ({ type: 'Feature', geometry: { type: 'Point', coordinates: [h[2], h[1]] }, properties: { name: h[0], ele: h[3], typ: h[4] } }))));
@@ -397,16 +463,24 @@
       if (AP.street?.on) return AP.street.at([e.lngLat.lng, e.lngLat.lat], e.point);
       if (AP.plan?.active) return AP.plan.tap([e.lngLat.lng, e.lngLat.lat]);
       M.stopOrbit();
-      const pad = 12, box = [[e.point.x - pad, e.point.y - pad], [e.point.x + pad, e.point.y + pad]];
-      const layers = ['oev', 'sights', 'huts', 'peaks', 'pois2', 'snow-pts', 'tours-line'].filter((l) => map.getLayer(l));
-      const f = map.queryRenderedFeatures(box, { layers })[0];
+      const pad = MOBILE ? 18 : 12, box = [[e.point.x - pad, e.point.y - pad], [e.point.x + pad, e.point.y + pad]];
+      const vis = (l) => map.getLayer(l) && map.getLayoutProperty(l, 'visibility') !== 'none';
+      const layers = ['ski-pt', 'ski-txt', 'oev', 'sights', 'huts', 'peaks', 'pois2', 'huts-tap', 'peaks-tap', 'pois2-tap', 'snow-pts', 'tours-line'].filter(vis);
+      // das nächstgelegene Symbol zuerst (nicht irgendeins im Fangbereich)
+      const near = (a) => { const g = a.geometry; if (g.type !== 'Point') return 1e9; const q = map.project(g.coordinates); return Math.hypot(q.x - e.point.x, q.y - e.point.y); };
+      const cand = layers.length ? map.queryRenderedFeatures(box, { layers }) : [];
+      const pts = cand.filter((x) => x.geometry.type === 'Point').sort((a, b) => near(a) - near(b));
+      const f = pts[0] || cand[0] || (vis('slf-fill') ? map.queryRenderedFeatures(e.point, { layers: ['slf-fill'] })[0] : null);
       if (f) {
         const p = f.properties;
+        if (/-tap$/.test(f.layer.id)) f.layer = { ...f.layer, id: f.layer.id.replace(/-tap$/, '') };
         if (f.layer.id === 'oev') return AP.app.go('station', { id: String(p.station_id), name: p.name, ll: f.geometry.coordinates, kind: OEV[p.subclass] });
         if (f.layer.id === 'sights') return AP.app.go('place', { sight: p.id });
         if (f.layer.id === 'huts') return AP.app.go('place', { ll: f.geometry.coordinates, name: p.name, ele: p.ele, type: 'hut', typ: p.typ });
         if (f.layer.id === 'peaks' || f.layer.id === 'pois2') return AP.app.go('place', { ll: f.geometry.coordinates, name: p.name, ele: p.ele, type: f.layer.id === 'peaks' ? 'mountain_peak' : 'poi', cls: p.subclass || p.class });
         if (f.layer.id === 'snow-pts') return AP.snow?.tap(p);
+        if (f.layer.id === 'ski-pt' || f.layer.id === 'ski-txt') return AP.app.go('place', { ll: f.geometry.coordinates, name: p.name, ele: p.max, type: 'ski' });
+        if (f.layer.id === 'slf-fill') return AP.avalanche.detail(p, [e.lngLat.lng, e.lngLat.lat]);
         if (f.layer.id === 'tours-line' && p.key) return AP.emit('tour:tap', p.key);
       }
       // Gipfel, Orte, Seen aus der Vektorkarte
@@ -432,22 +506,31 @@
     const bn = AP.$('#btnNorth');
     if (bn) {
       bn.onclick = () => { if (M.follow === 'compass') M.setFollow('follow'); map.easeTo({ bearing: 0, pitch: M.is3d ? map.getPitch() : 0 }); };
-      const upd = () => { const b = map.getBearing(); bn.classList.toggle('hidden', Math.abs(b) < 0.5 && M.follow !== 'compass'); bn.firstElementChild && (bn.firstElementChild.style.transform = `rotate(${-b}deg)`); };
+      const upd = () => { const b = map.getBearing(); bn.classList.toggle('off', Math.abs(b) < 0.5 && M.follow !== 'compass'); bn.firstElementChild && (bn.firstElementChild.style.transform = `rotate(${-b}deg)`); };
       map.on('rotate', upd); upd();
     }
     // Verschieben beendet das Mitführen
     map.on('dragstart', () => { if (M.follow) M.setFollow(null); });
     map.on('mousemove', (e) => {
-      const layers = ['oev', 'sights', 'huts', 'peaks', 'pois2', 'tours-line'].filter((l) => map.getLayer(l));
+      const layers = ['oev', 'sights', 'huts', 'peaks', 'pois2', 'tours-line', 'ski-pt', 'ski-txt'].filter((l) => map.getLayer(l) && map.getLayoutProperty(l, 'visibility') !== 'none');
       if (!layers.length) return;
       map.getCanvas().style.cursor = map.queryRenderedFeatures(e.point, { layers }).length ? 'pointer' : '';
     });
     AP.$('#btn3d').classList.toggle('on', M.is3d);
+    AP.$('#btn3d').setAttribute('aria-pressed', String(!!M.is3d));
     AP.$('#btn3d').onclick = () => M.set3d(!M.is3d);
-    const bd = AP.$('#btnDraw'); if (bd) { bd.innerHTML = AP.ic('pen', 22); bd.title = 'Route zeichnen'; bd.onclick = () => (AP.plan.active ? null : AP.plan.start({ free: true })); }
+    const sk = AP.$('#btnSki');
+    if (sk) {
+      sk.innerHTML = AP.ic('ski');
+      sk.onclick = () => {
+        const on = M.overlays.ski !== true;
+        M.overlays.ski = on; AP.store.set('overlays4', M.overlays); M.applyOverlays();
+        if (on && map.getZoom() < 7) map.easeTo({ zoom: 7.6, padding: M.padding() });
+        AP.toast(on ? 'Skigebiete eingeblendet. Antippen: Schnee, Wetter, Anreise.' : 'Skigebiete ausgeblendet', 2200);
+      };
+    }
     AP.$('#btnLocate').innerHTML = AP.ic('locate');
     AP.$('#btnLocate').onclick = () => M.locateBtn();
-    const bl = AP.$('#btnLayers'); if (bl) { bl.innerHTML = AP.ic('layers'); bl.onclick = () => (AP.app.view === 'map' ? AP.panel.set('half') : AP.app.go('map')); }
     AP.on('season', () => M.applyStyle());
   };
 
@@ -461,6 +544,7 @@
   M.applySeason = () => M.applyStyle();
   M.applyOverlays = () => {
     if (!map) return;
+    setTimeout(() => AP.emit('overlays', M.overlays), 0);
     const winter = AP.settings.season === 'winter';
     const vis = (id, on) => map.getLayer(id) && map.setLayoutProperty(id, 'visibility', on ? 'visible' : 'none');
     // Route offen: nur Karte + Route, keine Symbol-Flut (Planen behält die Wanderwege)
@@ -472,17 +556,32 @@
     vis('ov-wtrails', winter && tr);
     vis('ov-snowshoe', winter && tr);
     vis('ov-slope', M.overlays.slope);
+    vis('ov-wrz', M.overlays.wrz === true);
+    M.legends();
+    // Wintersport nur als Zusatz: Skigebiete und Pistenplan sind aus, bis man sie einschaltet
+    vis('ov-pistes', winter && M.overlays.pistes === true && !fo);
+    vis('ski-pt', winter && M.overlays.ski === true && !fo); vis('ski-txt', winter && M.overlays.ski === true && !fo);
+    const sb = AP.$('#btnSki');
+    if (sb) { sb.hidden = !winter; sb.classList.toggle('on', M.overlays.ski === true); sb.setAttribute('aria-pressed', String(M.overlays.ski === true)); }
     vis('oev', M.overlays.oev !== false && !fo);
     vis('sights', M.overlays.sights === true && !fo);
     // Landeskarte wie bei swisstopo: keine eigenen Symbole darüber (die Karte hat Gipfel, Hütten, Orte selbst). Antippen geht weiter.
     const lk = M.kind() === 'lk';
-    for (const id of ['peaks', 'huts', 'pois2']) if (map.getLayer(id)) { map.setPaintProperty(id, 'icon-opacity', lk || fo ? 0 : 1); map.setPaintProperty(id, 'text-opacity', lk || fo ? 0 : 1); }
+    for (const id of ['peaks', 'huts', 'pois2']) if (map.getLayer(id)) {
+      const hide = lk || fo;
+      map.setLayoutProperty(id, 'visibility', hide ? 'none' : 'visible');
+      if (map.getLayer(id + '-tap')) map.setLayoutProperty(id + '-tap', 'visibility', hide ? 'visible' : 'none');
+    }
   };
 
   M.set3d = (on) => {
     M.is3d = on;
+    // Viele Zusatzebenen in 3D sind auf dem Handy schwer: kurz darauf hinweisen
+    if (on && M.mobile) { const n = [M.overlays.slope, M.overlays.wrz === true, M.overlays.pistes === true, M.overlays.ski === true, AP.avalanche?.mapOn, AP.snow?.on, AP.radar?.on].filter(Boolean).length; if (n >= 2) AP.toast(`3D mit ${n} Zusatzebenen kann auf dem Handy ruckeln. Tipp: nicht benötigte Ebenen ausschalten.`, 5000); }
     AP.store.set('3d', on);
     AP.$('#btn3d').classList.toggle('on', on);
+    AP.$('#btn3d').setAttribute('aria-pressed', String(!!on));
+    AP.emit('3d', on);
     const go = () => {
       if (on) {
         map.setTerrain({ source: 'dem', exaggeration: 1.25 });
@@ -504,9 +603,11 @@
     const winter = AP.settings.season === 'winter';
     const bases = [['map', 'map', 'Landeskarte', 'swisstopo, viele Details'], ['modern', 'compass', 'Moderne Karte', 'klar, wie Maps'], ['photo', 'camera', 'Luftbild', 'wie Google Earth']];
     const chk = (id, on, ic, label) => `<label class="ltile"><input type="checkbox" id="${id}" ${on ? 'checked' : ''}><span class="lt-ic">${AP.ic(ic, 22)}</span><span>${label}</span></label>`;
+    const wrz = chk('lsWrz', M.overlays.wrz === true, 'shield', 'Wildruhezonen');
     AP.modal(`
       <div class="row" style="justify-content:space-between;margin-bottom:12px"><h2 style="margin:0">Karte</h2><button data-close aria-label="Schliessen">${AP.ic('close')}</button></div>
       <div class="base-pick" id="lsBase">${bases.map(([k, ic, t, s]) => `<button data-b="${k}" class="${M.base === k ? 'on' : ''}"><span class="bp-ic bp-${k}">${AP.ic(ic, 22)}</span><b>${t}</b><small>${s}</small></button>`).join('')}</div>
+      ${winter ? `<div class="label" style="margin-top:14px">Im Winter wichtig</div><div class="ltiles">${chk('lsSlf', AP.avalanche?.mapOn, 'avalanche', 'Lawinen')}${wrz}${chk('lsSlope', M.overlays.slope, 'alert', 'Steile Hänge')}${chk('lsSki', M.overlays.ski === true, 'ski', 'Skigebiete')}${chk('lsPistes', M.overlays.pistes === true, 'ski', 'Pistenplan')}</div>` : ''}
       <div class="label" style="margin-top:14px">Auf der Karte zeigen</div>
       <div class="ltiles">
         ${chk('lsTrails', M.overlays.trails, winter ? 'snowshoe' : 'walk', winter ? 'Winterwege' : 'Wanderwege')}
@@ -516,9 +617,9 @@
         ${chk('lsFog', AP.fog?.on, 'cloud', 'Nebel')}
         ${chk('lsSnow', AP.snow?.on, 'snow', 'Schnee')}
         ${chk('lsCams', AP.webcams?.on, 'camera', 'Webcams')}
-        ${chk('lsSlope', M.overlays.slope, 'alert', 'Steile Hänge')}
-        ${winter ? chk('lsSlf', AP.avalanche?.mapOn, 'avalanche', 'Lawinen') : ''}
+        ${winter ? '' : chk('lsSlope', M.overlays.slope, 'alert', 'Steile Hänge') + wrz}
       </div>
+      <div id="lsLegs">${M.legendHtml()}</div>
       ${!winter ? `<p class="muted" style="margin:10px 2px 0;font-size:12.5px"><span class="trail-key y"></span> Wanderweg <span class="trail-key r"></span> Bergweg <span class="trail-key b"></span> Alpinweg · sichtbar ab näherem Zoom</p>` : ''}
       <p class="muted" style="margin-top:12px">Karten © swisstopo · ÖV: opentransportdata.swiss · Radar: RainViewer · Messwerte: MeteoSchweiz</p>
     `, (c, close) => {
@@ -527,12 +628,15 @@
       AP.$('#lsOev', c).onchange = (e) => { M.overlays.oev = e.target.checked; save(); };
       AP.$('#lsSights', c).onchange = (e) => { M.overlays.sights = e.target.checked; save(); };
       AP.$('#lsTrails', c).onchange = (e) => { M.overlays.trails = e.target.checked; save(); };
-      AP.$('#lsSlope', c).onchange = (e) => { M.overlays.slope = e.target.checked; save(); };
+      AP.$('#lsSlope', c).onchange = (e) => { M.overlays.slope = e.target.checked; save(); AP.$('#lsLegs', c).innerHTML = M.legendHtml(); };
+      AP.$('#lsWrz', c).onchange = (e) => { M.overlays.wrz = e.target.checked; save(); AP.$('#lsLegs', c).innerHTML = M.legendHtml(); if (e.target.checked && map.getZoom() < 8) map.easeTo({ zoom: 8.5, padding: M.padding() }); };
       AP.$('#lsRadar', c).onchange = (e) => { close(); if (e.target.checked) AP.app.go('radar'); else AP.radar.toggle(false); };
       AP.$('#lsCams', c).onchange = (e) => AP.webcams.toggle(e.target.checked);
       AP.$('#lsFog', c).onchange = (e) => AP.fog.toggle(e.target.checked);
       AP.$('#lsSnow', c).onchange = (e) => AP.snow.toggle(e.target.checked);
       const sf = AP.$('#lsSlf', c); if (sf) sf.onchange = (e) => AP.avalanche.toggleMap(e.target.checked);
+      const sk = AP.$('#lsSki', c); if (sk) sk.onchange = (e) => { M.overlays.ski = e.target.checked; save(); };
+      const pi = AP.$('#lsPistes', c); if (pi) pi.onchange = (e) => { M.overlays.pistes = e.target.checked; save(); AP.$('#lsLegs', c).innerHTML = M.legendHtml(); };
     });
   };
 
@@ -544,7 +648,8 @@
       const el = document.createElement('div');
       el.className = 'mk num';
       el.textContent = i + 1;
-      el.onclick = (e) => { e.stopPropagation(); AP.emit('tour:tap', t.key); };
+      el.dataset.key = t.key;
+      el.onclick = (e) => { e.stopPropagation(); if (AP.app.view === 'discover' && !el.classList.contains('sel')) { M.hlTour(t); AP.emit('tour:focus', t.key); } else AP.emit('tour:tap', t.key); };
       return new maplibregl.Marker({ element: el }).setLngLat(t.s).addTo(map);
     });
     // Nummern, die sich überdecken: nur die bessere Tour zeigen (beim Zoomen neu)
@@ -556,6 +661,27 @@
     markers.forEach((m) => { const p = map.project(m.getLngLat()); const hit = shown.some((q) => Math.abs(q.x - p.x) < 30 && Math.abs(q.y - p.y) < 30); m.getElement().classList.toggle('mk-hide', hit); if (!hit) shown.push(p); });
   };
   M.highlight = () => markers.forEach((m) => m.getElement().classList.remove('sel'));
+  // Eine Tour hervorheben (Entdecken: die Karte zeigt immer, wo die Tour in der Liste liegt)
+  M.hlKey = null;
+  M.hlTour = (t, { pan = false } = {}) => M.whenReady(() => {
+    const key = t?.key || null;
+    if (key === M.hlKey && !pan) return;
+    M.hlKey = key;
+    M.setData('tourhl', t?.g ? fc([{ type: 'Feature', geometry: { type: 'LineString', coordinates: t.g }, properties: {} }]) : fc([]));
+    markers.forEach((m) => { const e = m.getElement(); const on = e.dataset.key === key; e.classList.toggle('sel', on); if (on) e.classList.remove('mk-hide'); });
+    if (pan && (t?.s || t?.g?.length)) {
+      // nur verschieben, wenn der Start nicht im sichtbaren Teil der Karte (über dem Blatt) liegt
+      const ll = t.s || t.g[0], pd = M.padding(), q = map.project(ll), c = map.getContainer();
+      const ok = q.x > pd.left - 10 && q.x < c.clientWidth - pd.right + 10 && q.y > pd.top - 10 && q.y < c.clientHeight - pd.bottom + 10;
+      if (!ok) map.easeTo({ center: ll, padding: pd, duration: 550 });
+    }
+  });
+  // Kartenausschnitt, der gerade sichtbar ist (ohne den Teil unter dem Blatt)
+  M.visibleBounds = () => {
+    const pd = M.padding(), c = map.getContainer();
+    const a = map.unproject([pd.left, pd.top]), b = map.unproject([c.clientWidth - pd.right, c.clientHeight - pd.bottom]);
+    return new maplibregl.LngLatBounds([Math.min(a.lng, b.lng), Math.min(a.lat, b.lat)], [Math.max(a.lng, b.lng), Math.max(a.lat, b.lat)]);
+  };
 
   M.showRoute = (coords, tour) => M.whenReady(() => {
     M.setData('route', coords ? fc([{ type: 'Feature', geometry: { type: 'LineString', coordinates: coords }, properties: {} }]) : fc([]));
@@ -575,12 +701,16 @@
     const b = coords.reduce((bb, c) => bb.extend(c), new maplibregl.LngLatBounds(coords[0], coords[0]));
     map.fitBounds(b, { padding: M.padding(), maxZoom: 15, duration: opts.instant ? 0 : 900, ...opts });
   });
+  // Rand für Karte-Zentrieren: aus der echten Lage des Blatts (Handy unten, Computer links)
   M.padding = () => {
     const w = window.innerWidth, h = window.innerHeight;
-    if (w >= 900) return { top: 80, bottom: 90, left: 460, right: 80 };
-    const snap = AP.panel.get();
-    const ph = snap === 'full' ? h * 0.3 : snap === 'half' ? (h - 64) * 0.55 : 128;
-    return { top: 76, bottom: Math.min(ph + 64 + 24, h - 220), left: 30, right: 74 };
+    const r = AP.$('#panel')?.getBoundingClientRect();
+    if (w >= 900) return { top: 80, bottom: 90, left: Math.max(60, Math.round((r?.right || 440) + 24)), right: 80 };
+    const tb = AP.$('.tabbar')?.getBoundingClientRect().height || 64;
+    // sichtbare Blattkante; bei «ganz offen» bleibt nur ein schmaler Kartenstreifen oben frei
+    const top = r && r.height ? Math.min(r.top, h - tb) : h - tb - 128;
+    const bottom = Math.round(h - top + 16);
+    return { top: 76, bottom: Math.max(40, Math.min(bottom, h - 76 - 120)), left: 30, right: 74 };
   };
   M.flyTo = (ll, zoom = 13, opts = {}) => M.whenReady(() => map.flyTo({ center: ll, zoom, padding: M.padding(), duration: 1100, ...opts }));
 
@@ -662,12 +792,12 @@
     b.innerHTML = AP.ic(mode === 'compass' ? 'compass' : 'locate');
     b.setAttribute('aria-label', mode === 'compass' ? 'Karte dreht mit dem Handy' : mode ? 'Karte folgt meinem Standort' : 'Mein Standort');
     if (mode !== 'compass' && map && Math.abs(map.getBearing()) > 0.5 && M.follow === null) {} // Drehung bleibt, Kompass-Knopf setzt Norden
-    AP.$('#btnNorth')?.classList.toggle('hidden', !(mode === 'compass' || (map && Math.abs(map.getBearing()) >= 0.5)));
+    AP.$('#btnNorth')?.classList.toggle('off', !(mode === 'compass' || (map && Math.abs(map.getBearing()) >= 0.5)));
+    b.setAttribute('aria-pressed', String(!!mode));
   };
-  // Knopf: 1x zentrieren + folgen, 2x Kompass (Karte dreht mit), 3x Norden oben
+  // Knopf: 1x zentrieren + folgen, 2x Kompass (Karte dreht mit), 3x Verfolgung aus (Norden oben)
   M.locateBtn = async () => {
     startCompass();
-    if (!M.watch()) return;
     const centered = M.me && (() => { const a = map.project(M.me.ll), c = map.project(map.getCenter()); return Math.hypot(a.x - c.x, a.y - c.y) < 40 && map.getZoom() >= 14; })();
     if (M.follow === 'follow' && centered) {
       M.setFollow('compass');
@@ -675,7 +805,13 @@
       else AP.toast('Kompass: Handy kurz drehen');
       return;
     }
-    if (M.follow === 'compass' && centered) { M.setFollow('follow'); map.easeTo({ bearing: 0, duration: 300 }); return; }
+    if (M.follow === 'compass') {
+      // Verfolgung ausschalten: Karte bleibt stehen, Norden oben, Punkt bleibt sichtbar
+      M.setFollow(null); map.easeTo({ bearing: 0, duration: 300 });
+      AP.toast('Standort-Verfolgung aus');
+      return;
+    }
+    if (!M.watch()) return;
     M.setFollow('follow');
     // immer auf mich hineinzoomen: sofort zum letzten Punkt, dann zum frischen
     if (M.me) map.flyTo({ center: M.me.ll, zoom: Math.max(map.getZoom(), 16), padding: M.padding(), duration: 1200 });
@@ -708,7 +844,25 @@
   AP.on('view', (v) => { if (v !== 'place') M.pin(null); });
   // Standort im Hintergrund leise starten, wenn schon erlaubt (wie swisstopo)
   M.whenReady(() => { try { navigator.permissions?.query({ name: 'geolocation' }).then((r) => { if (r.state === 'granted') M.watch(); }).catch(() => {}); } catch (e) {} });
-  document.addEventListener('visibilitychange', () => { if (document.hidden) { if (!M.follow && !AP.go?.active) M.unwatch(); } else if (M.me) M.watch(); });
+  document.addEventListener('visibilitychange', () => { if (document.hidden) { if (!M.follow && !AP.mytour?.active) M.unwatch(); } else if (M.me) M.watch(); });
+
+  // Legenden für Steile Hänge und Wildruhezonen (im Ebenen-Blatt und als kleine Karte oben links)
+  M.legendHtml = () => {
+    let h = '';
+    if (AP.avalanche?.mapOn) h += AP.avalanche.legendHtml();
+    if (M.overlays.slope) h += `<div class="leg-box"><b>Steile Hänge</b><div class="leg-row">${[['#F0E208', '30–35°'], ['#F16D23', '35–40°'], ['#DC045A', '40–45°'], ['#C688B9', '45–50°'], ['#4A4A4A', 'über 50°']].map(([c, t]) => `<span><i style="background:${c}"></i>${t}</span>`).join('')}</div><small>swisstopo, ab Zoom 8 sichtbar. Hangneigung allein sagt nichts über die Lawinengefahr.</small></div>`;
+    if (M.overlays.pistes === true && AP.settings.season === 'winter') h += `<div class="leg-box"><b>Pisten (OpenSnowMap)</b><div class="leg-row"><span><i class="ln" style="background:#2563EB"></i>leicht</span><span><i class="ln" style="background:#DC2626"></i>mittel</span><span><i class="ln" style="background:#111827"></i>schwer</span></div><small>Freiwillige Daten, ab Zoom 10 sichtbar. Massgebend ist der Pistenplan des Skigebiets.</small></div>`;
+    if (M.overlays.wrz === true) h += `<div class="leg-box"><b>Wildruhezonen</b><div class="leg-row"><span><i style="background:#FF9B8D"></i>rechtsverbindlich</span><span><i style="background:#FFE680"></i>empfohlen</span><span><i class="ln" style="background:#139800"></i>erlaubter Weg</span><span><i class="ln dash" style="background:#139800"></i>Weg mit Einschränkung</span></div><small>BAFU und Kantone. In rechtsverbindlichen Zonen nur die eingezeichneten Wege benutzen. Zeiten und Regeln vor Ort beachten.</small></div>`;
+    return h;
+  };
+  M.legends = () => {
+    let el = document.getElementById('ovLeg');
+    const html = M.legendHtml();
+    if (!html) { el?.remove(); return; }
+    if (!el) { el = document.createElement('div'); el.id = 'ovLeg'; el.className = 'map-leg ov-leg'; document.body.appendChild(el); }
+    el.innerHTML = `<div class="ml-head"><b>${AP.ic('layers', 14)} Legende</b><button type="button" aria-label="Legende schliessen">${AP.ic('close', 14)}</button></div>${html}`;
+    el.querySelector('button').onclick = () => { M.overlays.slope = false; M.overlays.wrz = false; M.overlays.pistes = false; AP.store.set('overlays4', M.overlays); if (AP.avalanche?.mapOn) AP.avalanche.toggleMap(false); M.applyOverlays(); };
+  };
 
   M.addHtmlMarker = (el, ll) => new maplibregl.Marker({ element: el }).setLngLat(ll).addTo(map);
 })();

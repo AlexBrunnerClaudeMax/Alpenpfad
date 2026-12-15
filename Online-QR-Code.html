@@ -1,0 +1,30 @@
+<!DOCTYPE html>
+<html lang="de-CH">
+<head>
+  <meta charset="utf-8"/>
+  <meta name="viewport" content="width=device-width, initial-scale=1"/>
+  <title>AlpenPfad Schweiz – Mit dem Handy scannen</title>
+  <style>
+    body { margin:0; min-height:100vh; display:flex; align-items:center; justify-content:center; font-family:'Segoe UI',system-ui,sans-serif; background:#0D1914; color:#F1F7F4; padding:24px; box-sizing:border-box; }
+    .box { max-width:540px; width:100%; background:#15251E; border:1px solid rgba(148,190,170,0.22); border-radius:26px; padding:32px; text-align:center; box-shadow:0 24px 60px rgba(0,0,0,0.55); }
+    .qr { width:260px; height:260px; margin:18px auto; background:#FFF; padding:12px; border-radius:18px; box-sizing:border-box; }
+    .qr img, .qr svg { width:100%; height:100%; display:block; }
+    a.url { display:inline-block; color:#34D399; font-family:Consolas,monospace; font-size:15px; font-weight:700; background:rgba(16,185,129,0.14); border:1px solid rgba(52,211,153,0.4); padding:10px 14px; border-radius:12px; text-decoration:none; word-break:break-all; }
+    .steps { text-align:left; background:rgba(255,255,255,0.04); border-radius:14px; padding:14px 18px; margin-top:14px; font-size:14px; line-height:1.7; color:#D5E5DD; }
+  </style>
+</head>
+<body>
+  <div class="box">
+    <div style="color:#34D399;font-size:12px;font-weight:800;letter-spacing:0.08em;text-transform:uppercase;">Dauerhafter Link, der PC muss nicht laufen</div>
+    <h1 style="margin:6px 0 8px;font-size:24px;">Mit dem Handy scannen</h1>
+    <div class="qr" id="qr" role="img" aria-label="QR-Code zur Online-Adresse der App"></div>
+    <a class="url" id="url" href="https://alexbrunnerclaudemax.github.io/Alpenpfad/" target="_blank" rel="noopener noreferrer">https://alexbrunnerclaudemax.github.io/Alpenpfad/</a>
+    <div class="steps">
+      <strong>iPhone:</strong> In Safari «Teilen», dann «Zum Home-Bildschirm»<br/>
+      <strong>Android:</strong> In Chrome Menü (drei Punkte), dann «App installieren»
+    </div>
+  </div>
+  <script src="vendor/qrcode.js"></script>
+  <script src="js/qr-page.js"></script>
+</body>
+</html>

@@ -1,0 +1,214 @@
+<!DOCTYPE html>
+<html lang="de-CH">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>AlpenPfad Schweiz 3D – Aufs Handy holen</title>
+  <link rel="icon" type="image/png" href="./icons/icon-192.png" />
+  <style>
+    :root {
+      --pine-900: #0D2118;
+      --pine-700: #1B4332;
+      --pine-500: #10B981;
+      --sun-500: #F97316;
+      --card: #15241D;
+      --border: rgba(148, 184, 166, 0.2);
+      --text: #F1F7F4;
+      --muted: #9CB2A7;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      min-height: 100vh;
+      font-family: 'Segoe UI', system-ui, -apple-system, sans-serif;
+      background: radial-gradient(circle at 50% 0%, #1E4635 0%, #0D1914 75%);
+      color: var(--text);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 24px;
+    }
+    .wrap {
+      max-width: 880px;
+      width: 100%;
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 24px;
+      background: rgba(21, 36, 29, 0.92);
+      border: 1px solid var(--border);
+      border-radius: 28px;
+      padding: 32px;
+      box-shadow: 0 24px 60px rgba(0, 0, 0, 0.5);
+    }
+    @media (max-width: 760px) {
+      .wrap { grid-template-columns: 1fr; padding: 22px; }
+    }
+    .brand {
+      display: inline-flex;
+      align-items: center;
+      gap: 12px;
+      margin-bottom: 12px;
+    }
+    .brand img {
+      width: 52px;
+      height: 52px;
+      border-radius: 14px;
+      box-shadow: 0 6px 18px rgba(0, 0, 0, 0.35);
+    }
+    h1 {
+      margin: 0 0 8px;
+      font-size: 26px;
+      line-height: 1.2;
+    }
+    p {
+      margin: 0 0 16px;
+      color: var(--muted);
+      font-size: 14.5px;
+      line-height: 1.55;
+    }
+    .qr-panel {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      background: #0F1A15;
+      border: 1px solid var(--border);
+      border-radius: 22px;
+      padding: 24px;
+      text-align: center;
+    }
+    .qr-box {
+      width: 230px;
+      height: 230px;
+      background: #FFFFFF;
+      border-radius: 18px;
+      padding: 14px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      margin-bottom: 16px;
+      box-shadow: 0 12px 28px rgba(0, 0, 0, 0.35);
+    }
+    .qr-box svg, .qr-box img {
+      width: 100%;
+      height: 100%;
+      display: block;
+    }
+    .url-pill {
+      display: inline-block;
+      font-family: Consolas, monospace;
+      font-size: 16px;
+      font-weight: 700;
+      color: #34D399;
+      background: rgba(16, 185, 129, 0.12);
+      border: 1px solid rgba(52, 211, 153, 0.35);
+      padding: 8px 16px;
+      border-radius: 999px;
+      text-decoration: none;
+      margin-bottom: 10px;
+      word-break: break-all;
+    }
+    .step-card {
+      background: rgba(255, 255, 255, 0.04);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 14px 16px;
+      margin-bottom: 12px;
+    }
+    .step-card strong {
+      display: block;
+      font-size: 14.5px;
+      margin-bottom: 4px;
+      color: #FFFFFF;
+    }
+    .step-card span {
+      font-size: 13px;
+      color: var(--muted);
+      line-height: 1.5;
+    }
+    .btn-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+      margin-top: 16px;
+    }
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      min-height: 46px;
+      padding: 10px 18px;
+      border-radius: 12px;
+      font-weight: 700;
+      font-size: 14px;
+      text-decoration: none;
+      cursor: pointer;
+      border: 1px solid var(--border);
+      color: #FFFFFF;
+      background: #1E3329;
+      transition: transform 0.14s, background 0.16s;
+    }
+    .btn:hover { background: #274235; }
+    .btn-primary {
+      background: var(--pine-500);
+      color: #062116;
+      border-color: var(--pine-500);
+    }
+    .btn-primary:hover { background: #34D399; }
+    .btn-accent {
+      background: var(--sun-500);
+      border-color: var(--sun-500);
+      color: #FFFFFF;
+    }
+  </style>
+</head>
+<body>
+  <main class="wrap">
+    <div>
+      <div class="brand">
+        <img src="./icons/icon-192.png" alt="AlpenPfad Icon" />
+        <div>
+          <div style="font-size:12px;font-weight:800;letter-spacing:0.08em;color:#34D399;text-transform:uppercase;">Schweizer 3D-Wanderapp</div>
+          <h1>AlpenPfad aufs Handy holen</h1>
+        </div>
+      </div>
+      <p>Scanne rechts den QR-Code mit deiner <strong>iPhone- oder Android-Kamera</strong> (Handy muss im gleichen WLAN sein wie dieser PC) – oder nutze eine der Offline-/Cloud-Optionen unten:</p>
+
+      <div class="step-card">
+        <strong>1. Auf dem iPhone als echte Vollbild-App speichern</strong>
+        <span>Link in <em>Safari</em> öffnen → unten auf <strong>Teilen</strong> tippen → <strong>«Zum Home-Bildschirm»</strong> wählen. Startet im Vollbild mit eigenem AlpenPfad-Icon!</span>
+      </div>
+
+      <div class="step-card">
+        <strong>2. Auf Android als echte App installieren</strong>
+        <span>Link in <em>Chrome</em> oder <em>Edge</em> öffnen → oben rechts auf <strong>⋮</strong> tippen → <strong>«App installieren» / «Zum Startbildschirm hinzufügen»</strong>.</span>
+      </div>
+
+      <div class="step-card">
+        <strong>3. Unterwegs in den Bergen (ohne Heim-WLAN &amp; mit Live-GPS)</strong>
+        <span>Schicke dir die portable Datei <strong>AlpenPfad-Handy-App.html</strong> (Knopf unten) per WhatsApp, AirDrop oder Cloud aufs Handy. Oder öffne die Online-Adresse <code>https://alexbrunnerclaudemax.github.io/Alpenpfad/</code>: dort gehen Offline-Speicher und Live-GPS überall.</span>
+      </div>
+
+      <div class="btn-row">
+        <a class="btn btn-primary" href="./index.html">3D-App hier im Browser öffnen</a>
+        <a class="btn btn-accent" href="./AlpenPfad-Einzeldatei.html?download=1" download="AlpenPfad-Handy-App.html">Handy-Einzeldatei herunterladen</a>
+      </div>
+    </div>
+
+    <div class="qr-panel">
+      <div class="qr-box" id="qrBox">
+        <span style="color:#111827;font-size:13px;font-weight:700;">Erzeuge QR-Code...</span>
+      </div>
+      <a id="mobileUrlLink" class="url-pill" href="./index.html">Ermittle WLAN-Adresse...</a>
+      <div id="firewallHint" style="font-size:12px;color:var(--muted);max-width:290px;line-height:1.45;">
+        Kamera auf den QR-Code richten. Falls das Handy nicht lädt, prüfe kurz, ob PC &amp; Handy im selben WLAN sind und die Windows-Firewall auf «Zulassen» steht.
+      </div>
+      <button id="copyUrlBtn" class="btn" style="margin-top:14px;width:100%;" type="button">WLAN-Link kopieren</button>
+    </div>
+  </main>
+
+  <script src="vendor/qrcode.js"></script>
+  <script src="js/handy-page.js"></script>
+</body>
+</html>

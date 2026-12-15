@@ -36,6 +36,15 @@
   function enrich(r) {
     if (r.gc) { r.g = dec(r.gc, 4); delete r.gc; } else if (!r.g) r.g = [];
     if (r.es === 1) r.es = r.ss;
+    // «Stichroute» und Hin-und-zurück sind keine Rundwege
+    if (/Stichroute/i.test(String(r.t) + ' ' + String(r.desc || ''))) { r.loop = false; r.back = true; }
+    if (r.loop && r.back) r.loop = false;
+    // SAC hin und zurück: Linie endet am Gipfel -> Rückweg auf derselben Route anhängen, Rückreise ab Start-Haltestelle
+    if ((r.l === 'sk' || r.l === 'sx') && r.back && r.g?.length > 1 && AP.dist(r.g[0], r.g[r.g.length - 1]) > 300) {
+      r.g = r.g.concat(r.g.slice(0, -1).reverse());
+      if (Array.isArray(r.p) && r.p.length > 1) r.p = r.p.concat(r.p.slice(0, -1).reverse());
+      r.e = r.s; r.es = r.ss; r.retour = true;
+    }
     const sac = r.l === 'sk' || r.l === 'sx';
     const gen = r.l === 'kl';
     const tt = sac || r.l === 'gw' || gen ? { name: r.t, from: '', to: '' } : parseTitle(r.t);
@@ -102,6 +111,40 @@
     return s ? dec(s, 5) : t.g;
   };
 
+  // Punkt auf einer Linie bei Anteil f (0..1) der echten Länge
+  D.cum = (g) => { const c = [0]; for (let i = 1; i < g.length; i++) c.push(c[i - 1] + AP.dist(g[i - 1], g[i])); return c; };
+  D.along = (g, f, cum) => {
+    if (!g?.length) return null;
+    const c = cum || D.cum(g), L = c[c.length - 1], d = Math.max(0, Math.min(1, f)) * L;
+    let k = 1; while (k < c.length - 1 && c[k] < d) k++;
+    const seg = c[k] - c[k - 1] || 1, u = Math.max(0, Math.min(1, (d - c[k - 1]) / seg));
+    return [g[k - 1][0] + (g[k][0] - g[k - 1][0]) * u, g[k - 1][1] + (g[k][1] - g[k - 1][1]) * u];
+  };
+  // Weg/Technik getrennt von der Kondition beschreiben
+  D.techText = (t) => {
+    const x = String(t?.tech || '');
+    if (!x) return '';
+    if (/^T1/.test(x)) return 'Wanderweg T1';
+    if (/^T2/.test(x)) return 'Bergweg T2';
+    if (/^T3/.test(x)) return 'anspruchsvoller Bergweg T3';
+    if (/^T[4-6]/.test(x)) return 'Alpinwanderweg ' + x;
+    if (/^WT/.test(x)) return 'Schneeschuh ' + x + ({ 1: ' (leicht)', 2: ' (mittel)', 3: ' (anspruchsvoll)', 4: ' (alpin)', 5: ' (alpin, schwierig)', 6: ' (anspruchsvoll alpin)' }[x[2]] || '');
+    if (x === 'blau') return 'Trail blau (einfach)';
+    if (x === 'rot') return 'Trail rot (mittel)';
+    if (x === 'schwarz') return 'Trail schwarz (schwierig)';
+    const SK = { L: 'leicht', WS: 'wenig schwierig', ZS: 'ziemlich schwierig', S: 'schwierig', SS: 'sehr schwierig', AS: 'äusserst schwierig', EX: 'extrem schwierig' };
+    const m = /^(L|WS|ZS|S|SS|AS|EX)[+-]?$/.exec(x);
+    if (m) return `Skitour ${x} (${SK[m[1]]})`;
+    return x;
+  };
+  // 1 einfach, 2 mittel, 3 schwierig
+  D.techLevel = (t) => {
+    const x = String(t?.tech || '');
+    if (/^(T3|WT3|ZS|rot)/.test(x)) return 2;
+    if (/^(T[4-6]|WT[4-6]|S|SS|AS|EX|schwarz)/.test(x)) return 3;
+    return x ? 1 : 0;
+  };
+
   D.get = (key) => D.byKey.get(key) || AP.store.get('own', []).find((t) => t.key === key) || null;
   // Gehzeit mit persönlichem Tempo (zügig 0.8, normal 1, gemütlich 1.25)
   D.time = (t) => Math.round((t?.min || 0) * AP.settings.tempo);
@@ -118,5 +161,13 @@
       if (best <= maxM) out.push({ name: h[0], lat: h[1], lon: h[2], ele: h[3], type: h[4], web: h[5], d: best });
     }
     return out.slice(0, 6);
+  };
+
+  // Sommerweg in der Winterzeit (Nov. bis Apr., hoch gelegen auch Mai/Okt.): Schnee, Eis, gesperrte Wege, Bahnen zu
+  AP.data.offSeason = (t, date) => {
+    if (!t || t.winter || t.own) return false;
+    const m = (date instanceof Date ? date : new Date(date || Date.now())).getMonth() + 1;
+    const hi = t.max || 0;
+    return ([11, 12, 1, 2, 3, 4].includes(m) && hi >= 1000) || ([5, 10].includes(m) && hi >= 2000);
   };
 })();

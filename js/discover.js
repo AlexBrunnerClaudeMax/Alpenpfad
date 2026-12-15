@@ -11,7 +11,8 @@
   // 3.6: alle Touren zeigen (auch A nach B, jede Anreise), beliebte zuerst
   if (!st.v36) { st.v36 = 1; st.round = false; st.travel = 999; if (['hut', 'lake', 'peak', 'bahn'].includes(st.kind)) st.kind = 'pop'; }
   if (['hut', 'lake', 'peak', 'bahn'].includes(st.kind)) st.kind = 'all';
-  const save = () => AP.store.set('discover', st);
+  delete st.area;
+  const save = () => { const { area, ...rest } = st; AP.store.set('discover', rest); };
   let results = [], wxDone = false, renderToken = 0;
 
   const DUR = [['any', 'Alle'], ['short', 'bis 2½ h'], ['half', '2½–4½ h'], ['day', '4½–7 h'], ['long', 'über 7 h']];
@@ -64,7 +65,7 @@
   }
   function kinds() {
     return AP.settings.season === 'winter'
-      ? [['all', 'Alle', 'snow'], ['winterhike', 'Wandern', 'walk'], ['snowshoe', 'Schneeschuh', 'snowshoe'], ['skitour', 'Skitouren', 'peak'], ['ski', 'Skigebiete', 'ski'], ['sights', 'Ausflüge', 'star']]
+      ? [['all', 'Alle', 'route'], ['winterhike', 'Wandern', 'walk'], ['snowshoe', 'Schneeschuh', 'snowshoe'], ['skitour', 'Skitouren', 'peak'], ['ski', 'Skigebiete', 'ski'], ['sights', 'Ausflüge', 'star']]
       : [['pop', 'Beliebt', 'fire'], ['all', 'Alle', 'walk'], ['family', 'Familie', 'heart'], ['summit', 'Aussicht', 'flag'], ['rund', 'Rundtouren', 'route'], ['official', 'Wanderland', 'map'], ['geo', 'Geologie', 'globe'], ['sights', 'Ausflüge', 'star']];
   }
   const kindOk = (t) => {
@@ -77,7 +78,7 @@
     if (st.kind === 'rund') return !!t.loop;
     if (st.kind === 'pop') return t.l === 'kl';
     if (st.kind === 'official') return t.l === 'w';
-    if (st.kind === 'family') return t.effort <= 1 && (t.max || 0) < 2000;
+    if (st.kind === 'family') return t.effort <= 1 && (t.max || 0) < 2000 && (t.up || 0) <= 400 && !/^(T[2-6]|WT[2-6])/.test(t.tech || '') && AP.data.techLevel(t) <= 1;
     if (st.kind === 'summit') return (t.max || 0) >= 2000;
     return true;
   };
@@ -108,8 +109,8 @@
     const ic = t.l === 'kl' ? 'fire' : KIND_IC[t.kind] || 'walk';
     const tags = [
       t.l === 'kl' ? `<span class="tag pop">${AP.ic('fire', 14)} Beliebt</span>` : '',
-      `<span class="tag ${t.effort <= 1 ? 'green' : t.effort === 2 ? '' : 'orange'}">${t.effortText}</span>`,
-      t.tech ? `<span class="tag ${/T3|ZS|^S|WT4|WT5|rot|schwarz/.test(t.tech) ? 'orange' : ''}">${/^(blau|rot|schwarz)$/.test(t.tech) ? 'Stufe ' + t.tech : AP.esc(t.tech)}</span>` : '',
+      `<span class="tag ${t.effort <= 1 ? 'green' : t.effort === 2 ? '' : 'orange'}" title="Kondition: Länge und Höhenmeter">Kondition ${t.effortText}</span>`,
+      t.tech ? `<span class="tag ${AP.data.techLevel(t) >= 3 ? 'red' : AP.data.techLevel(t) === 2 ? 'orange' : ''}" title="Weg und Technik">${AP.esc(AP.data.techText(t))}</span>` : '',
       t.loop ? `<span class="tag">${AP.ic('route', 14)} Rundweg</span>` : t.back ? `<span class="tag">${AP.ic('swap', 14)} hin und zurück</span>` : '',
       r.late ? '<span class="tag orange">heute zu spät</span>' : '',
       r.wxv === 'r' ? '<span class="tag red">Wetter ungünstig</span>' : ''
@@ -128,7 +129,30 @@
     </button>`;
   }
 
+  // «Touren in diesem Gebiet»: nach dem Verschieben der Karte die Liste auf den Kartenausschnitt beschränken
+  function areaChip(el) {
+    let b = document.getElementById('areaChip');
+    if (!b) { b = document.createElement('button'); b.id = 'areaChip'; b.className = 'area-chip'; document.body.appendChild(b); }
+    if (st.area) { b.classList.add('on'); b.innerHTML = `${AP.ic('close', 15)} Alle Touren zeigen`; b.hidden = false; }
+    else { b.classList.remove('on'); b.hidden = true; }
+    b.onclick = () => {
+      st.area = b.classList.contains('on') ? null : AP.map.visibleBounds();
+      X.render(el);
+      if (st.area && AP.panel.get() === 'peek') AP.panel.set('half');
+    };
+    if (!X._areaBound && AP.map.gl) {
+      X._areaBound = true;
+      AP.map.gl.on('moveend', (e) => {
+        if (!e.originalEvent || AP.app.view !== 'discover' || st.kind === 'ski' || st.kind === 'sights') return;
+        const c = document.getElementById('areaChip'); if (!c) return;
+        c.classList.remove('on'); c.innerHTML = `${AP.ic('search', 15)} Touren in diesem Gebiet`; c.hidden = false;
+      });
+      AP.on('view', (v) => { const c = document.getElementById('areaChip'); if (c && v !== 'discover') c.hidden = true; });
+    }
+  }
+
   X.render = async (el) => {
+    AP.map.hlTour(null);
     const o = AP.settings.origin;
     const winter = AP.settings.season === 'winter';
     if (!kinds().some((k) => k[0] === st.kind)) st.kind = 'all';
@@ -136,8 +160,8 @@
       <div class="dz-top">
         <h1>Wohin ${st.day === 0 ? 'heute' : st.day === 1 ? 'morgen' : 'am ' + AP.fmtDay(X.date())}?</h1>
         <div class="seg season-seg" id="seasonSeg" role="group" aria-label="Saison">
-          <button data-s="summer" class="${!winter ? 'on' : ''}" aria-label="Sommer">${AP.ic('sun', 18)}</button>
-          <button data-s="winter" class="${winter ? 'on' : ''}" aria-label="Winter">${AP.ic('snow', 18)}</button>
+          <button data-s="summer" class="${!winter ? 'on' : ''}" aria-label="Sommer">${AP.ic('sun', 18)}<span>Sommer</span></button>
+          <button data-s="winter" class="${winter ? 'on' : ''}" aria-label="Winter">${AP.ic('snow', 18)}<span>Winter</span></button>
         </div>
       </div>
       <button class="origin slim" id="originBtn">${AP.ic('home', 18)}<span class="grow">ab <b>${o ? AP.esc(o.name) : 'Startort wählen'}</b></span>${AP.ic('edit', 16)}</button>
@@ -161,10 +185,11 @@
       <div class="label">Sortieren</div>
       <div class="chips" id="sortChips">${[['best', 'Lohnt sich am meisten'], ['travel', 'Kürzeste Anreise']].map(([v, l]) => `<button class="chip ${(st.sort || 'best') === v ? 'on' : ''}" data-v="${v}">${l}</button>`).join('')}</div>
       </details>
+      ${winter ? '<div id="snowNow"></div>' : ''}
       <div id="lateNote"></div>
       <div id="resHead" class="row" style="justify-content:space-between;margin-top:18px"></div>
       <div class="tlist" id="tlist">${o ? '<div class="skeleton sk-card"></div><div class="skeleton sk-card"></div>' : ''}</div>
-      <p class="muted" style="margin-top:16px">Routen: beliebte Klassiker (Auswahl nach den meistgewanderten Touren auf komoot, SRF, Tourismus-Ranglisten; Weg auf markierten Wanderwegen, OpenStreetMap/BRouter oder SchweizMobil), SchweizMobil / ASTRA, SAC-Ski- und Schneeschuhtouren (swisstopo), Geowege (Erlebnis Geologie). Höhen: swisstopo. Gehzeit für Sommerrouten berechnet aus Länge und Höhenmetern (DIN 33466), Winterrouten mit offizieller Zeit, SAC-Touren mit SAC-Aufstiegszeit. Wegzustand vor Ort prüfen.</p>`;
+      <details class="src-note"><summary class="muted">Woher kommen die Touren?</summary><p class="muted">Routen: beliebte Klassiker (Auswahl nach den meistgewanderten Touren auf komoot, SRF, Tourismus-Ranglisten; Weg auf markierten Wanderwegen, OpenStreetMap/BRouter oder SchweizMobil), SchweizMobil / ASTRA, SAC-Ski- und Schneeschuhtouren (swisstopo), Geowege (Erlebnis Geologie). Höhen: swisstopo. Gehzeit für Sommerrouten berechnet aus Länge und Höhenmetern (DIN 33466), Winterrouten mit offizieller Zeit, SAC-Touren mit SAC-Aufstiegszeit. Wegzustand vor Ort prüfen.</p></details>`;
 
     AP.$('#filters', el).ontoggle = (e) => { st.open = e.target.open; save(); };
     AP.$$('#seasonSeg button', el).forEach((b) => (b.onclick = () => { AP.settings.season = b.dataset.s; X.render(el); }));
@@ -186,6 +211,7 @@
       return;
     }
 
+    if (winter) snowNow(el, o);
     await AP.data.ready;
     if (st.kind === 'skitour') await AP.data.load('ski');
     const token = ++renderToken;
@@ -198,8 +224,11 @@
       .map((r) => ({ ...r, late: X.tooLate(r.t, r.est), bonus: attract(r.t) }))
       .map((r) => ({ ...r, score: baseScore(r) }))
       .sort((a, b) => a.score - b.score);
+    if (st.area) results = results.filter((r) => st.area.contains(r.t.s));
     X.all = results; X.shown = 30;
     results = results.slice(0, 30);
+    userScrolled = false;
+    areaChip(el);
     const lateN = results.filter((r) => r.late).length;
     AP.$('#lateNote', el).innerHTML = lateN && lateN === results.length
       ? `<div class="notice warn" style="margin-top:12px">${AP.ic('clock')}<span>Für heute ist es zu spät, um noch vor dem Eindunkeln zurück zu sein. <button class="chip" id="toTomorrow" style="margin-top:6px">Touren für morgen zeigen</button></span></div>`
@@ -220,12 +249,24 @@
         r.wxv = !w || w.code == null ? null : w.code >= 95 || (w.pp >= 70) || w.gust >= 70 ? 'r' : w.pp >= 40 || w.gust >= 50 ? 'y' : 'g';
         r.score = baseScore(r) + (st.sort === 'travel' ? 0 : r.wxv === 'r' ? 150 : r.wxv === 'y' ? 45 : 0);
       });
-      results.sort((a, b) => a.score - b.score);
+      // Liste nur neu ordnen, solange man noch nicht darin blättert (sonst springt sie unter dem Finger)
+      const sc = AP.$('#panelScroll'), hdr = AP.$('#resHead', el);
+      const scrolledIn = sc && hdr && sc.scrollTop > hdr.offsetTop - 40;
+      if (!scrolledIn) results.sort((a, b) => a.score - b.score);
       wxDone = true;
-      drawList(el);
+      drawList(el, true);
     } catch { /* ohne Wetter weiter */ }
     if (X.mode() === 'oev') loadConnections(el, token, date);
   };
+
+  // ---------- Schnee jetzt (Winter): gemessen, mit Knopf zur Karte ----------
+  async function snowNow(el, o) {
+    const list = await AP.snow.near(o.ll, 40, 90).catch(() => []);
+    const box = AP.$('#snowNow', el); if (!box || !list.length) return;
+    const top = list.filter((s) => s.cm > 0).sort((a, b) => b.cm - a.cm).slice(0, 3);
+    box.innerHTML = `<button class="snow-now" id="snowNowBtn"><span class="sn-ic">${AP.ic('snow', 22)}</span><span class="grow"><b>Schnee jetzt</b><small>${top.length ? top.map((s) => `${AP.esc(s.name)} <b>${Math.round(s.cm)} cm</b>`).join(' · ') : 'In deiner Nähe liegt gerade kaum Schnee'}</small></span><span class="sn-go">${AP.ic('map', 16)} Karte</span></button>`;
+    AP.$('#snowNowBtn', box).onclick = () => { AP.panel.set('peek'); AP.snow.toggle(true); };
+  }
 
   // ---------- Skigebiete ----------
   let ski = null;
@@ -236,26 +277,43 @@
       .map((r) => ({ ...r, est: Math.round(18 + 1.3 * (AP.dist(o.ll, r.ll) / 1000)) }))
       .filter((r) => r.est <= st.travel * 1.1).sort((a, b) => a.est - b.est).slice(0, 16);
     const draw = () => {
-      AP.$('#resHead', el).innerHTML = `<b>${list.length} Skigebiete</b><span class="muted">nach Anreise${list[0]?.wx ? ' und Wetter' : ''}</span>`;
+      if (token !== renderToken || !AP.$('#tlist', el) || !AP.$('#resHead', el)) return;
+      AP.$('#resHead', el).innerHTML = `<b>${list.length < ski.length ? `${list.length} nächste von ${ski.length} Skigebieten` : `${list.length} Skigebiete`}</b><span class="muted">nach Anreise${list[0]?.wx ? ' und Wetter' : ''} · alle über die Suche</span>`;
       AP.$('#tlist', el).innerHTML = list.length ? list.map((r, i) => `
-        <div class="tcard">
+        <div class="tcard" data-key="ski:${i}" data-ski-open="${i}">
           ${r.wx?.code != null ? `<div class="t-wx">${AP.wxIcon(r.wx.code)}<span class="num">${Math.round(r.wx.tmax)}°</span></div>` : ''}
-          <div class="t-title">${AP.esc(r.name)}</div>
-          <div class="t-from">${AP.esc(r.region)} · ${AP.fmtNum(r.min)} bis ${AP.fmtNum(r.max)} m${r.km ? ` · ${r.km} km Pisten` : ''}</div>
+          <div class="t-title"><span class="t-rank">${i + 1}</span>${AP.esc(r.name)}</div>
+          <div class="t-from">${AP.esc(r.region)} · ${r.max ? `${AP.fmtNum(r.min)} bis ${AP.fmtNum(r.max)} m` : `auf ca. ${AP.fmtNum(r.min)} m`}${r.km ? ` · ${r.km} km Pisten` : ''}</div>
+          ${r.sn ? `<div class="ski-snow">${AP.ic('snow', 15)}<span><b>${Math.round(r.sn.cm)} cm</b> Schnee gemessen in ${AP.esc(r.sn.name)}${r.sn.ele ? ` (${AP.fmtNum(r.sn.ele)} m)` : ''}</span></div>` : ''}
           ${r.wx?.snow != null ? `<div class="t-stats num"><span>${AP.ic('snow')}${r.wx.snow > 0 ? `${Math.round(r.wx.snow)} cm Neuschnee erwartet` : 'kein Neuschnee erwartet'}</span><span>${AP.ic('wind')}Böen ${Math.round(r.wx.gust ?? 0)} km/h</span></div>` : ''}
           <div class="t-ov ${r.conn ? '' : 'loading'}">${AP.ic('train')}<span class="grow">${r.conn ? `Ab ${AP.esc(o.name)} <b class="num">${AP.fmtMin(r.conn.min)}</b> · ${r.conn.transfers ? r.conn.transfers + '× umsteigen' : 'direkt'}` : `ca. ${AP.fmtMin(r.est)} Anreise`}</span><span class="muted">bis ${AP.esc(r.station)}</span></div>
           <div class="row" style="gap:8px;margin-top:10px">
-            <a class="btn sm grow" href="${AP.esc(r.url)}" target="_blank" rel="noopener">${AP.ic('external', 16)} Pisten</a>
+            ${AP.extA(r.url, `${AP.ic('external', 16)} Pisten`, 'btn sm grow')}
             <a class="btn sm grow" href="${AP.transit.sbbLink(o.name, r.station, date, '07:30')}" target="_blank" rel="noopener">${AP.ic('train', 16)} Fahrplan</a>
             <button class="btn sm" data-ski="${i}" aria-label="Auf Karte">${AP.ic('map', 16)}</button>
           </div>
         </div>`).join('') : `<div class="card"><b>Kein Skigebiet in dieser Anreisezeit</b><p class="muted">Erlaube unter Filter eine längere Anreise.</p></div>`;
-      AP.$$('[data-ski]', el).forEach((b) => (b.onclick = () => { AP.panel.set('peek'); AP.map.flyTo(list[+b.dataset.ski].ll, 12); }));
-      AP.map.showTours([]);
+      AP.$$('[data-ski]', el).forEach((b) => (b.onclick = (e) => { e.stopPropagation(); AP.panel.set('peek'); AP.map.flyTo(list[+b.dataset.ski].ll, 12); }));
+      AP.$$('[data-ski-open]', el).forEach((c) => (c.onclick = (e) => { if (e.target.closest('a,button')) return; X.openSki(list[+c.dataset.skiOpen]); }));
+      // Nummern auf der Karte wie bei den Touren, Liste und Karte gehören zusammen
+      skiItems = new Map(list.map((r, i) => [`ski:${i}`, { key: `ski:${i}`, s: r.ll, r }]));
+      const key = AP.map.hlKey;
+      AP.map.showTours([], { numbered: [...skiItems.values()] });
+      AP.map.hlKey = null;
+      syncMap(AP.$('#tlist', el), key);
     };
     draw();
+    // gemessener Schnee in der Nähe jedes Skigebiets
+    AP.snow.near(o.ll, 1, 1).catch(() => []).then(() => {
+      if (token !== renderToken || !AP.snow.list.length) return;
+      list.forEach((r) => { const s = AP.snow.list.map((x) => ({ ...x, d: AP.dist(r.ll, x.ll) })).filter((x) => x.d < 15000 && x.cm > 0).sort((a, b) => a.d - b.d)[0]; if (s) r.sn = s; });
+      draw();
+    });
+    // Skigebiete und Pisten auf der Karte zeigen
+    if (AP.map.overlays.ski === false) { AP.map.overlays.ski = true; AP.store.set('overlays4', AP.map.overlays); AP.map.applyOverlays(); }
+    AP.map.fit(list.slice(0, 10).map((r) => r.ll).concat([o.ll]));
     try {
-      const q = new URLSearchParams({ latitude: list.map((r) => r.ll[1]).join(','), longitude: list.map((r) => r.ll[0]).join(','), elevation: list.map((r) => r.max).join(','),
+      const q = new URLSearchParams({ latitude: list.map((r) => r.ll[1]).join(','), longitude: list.map((r) => r.ll[0]).join(','), elevation: list.map((r) => r.max || r.min).join(','),
         daily: 'weather_code,temperature_2m_max,snowfall_sum,wind_gusts_10m_max', timezone: 'Europe/Zurich', start_date: date, end_date: date });
       const d = await AP.fetchJSON('https://api.open-meteo.com/v1/forecast?' + q, { ttl: 30 * 60e3 });
       const arr = Array.isArray(d) ? d : [d];
@@ -271,10 +329,14 @@
     }
   }
 
+  // Höchster Punkt: Profilpunkte sind gleichmässig über die Strecke verteilt, also die Stelle
+  // mit demselben Anteil an der echten (kumulierten) Länge entlang der Linie suchen
   function highPoint(t) {
+    if (t.hpFine) return t.hpFine; // genaues Höhenprofil schon geladen
     if (!t.p?.length || !t.g?.length) return t.s;
+    if (t.g.length === 1 || t.p.length === 1) return t.g[0];
     const i = t.p.indexOf(Math.max(...t.p));
-    return t.g[Math.round((i / (t.p.length - 1)) * (t.g.length - 1))];
+    return AP.data.along(t.g, i / (t.p.length - 1));
   }
   X.highPoint = highPoint;
 
@@ -283,12 +345,12 @@
     if (!list) return;
     if (!results.length) {
       head.innerHTML = '';
-      list.innerHTML = `<div class="card"><b>Keine passende Tour gefunden</b><p class="muted">Erlaube eine längere Anreise oder eine andere Gehzeit.</p></div>`;
+      list.innerHTML = `<div class="card"><b>Keine passende Tour gefunden</b><p class="muted">${st.area ? 'In diesem Kartenausschnitt passt keine Tour. Verschiebe die Karte oder zeige die ganze Schweiz.' : 'Erlaube eine längere Anreise oder eine andere Gehzeit.'}</p></div>`;
       AP.map.showTours([]);
       return;
     }
     const total = X.all?.length || results.length;
-    head.innerHTML = `<b>${total > results.length ? `${results.length} von ${total} Touren` : `${results.length} Vorschläge`}</b><span class="muted">${st.sort === 'travel' ? 'kürzeste Anreise zuerst' : wxDone ? 'Aussicht, Anreise und Wetter' : 'Aussicht und Anreise'}</span>`;
+    head.innerHTML = `<b>${total > results.length ? `${results.length} von ${total} Touren` : `${results.length} Vorschläge`}${st.area ? ' hier' : ''}</b><span class="muted">${st.sort === 'travel' ? 'kürzeste Anreise zuerst' : wxDone ? 'Aussicht, Anreise und Wetter' : 'Aussicht und Anreise'}</span>`;
     list.innerHTML = results.map(cardHtml).join('') + (total > results.length ? `<button class="btn block" id="moreTours" style="margin-top:4px">${AP.ic('plus', 18)} Weitere Touren (noch ${total - results.length})</button>` : '');
     const mb = AP.$('#moreTours', list);
     if (mb) {
@@ -299,11 +361,46 @@
       io?.observe(mb);
     }
     AP.$$('.tcard', list).forEach((b) => (b.onclick = () => AP.tour.open(b.dataset.key, { fromDiscover: true })));
-    if (keepMap) return;
+    // alle Touren der Liste mit ihrer Nummer auf der Karte (überdeckte Nummern blendet die Karte aus)
     const top = results.map((r) => r.t);
-    AP.map.showTours(top.slice(0, 12), { numbered: top.slice(0, 12) });
+    const key = AP.map.hlKey;
+    AP.map.showTours(top.slice(0, 90), { numbered: top.slice(0, 90) });
+    AP.map.hlKey = null;
+    syncMap(list, key);
+    if (keepMap || st.area) return;
     if (AP.app.tab === 'discover') AP.map.fit(top.slice(0, 8).flatMap((t) => [t.s, t.e]).concat([AP.settings.origin.ll]));
   }
+
+  // Liste und Karte gehören zusammen: die Tour oben in der Liste ist auf der Karte hervorgehoben
+  let syncIo = null, userScrolled = false, skiItems = new Map();
+  const getItem = (k) => (k?.startsWith('ski:') ? skiItems.get(k) : AP.data.get(k));
+  X.openSki = (r) => r && AP.app.go('place', { ll: r.ll, name: r.name, ele: r.max || r.min, type: 'ski' });
+  X.skiItem = (k) => skiItems.get(k);
+  function syncMap(list, keepKey) {
+    syncIo?.disconnect();
+    const root = AP.$('#panelScroll');
+    if (!('IntersectionObserver' in window) || !root) return;
+    const seen = new Map();
+    syncIo = new IntersectionObserver((es) => {
+      es.forEach((e) => seen.set(e.target, e.isIntersecting));
+      if (AP.app.view !== 'discover') return;
+      const first = AP.$$('.tcard[data-key]', list).find((c) => seen.get(c));
+      const t = first && getItem(first.dataset.key);
+      if (t && t.key !== AP.map.hlKey) { AP.$$('.tcard.hl', list).forEach((c) => c !== first && c.classList.remove('hl')); first.classList.add('hl'); AP.map.hlTour(t, { pan: userScrolled }); }
+    }, { root, rootMargin: '-28% 0px -50% 0px' });
+    AP.$$('.tcard[data-key]', list).forEach((c) => syncIo.observe(c));
+    if (!root._apScroll) { root._apScroll = true; root.addEventListener('scroll', () => { userScrolled = true; }, { passive: true }); }
+    // gleich zu Beginn die beste Tour hervorheben (oder die vorher markierte behalten)
+    const c0 = (keepKey && AP.$(`.tcard[data-key="${CSS.escape(keepKey)}"]`, list)) || AP.$('.tcard[data-key]', list), t0 = c0 && getItem(c0.dataset.key);
+    if (t0) { AP.$$('.tcard.hl', list).forEach((c) => c.classList.remove('hl')); c0.classList.add('hl'); AP.map.hlTour(t0); }
+  }
+  // Nummer auf der Karte angetippt: Karte in der Liste zeigen
+  AP.on('tour:focus', (key) => {
+    const c = AP.$(`#tlist .tcard[data-key="${CSS.escape(key)}"]`); if (!c) return;
+    if (AP.panel.get() === 'peek') AP.panel.set('half');
+    c.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    c.classList.add('flash'); setTimeout(() => c.classList.remove('flash'), 1200);
+  });
 
   async function loadConnections(el, token, date) {
     const o = AP.settings.origin;
@@ -351,7 +448,7 @@
         <div class="t-title">${AP.esc(r.s.name)}</div>
         <div class="t-from">${AP.esc(AP.place.CAT[r.s.cat] || '')} · ${AP.esc(r.s.region)}</div>
         <p class="muted" style="margin:6px 0 0;line-height:1.45;font-size:13.5px">${AP.esc(r.s.desc)}</p>
-        <div class="t-ov">${AP.ic('train')}<span class="grow">ca. ${AP.fmtMin(r.est)} Anreise</span></div></button>`).join('') : `<div class="card"><b>Nichts in dieser Anreisezeit</b><p class="muted">Erlaube unter Filter eine längere Anreise.</p></div>`;
+        <div class="t-ov">${AP.ic('train')}<span class="grow">grob geschätzt ca. ${AP.fmtMin(r.est)} Anreise</span></div></button>`).join('') : `<div class="card"><b>Nichts in dieser Anreisezeit</b><p class="muted">Erlaube unter Filter eine längere Anreise.</p></div>`;
       AP.$$('[data-sight]', el).forEach((b) => (b.onclick = () => AP.app.go('place', { sight: b.dataset.sight })));
     };
     draw();
@@ -389,9 +486,12 @@
       inp.oninput = () => {
         clearTimeout(tm);
         tm = setTimeout(async () => {
-          const res = await AP.transit.search(inp.value.trim()).catch(() => []);
-          out.style.display = res.length ? '' : 'none';
-          out.innerHTML = res.map((s, i) => `<button class="list-item" data-i="${i}"><div class="li-ic">${AP.ic('train')}</div><div class="grow"><b>${AP.esc(s.name)}</b></div></button>`).join('');
+          const q = inp.value.trim();
+          const seen = new Set();
+          const res = q.length < 2 ? [] : (await AP.transit.search(q).catch(() => [])).filter((s) => { const k = s.id || s.name; if (!k || seen.has(k)) return false; seen.add(k); return true; });
+          out.style.display = q.length >= 2 ? '' : 'none';
+          out.innerHTML = res.length ? '' : '<p class="muted" style="padding:12px;margin:0">Keine Treffer gefunden.</p>';
+          out.innerHTML += res.map((s, i) => `<button class="list-item" data-i="${i}"><div class="li-ic">${AP.ic('train')}</div><div class="grow"><b>${AP.esc(s.name)}</b></div></button>`).join('');
           AP.$$('[data-i]', out).forEach((b) => (b.onclick = () => { AP.settings.origin = res[+b.dataset.i]; close(); done && done(); }));
         }, 250);
       };

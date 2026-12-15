@@ -67,6 +67,17 @@ async function fog(z, x, y, top, S) {
   }
   return img;
 }
+// Schneehöhe (cm) aus Grundwert d0 + Höhe: d = d0 + GR * h, eingefärbt wie die Messpunkte
+const GR = 0.08;
+const RAMP = [[0, 219, 234, 254, 0], [4, 219, 234, 254, 0.42], [30, 165, 205, 252, 0.52], [60, 96, 165, 250, 0.58], [100, 59, 130, 246, 0.62], [160, 109, 64, 230, 0.64], [260, 76, 29, 149, 0.68]];
+function ramp(d) {
+  if (d >= RAMP[RAMP.length - 1][0]) return RAMP[RAMP.length - 1];
+  for (let i = 1; i < RAMP.length; i++) if (d < RAMP[i][0]) {
+    const a = RAMP[i - 1], b = RAMP[i], t = (d - a[0]) / (b[0] - a[0]);
+    return [d, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t, a[3] + (b[3] - a[3]) * t, a[4] + (b[4] - a[4]) * t];
+  }
+  return RAMP[0];
+}
 async function snow(z, x, y, S) {
   const { e, w, sub, ox0, oy0, zz } = await base(z, x, y);
   const img = new ImageData(S, S), D = img.data;
@@ -79,16 +90,19 @@ async function snow(z, x, y, S) {
     const v = py / S, fy = v * (N - 1), j0 = Math.min(N - 2, Math.floor(fy)), ty = fy - j0, sy = Math.floor(oy0 + v * sub);
     for (let px = 0; px < S; px++) {
       const u = px / S, fx = u * (N - 1), i0 = Math.min(N - 2, Math.floor(fx)), tx = fx - i0;
-      const line = (lg[j0 * N + i0] * (1 - tx) + lg[j0 * N + i0 + 1] * tx) * (1 - ty) + (lg[(j0 + 1) * N + i0] * (1 - tx) + lg[(j0 + 1) * N + i0 + 1] * tx) * ty;
+      const d0 = (lg[j0 * N + i0] * (1 - tx) + lg[j0 * N + i0 + 1] * tx) * (1 - ty) + (lg[(j0 + 1) * N + i0] * (1 - tx) + lg[(j0 + 1) * N + i0 + 1] * tx) * ty;
       const sx = Math.floor(ox0 + u * sub), h = E(sx, sy);
-      if (h < line - 150) continue;
+      if (h < 0 || d0 + GR * h < -10) continue;
       const dzdx = (E(sx + st, sy) - E(sx - st, sy)) / (2 * st * pxM), dzdy = (E(sx, sy - st) - E(sx, sy + st)) / (2 * st * pxM);
       const slope = Math.hypot(dzdx, dzdy), north = -dzdy / (slope + 1e-6);
-      const a = smooth(-60, 90, h - (line - north * 80)) * (1 - smooth(0.75, 1.2, slope));
+      const d = Math.min(400, d0 + GR * h + north * Math.min(1, slope * 3) * 8);
+      if (d < 1) continue;
+      const c = ramp(d), rock = 1 - smooth(0.8, 1.3, slope);
+      const a = c[4] * rock;
       if (a <= 0.02) continue;
-      const inv = 1 / Math.sqrt(dzdx * dzdx + dzdy * dzdy + 1), light = Math.max(0, (-dzdx * 0.45 + dzdy * 0.55 + 0.7) * inv);
-      const o = (py * S + px) * 4, c = 205 + 50 * Math.min(1, light);
-      D[o] = c - 6; D[o + 1] = c - 2; D[o + 2] = Math.min(255, c + 8); D[o + 3] = Math.round(a * 225);
+      const inv = 1 / Math.sqrt(dzdx * dzdx + dzdy * dzdy + 1), light = 0.78 + 0.32 * Math.min(1, Math.max(0, (-dzdx * 0.45 + dzdy * 0.55 + 0.7) * inv));
+      const o = (py * S + px) * 4;
+      D[o] = Math.min(255, c[1] * light); D[o + 1] = Math.min(255, c[2] * light); D[o + 2] = Math.min(255, c[3] * light); D[o + 3] = Math.round(a * 255);
     }
   }
   return img;
