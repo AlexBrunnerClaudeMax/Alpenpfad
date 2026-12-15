@@ -10,7 +10,7 @@
 
   MT.choose = (t, date) => {
     const old = MT.get();
-    const plan = { key: t.key, date, items: AP.pack.build(t, AP.tour.cur?.wx), packed: [], at: Date.now() };
+    const plan = { key: t.key, date, items: AP.pack.build({ ...t, date: date ? new Date(date + 'T12:00') : undefined }, AP.tour.cur?.wx), packed: [], at: Date.now() };
     if (old && old.key === t.key) { plan.packed = old.packed || []; plan.extra = old.extra || []; }
     MT.save(plan);
     AP.haptic(12);
@@ -98,9 +98,11 @@
       <div class="sticky-cta"><button class="btn ${going ? 'danger' : 'primary'} block" id="mtGo">${going ? AP.ic('close', 18) + ' Unterwegs beenden' : AP.ic('walk', 18) + ' Alles gepackt? Los geht\'s'}</button></div>`;
     AP.$('#mtTour', el).onclick = () => AP.tour.open(t.key);
     AP.more.bindSettings(el, () => MT.render(el));
-    AP.$('#mtGo', el).onclick = () => (MT.active ? MT.stop() : MT.start(t));
+    const ask = (title, yes, fn) => AP.modal(`<h2 style="margin:0 0 8px">${title}</h2><p class="muted">Die Aufzeichnung deiner Spur hört dann auf.</p><div class="row" style="gap:8px;margin-top:14px"><button class="btn grow" data-close>Weiter unterwegs</button><button class="btn danger grow" id="askYes">${yes}</button></div>`, (c, close) => { AP.$('#askYes', c).onclick = () => { close(); fn(); }; });
+    AP.$('#mtGo', el).onclick = () => (MT.active ? ask('Unterwegs beenden?', 'Beenden', () => MT.stop()) : MT.start(t));
     const wk = AP.$('#mtWake', el); if (wk) wk.onchange = (e) => MT.setWake(e.target.checked);
-    AP.$('#mtDrop', el).onclick = () => { MT.stop(); MT.save(null); AP.map.clearRoute(); AP.map.setData('track', AP.map.fc([])); AP.toast('Tour entfernt'); MT.render(el); };
+    AP.$('#mtDrop', el).onclick = () => (MT.active ? ask('Tour entfernen?', 'Entfernen', drop) : drop());
+    const drop = () => { MT.stop(); MT.save(null); AP.map.clearRoute(); AP.map.setData('track', AP.map.fc([])); AP.toast('Tour entfernt'); MT.render(el); };
     if (!going) AP.pack.render(AP.$('#mtPack', el), plan);
     MT.bindOwn(el); bindLastTrack(el); AP.offline.bindList(el, () => MT.render(el));
     const coords = await AP.tour.geometry(t);
@@ -141,7 +143,7 @@
     const prev = track[track.length - 1];
     if (!prev || AP.dist(prev, last.ll) > 4 || last.at - (prev[3] || 0) > 30000) {
       track.push([+last.ll[0].toFixed(6), +last.ll[1].toFixed(6), last.alt != null ? Math.round(last.alt) : null, last.at]);
-      drawTrack(); persist();
+      drawTrack(); persist(track.length <= 2);
     }
     MT.updateLive();
   }
@@ -216,9 +218,11 @@
     if (pr.d <= 80) along = pr.along;
     const total = cum[cum.length - 1] || 1, done = along ?? 0, left = Math.max(0, total - done);
     const lc = leftClimb(done);
-    const lkmTotal = t.km + t.up / 100 + t.dn / 150;
+    // Gesamt und Rest aus derselben Höhenquelle rechnen, sonst passen die Verhältnisse nicht
+    const lc0 = lc ? leftClimb(0) : null;
+    const lkmTotal = lc0 ? total / 1000 + lc0.up / 100 + lc0.dn / 150 : t.km + t.up / 100 + t.dn / 150;
     const lkmLeft = left / 1000 + (lc ? lc.up / 100 + lc.dn / 150 : ((t.up / 100 + t.dn / 150) * left) / total);
-    const minLeft = lkmTotal > 0 ? (lkmLeft / lkmTotal) * AP.data.time(t) : (left / total) * AP.data.time(t);
+    const minLeft = Math.min(AP.data.time(t), lkmTotal > 0 ? (lkmLeft / lkmTotal) * AP.data.time(t) : (left / total) * AP.data.time(t));
     const off = pr.d > 80;
     if (off && !offWarned) { offWarned = true; AP.haptic(200); }
     if (!off) offWarned = false;
@@ -230,7 +234,7 @@
         <div class="stat"><b>${last.alt ? AP.fmtNum(last.alt) : '–'}</b><small>m Höhe (GPS)</small></div>
       </div>
       <div class="progress" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${Math.round((done / total) * 100)}"><i style="width:${Math.round((done / total) * 100)}%"></i></div>
-      <p class="muted" style="margin:6px 2px 0;font-size:12px">${Math.round((done / total) * 100)} % geschafft · ${track.length} Punkte aufgezeichnet</p>`;
+      <p class="muted" style="margin:6px 2px 0;font-size:12px">${done / total >= 0.98 ? '<b>Ziel erreicht.</b> ' : ''}${Math.round((done / total) * 100)} % geschafft · ${track.length} ${track.length === 1 ? 'Punkt' : 'Punkte'} aufgezeichnet</p>`;
   };
 
   // Nach Neuladen: laufende Aufzeichnung fortsetzen

@@ -48,7 +48,7 @@
     const ele = await AP.place.height(place.ll);
     let f;
     try { f = await AP.weather.forecast(place.ll, ele); }
-    catch { AP.$('#wvBody', el).innerHTML = `<div class="card muted">Wetter gerade nicht verfügbar. Bitte später nochmals versuchen.</div>`; return; }
+    catch { AP.$('#wvBody', el).innerHTML = `<div class="card muted">${navigator.onLine === false ? 'Kein Internet: Wetter kann nicht geladen werden.' : 'Wetter gerade nicht verfügbar. Bitte später nochmals versuchen.'}</div>`; return; }
     if (AP.app.view !== 'weather') return;
     AP.$('#wvSub', el).textContent = ele ? `${AP.fmtNum(ele)} m ü. M.` : 'Wetter';
     const c = f.cur || {};

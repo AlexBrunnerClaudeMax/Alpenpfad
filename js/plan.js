@@ -82,7 +82,7 @@
     AP.$('#plUndo', el).disabled = !PL.pts.length && !hist.length;
     if (AP.$('#plLoop', el)) AP.$('#plLoop', el).disabled = PL.pts.length < 2 || PL.loop;
     if (PL.es) AP.$('#plHint', el).textContent = 'Tippe auf die Karte für einen Zwischenhalt, oder ziehe die Punkte. Der Weg folgt den Wanderwegen.';
-    else AP.$('#plHint', el).textContent = !PL.pts.length ? 'Tippe auf der Karte den Startpunkt.' : prependNext ? 'Tippe jetzt den Startpunkt.' : PL.pts.length === 1 ? 'Tippe den nächsten Punkt. Der Weg folgt den Wanderwegen.' : 'Weitere Punkte antippen, Punkte verschieben oder fertig.';
+    else AP.$('#plHint', el).textContent = PL.loop ? 'Rundtour geschlossen. «Rückgängig» öffnet sie wieder, sonst «Fertig».' : !PL.pts.length ? 'Tippe auf der Karte den Startpunkt.' : prependNext ? 'Tippe jetzt den Startpunkt.' : PL.pts.length === 1 ? 'Tippe den nächsten Punkt. Der Weg folgt den Wanderwegen.' : 'Weitere Punkte antippen, Punkte verschieben oder fertig.';
     if (c.length < 2) { box.innerHTML = ''; return; }
     const km = lenKm(c);
     const T = Math.max(1, ...PL.segs.map((s) => s.T || 1));
@@ -92,17 +92,21 @@
     box.innerHTML = `<div class="stats num"><div class="stat"><b>${km.toFixed(1)}</b><small>km</small></div><div class="stat"><b id="plUp">…</b><small>m auf</small></div><div class="stat"><b id="plDn">…</b><small>m ab</small></div><div class="stat"><b id="plT">…</b><small>Gehzeit</small></div></div>
       <div class="card" style="padding:8px 10px;margin-top:8px"><canvas class="profile" id="plProf" style="height:110px"></canvas></div>
       <div class="row" style="gap:6px;margin-top:8px;flex-wrap:wrap">
-        <span class="tag ${T >= 4 ? 'red' : T === 3 ? 'orange' : 'green'}">Schwierigkeit bis T${T}${T === 1 ? ' (Wanderweg)' : T <= 3 ? ' (Bergweg)' : ' (Alpinweg)'}</span>
+        ${anyStraight && PL.segs.every((s) => s.straight) ? '<span class="tag">Schwierigkeit unbekannt (gerade Linie)</span>' : `<span class="tag ${T >= 4 ? 'red' : T === 3 ? 'orange' : 'green'}">Schwierigkeit bis T${T}${T === 1 ? ' (Wanderweg)' : T <= 3 ? ' (Bergweg)' : ' (Alpinweg)'}${anyStraight ? ', ohne gerade Abschnitte' : ''}</span>`}
         ${!anyStraight && km > 0.3 ? `<span class="tag">${Math.round(mk * 100)} % markierte Wanderwege</span>` : ''}
       </div>
       ${T >= 4 ? `<div class="notice warn" style="margin-top:8px">${AP.ic('alert')}<span>Abschnitte im Alpinbereich (T${T}). Nur mit Erfahrung, Trittsicherheit und guter Ausrüstung. Setze einen Zwischenpunkt, um einen leichteren Weg zu erzwingen.</span></div>` : ''}
       ${winter && T >= 2 ? `<div class="notice ${T >= 3 ? 'danger' : 'warn'}" style="margin-top:8px">${AP.ic('snow')}<span><b>Winter:</b> Die Route führt über Sommer-Bergwege (bis T${T}). Diese sind im Winter meist verschneit, nicht markiert und können lawinengefährdet sein. Besser signalisierte Winterwander- oder Schneeschuhwege wählen (Karte, Ebenen) und das Lawinenbulletin prüfen.</span></div>` : ''}
-      ${anyStraight ? `<div class="notice info" style="margin-top:8px">${AP.ic('ruler')}<span>Teilweise gerade Linie: dort gibt es keinen bekannten Weg.</span></div>` : ''}`;
+      ${anyStraight ? `<div class="notice ${PL.mode !== 'line' ? 'danger' : 'info'}" style="margin-top:8px">${AP.ic(PL.mode !== 'line' ? 'alert' : 'ruler')}<span>${PL.mode !== 'line' ? '<b>Teilweise gerade Linie: dort gibt es keinen Wanderweg.</b> Im Gebirge kann das über Fels, Gletscher oder Abgründe führen. Das ist keine begehbare Route; Hochtouren nur mit Erfahrung, Seil oder Bergführer.' : 'Gerade Linien: dort ist kein Weg bekannt. Gelände selbst prüfen.'}</span></div>` : ''}
+      ${T >= 5 || (PL.maxEle || 0) >= 3000 ? `<div class="notice danger" style="margin-top:8px">${AP.ic('alert')}<span><b>Hochalpin.</b> ${T >= 5 ? `Abschnitte T${T}: weglos, Kletterstellen oder Gletscher möglich.` : 'Über 3000 m: Gletscher, Spalten und Kälte möglich.'} Keine Wanderung, nur mit alpiner Erfahrung oder Bergführer.</span></div>` : ''}`;
     const my = ++profTok;
     try {
       const prof = await AP.tour.profile(c);
       if (my !== profTok) return;
       const cv = AP.$('#plProf', el); if (cv && prof.length > 2) AP.tour.drawProfile(cv, prof);
+      const hiE = prof.length ? Math.max(...prof.map((p) => p.h || 0)) : 0;
+      if (hiE >= 3000 && !(PL.maxEle >= 3000)) { PL.maxEle = hiE; return stats(); }
+      PL.maxEle = hiE;
       const { up, dn } = PL.climb(prof.map((p) => p.h));
       const min = din(km, up, dn);
       lastProf = { prof, up: Math.round(up), dn: Math.round(dn), min, km };
@@ -142,7 +146,7 @@
     AP.app.go('plan');
     if (opts.to) setTimeout(() => PL.auto(opts.to, opts.toName), 50);
   };
-  PL.reset = () => { hist = []; busy++; PL.editKey = null; PL.pts = []; PL.segs = []; PL.loop = false; prependNext = false; PL.ss = PL.es = null; PL.toName = null; PL.step = 'goal'; draw(); AP.map.setData('plan', AP.map.fc([])); };
+  PL.reset = () => { PL.maxEle = 0; hist = []; busy++; PL.editKey = null; PL.pts = []; PL.segs = []; PL.loop = false; prependNext = false; PL.ss = PL.es = null; PL.toName = null; PL.step = 'goal'; draw(); AP.map.setData('plan', AP.map.fc([])); };
   PL.tap = (ll) => {
     if (!PL.active) return;
     if (PL.step === 'goal') return PL.auto(ll, null);
@@ -241,7 +245,7 @@
         <div class="kind-pick">${KINDS.map(([k, ic, t, d]) => `<button data-k="${k}" class="${PL.kind === k ? 'on' : ''}">${AP.ic(ic, 18)}<b>${t}</b><small>${d}</small></button>`).join('')}</div>
         <button class="btn ghost block" id="plGpx" style="margin-top:12px">${AP.ic('up', 16)} GPX importieren</button>
         <div class="cta-space" aria-hidden="true"></div>`;
-      AP.$('#plCancel', el).onclick = () => { PL.reset(); history.back(); };
+      AP.$('#plCancel', el).onclick = () => { PL.reset(); AP.back(); };
       AP.$('#plGpx', el).onclick = () => PL.importGpx();
       setTimeout(() => AP.panel.set('half'), 60);
       AP.$('#plGoal', el).onclick = () => AP.search.pick('Wohin?', (r) => PL.auto(r.ll, r.name));
@@ -268,7 +272,7 @@
       <div id="plTravel"></div>
       <p class="muted" style="margin-top:10px">So geht's: Punkte auf der Karte antippen, ziehen zum Verschieben. Der Weg folgt den Wanderwegen. Wegführung: BRouter mit OpenStreetMap-Wegen, Schwierigkeit aus OpenStreetMap (sac_scale). Höhen: swisstopo. Prüfe die Route auf der Landeskarte.</p>
       <div class="cta-space" aria-hidden="true"></div>`;
-    AP.$('#plCancel', el).onclick = () => { PL.reset(); history.back(); };
+    AP.$('#plCancel', el).onclick = () => { PL.reset(); AP.back(); };
     AP.$$('#plMode button', el).forEach((b) => (b.onclick = () => { PL.mode = b.dataset.m; AP.$$('#plMode button', el).forEach((x) => x.classList.toggle('on', x === b)); if (PL.pts.length > 1) rebuild(); }));
     AP.$('#plUndo', el).onclick = (e) => { e.preventDefault(); e.stopPropagation(); undo(); };
     if (AP.$('#plLoop', el)) AP.$('#plLoop', el).onclick = closeLoop;
@@ -333,6 +337,7 @@
       kind: AP.settings.season === 'winter' ? 'winterhike' : 'hike', winter: AP.settings.season === 'winter', scope: '',
       lkm: km + up / 100 + dn / 150, pts: [c[0], c[c.length - 1]]
     };
+    { const TT = Math.max(1, ...PL.segs.filter((s) => !s.straight).map((s) => s.T || 1)); if (!PL.segs.every((s) => s.straight)) t.tech = 'T' + TT; }
     t.effort = t.lkm < 10 ? 1 : t.lkm < 18 ? 2 : t.lkm < 26 ? 3 : 4;
     t.effortText = ['', 'leicht', 'mittel', 'anstrengend', 'sehr anstrengend'][t.effort];
     own.unshift(t);
@@ -380,6 +385,7 @@
       lkm: pr.km + pr.up / 100 + pr.dn / 150
     };
     if (PL.ss) { t.ss = { ...PL.ss, d: Math.round(AP.dist(c[0], PL.ss.ll)) }; t.es = { ...PL.es, d: Math.round(AP.dist(c[c.length - 1], PL.es.ll)) }; t.fromTo = `${PL.ss.name} → ${PL.toName || 'Ziel'}${PL.es.id === PL.ss.id ? (shape === 'back' ? ' und zurück' : ' (Rundtour)') : ' → ' + PL.es.name}`; t.loop = PL.es.id === PL.ss.id && shape === 'loop'; t.back = PL.es.id === PL.ss.id && shape !== 'loop'; }
+    { const TT = Math.max(1, ...PL.segs.filter((s) => !s.straight).map((s) => s.T || 1)); if (!PL.segs.every((s) => s.straight)) t.tech = 'T' + TT; }
     t.effort = t.lkm < 10 ? 1 : t.lkm < 18 ? 2 : t.lkm < 26 ? 3 : 4;
     t.effortText = ['', 'leicht', 'mittel', 'anstrengend', 'sehr anstrengend'][t.effort];
     t.pts = PL.pts.map((p) => p.slice()); t.toName = PL.toName;

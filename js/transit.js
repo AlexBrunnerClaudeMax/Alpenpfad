@@ -44,12 +44,19 @@
   };
 
   T.connections = async (from, to, { date, time, arrival = false, limit = 4 } = {}) => {
-    const q = new URLSearchParams({ from, to, limit: String(limit) });
+    const q = new URLSearchParams({ from, to, limit: String(Math.min(16, limit + 2)) });
     if (date) q.set('date', date);
     if (time) q.set('time', time);
     if (arrival) q.set('isArrivalTime', '1');
     const d = await AP.fetchJSON(`${API}/connections?${q}`, { ttl: 5 * 60e3, timeout: 20000 });
-    return (d.connections || []).map(T.summarize);
+    const all = (d.connections || []).map(T.summarize);
+    // Die API liefert auch Verbindungen kurz VOR der gewünschten Zeit: die nie vorschlagen (sonst fährt der Zug weg, bevor man da ist)
+    if (!arrival && date && time) {
+      const want = date + 'T' + time.slice(0, 5);
+      const ok = all.filter((c) => String(c.dep || '').slice(0, 16) >= want);
+      return ok.slice(0, limit);
+    }
+    return all.slice(0, limit);
   };
 
   // Verkehrsmittel aus der Kategorie (Tram: T/TRAM/NFT, Metro: M, Schiff: BAT/FAE)
@@ -81,7 +88,7 @@
     <div class="conn">
       <div class="grow">
         <div class="times num">${AP.fmtTime(c.dep)} → ${AP.fmtTime(c.arr)}</div>
-        <div class="meta">${c.prods.slice(0, 5).map((p) => `<span class="line-badge ${p.kind}">${AP.esc(p.label || '?')}</span>`).join('')} ${c.transfers ? `${c.transfers}× umsteigen` : 'direkt'}${c.platform ? ` · Gleis ${AP.esc(c.platform)}` : ''}</div>
+        <div class="meta">${c.prods.slice(0, 5).map((p) => `<span class="line-badge ${p.kind}">${AP.esc(p.label || (p.kind === 'bus' ? 'Bus' : 'Bahn'))}</span>`).join('')} ${c.transfers ? `${c.transfers}× umsteigen` : 'direkt'}${c.platform ? ` · Gleis ${AP.esc(c.platform)}` : ''}</div>
       </div>
       <div class="dur num">${AP.fmtMin(c.min)}</div>
     </div>`;

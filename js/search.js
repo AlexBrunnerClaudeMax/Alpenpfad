@@ -43,6 +43,7 @@
     ]);
     const local = [];
     if (!stationsOnly) {
+      (AP.map.skiList || []).forEach((r) => { const sc = Math.max(S.score(q, r[0]), S.score(q, r[0].split(/ \(| – | - /)[0]), S.score(q, String(r[7] || '')) * 0.8); if (sc >= 0.6) local.push({ kind: 'ski', name: r[0], sub: `Skigebiet · ${r[5] ? AP.fmtNum(r[4]) + '–' + AP.fmtNum(r[5]) + ' m' : 'bei ' + AP.fmtNum(r[4]) + ' m'} · ${r[1]}`, ll: [r[3], r[2]], r, sc }); });
       AP.data.sights.forEach((s) => { const sc = S.score(q, s.name); if (sc >= MIN) local.push({ kind: 'sight', name: s.name, sub: (AP.place.CAT[s.cat] || '') + ' · ' + s.region, ll: s.ll, id: s.id, sc }); });
       const seen = new Map();
       for (const t of AP.data.tours) {
@@ -64,7 +65,8 @@
     // swisstopo-Treffer: «<i>Typ</i> <b>Name</b> (KT) - Gemeinde», Gemeinden: «<b>Name (KT)</b>»
     const places = geo.filter((r) => r.attrs.origin !== 'haltestellen').map((r) => {
       const a = r.attrs, typ = (/<i>([^<]+)<\/i>/.exec(a.label) || [])[1] || '';
-      const lab = strip(String(a.label).replace(/<i>[^<]*<\/i>/g, ''));
+      // mehrsprachige Namen «Matterhorn Mont Cervin|Monte Cervino»: nur den ersten zeigen
+      const lab = strip(String(a.label).replace(/<i>[^<]*<\/i>/g, '')).replace(/\|[^(|]*(?=\s*\()/g, '').replace(/\|[^(|]*$/g, '').replace(/\(\)\s*-?\s*$/, '').trim();
       const m = /^(.*?)\s*\(([A-Z]{2}(?:,[A-Z]{2})*)\)\s*(?:-\s*(.*))?$/.exec(lab);
       const name = (m ? m[1] : lab).trim(), kt = m ? m[2] : '', gem = m?.[3]?.trim() || '';
       const cat = typ ? typText(typ) : a.origin === 'gazetteer' ? 'Ort' : ORIGIN[a.origin] || 'Ort';
@@ -88,16 +90,18 @@
     }).map((p) => ({ ...p, sc: p.sc + (p.settle ? 0.06 : p.origin === 'gg25' ? 0.03 : p.origin === 'address' || p.cat === 'Gebäude' ? -0.08 : 0) }))
       .sort((a, b) => b.sc - a.sc);
     const sights = local.filter((x) => x.kind === 'sight').sort((a, b) => b.sc - a.sc).slice(0, 3);
+    const skis = local.filter((x) => x.kind === 'ski').sort((a, b) => b.sc - a.sc).slice(0, 2);
     const tours = local.filter((x) => x.kind === 'tour').slice(0, 4);
     // Haltestellen zuerst, wenn danach gefragt wird oder der Name genau passt
     const stFirst = stationQ || (stations[0] && stations[0].sc >= 0.92 && stations[0].sc >= (placesF[0]?.sc || 0));
+    // Skigebiete gleich nach dem besten Ort (Ort «Zermatt» zuerst, dann Skigebiet «Zermatt – Matterhorn Ski Paradise»)
     const head = stFirst ? [...stations.slice(0, 4), ...sights, ...placesF.slice(0, 5)] : [...sights, ...placesF.slice(0, 5), ...stations.slice(0, 4)];
     // Touren, deren Name genau passt, gleich nach dem besten Treffer (nicht ganz unten)
     const strongT = tours.filter((t) => t.sc >= 0.9), weakT = tours.filter((t) => t.sc < 0.9);
-    return [...head.slice(0, 1), ...strongT, ...head.slice(1), ...weakT];
+    return [...head.slice(0, 1), ...skis, ...strongT, ...head.slice(1), ...weakT];
   };
 
-  const ICON = { sight: 'star', tour: 'route', place: 'pin', station: 'train' };
+  const ICON = { sight: 'star', tour: 'route', place: 'pin', station: 'train', ski: 'ski' };
   S.rowHtml = (r, i) => `<button class="list-item" data-i="${i}">
     <div class="li-ic ${r.kind}">${r.kind === 'station' ? AP.map.oevSvg({ train: 'train', bus: 'bus', tram: 'tram', ship: 'boat', cableway: 'cable', funicular: 'funi' }[r.icon] || 'bus', 26) : AP.ic(ICON[r.kind])}</div>
     <div class="grow"><b>${AP.esc(r.name)}</b><small>${AP.esc(r.sub)}</small></div></button>`;
@@ -107,7 +111,9 @@
     if (r.kind === 'tour') return AP.tour.open(r.key);
     if (r.kind === 'sight') return AP.app.go('place', { sight: r.id });
     if (r.kind === 'station') return AP.app.go('station', { id: r.id, name: r.name, ll: r.ll });
-    AP.app.go('place', { ll: r.ll, name: r.name, type: r.origin === 'gg25' || r.settle ? 'place' : 'poi' });
+    if (r.kind === 'ski') return AP.app.go('place', { ll: r.ll, name: r.name, ele: r.r[5] || r.r[4], type: 'ski' });
+    const typ = /Gipfel/i.test(r.cat || '') ? 'mountain_peak' : /Hütte/i.test(r.cat || '') ? 'hut' : r.origin === 'gg25' || r.settle ? 'place' : 'poi';
+    AP.app.go('place', { ll: r.ll, name: r.name, type: typ });
   };
 
   S.init = () => {

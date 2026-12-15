@@ -125,10 +125,11 @@
     const S = [
       ['mountain', 'Willkommen bei AlpenPfad', 'Touren, Karte, Wetter und Sicherheit für die Schweizer Berge. So findest du dich in 30 Sekunden zurecht.'],
       ['compass', 'Entdecken', 'Passende Touren für heute, sortiert nach Anreise, Wetter und Dauer. Antippen zeigt Strecke, Anreise und Wetter. «Diese Tour machen» packt alles für unterwegs.'],
-      ['map', 'Karte', 'Kartenart und Ebenen wie Wanderwege, Regen, Nebel, Schnee und Webcams. Das Männchen zeigt Fotos und 360°-Bilder, «Route planen» zeichnet deinen eigenen Weg.'],
+      ['map', 'Karte', 'Die Landkarte mit Wanderwegen. Oben rechts kannst du Regen, Nebel, Schnee und Webcams einblenden. Das Männchen zeigt Fotos vom Ort, «Route planen» zeichnet deinen eigenen Weg.'],
       ['cloud', 'Wetter', 'Wetter für jeden Ort, Regenradar mit Vorhersage, Webcams und im Winter die Lawinenlage.'],
       ['route', 'Meine', 'Deine gewählte Tour mit Packliste und eigenen Routen. Unten findest du die Einstellungen.'],
-      ['spark', 'Fragen statt suchen', 'Tippe oben auf das Funken-Symbol und erzähl der KI, worauf du Lust hast. Der rote Notruf-Knopf ist immer da.']
+      ['sos', 'Notruf', 'Der rote Knopf unten rechts ist immer da. Ein Tipp zeigt die Nummern (Rega 1414, Notruf 112) zum direkten Anrufen und deinen Standort zum Vorlesen.'],
+      ['spark', 'Fragen statt suchen', 'Tippe oben rechts auf den violetten Knopf und schreib einfach, worauf du Lust hast. Die App schlägt dir passende Touren vor.']
     ];
     let i = 0;
     const ov = document.createElement('div');
@@ -145,13 +146,16 @@
       AP.$('#inSkip', ov).onclick = () => { if (i === S.length - 1) { i--; draw(); } else done(); };
       const tabs = { 1: 'discover', 2: 'map', 3: 'weather', 4: 'mytour' };
       AP.$$('.tabbar [data-tab]').forEach((b) => b.classList.toggle('intro-hl', b.dataset.tab === tabs[i]));
-      AP.$('#sbAi')?.classList.toggle('intro-hl', i === 5);
+      AP.$('#sbAi')?.classList.toggle('intro-hl', i === 6);
+      AP.$('#sosBtn')?.classList.toggle('intro-hl', i === 5);
     };
-    const done = () => { AP.store.set('intro38', 1); ov.remove(); AP.$$('.intro-hl').forEach((b) => b.classList.remove('intro-hl')); };
+    const done = (fromPop) => { AP.store.set('intro38', 1); ov.remove(); AP.$$('.intro-hl').forEach((b) => b.classList.remove('intro-hl')); if (fromPop !== true) AP.layerDone(done); };
+    ov.addEventListener('intro:close', () => done());
     let sx = 0;
     ov.addEventListener('pointerdown', (e) => (sx = e.clientX));
     ov.addEventListener('pointerup', (e) => { const d = e.clientX - sx; if (Math.abs(d) > 60) { i = Math.max(0, Math.min(S.length - 1, i + (d < 0 ? 1 : -1))); draw(); } });
     document.body.appendChild(ov);
+    AP.layerPush(done);
     draw();
   };
 
@@ -166,7 +170,7 @@
       <div class="chips" id="rJump">${[['Jetzt', 0], ['+1 h', 1], ['+3 h', 3], ['+6 h', 6], ['+12 h', 12], ['Morgen', 'm'], ['+48 h', 47]].map(([l, h]) => `<button class="chip" data-h="${h}">${l}</button>`).join('')}</div>
       <div class="card" style="margin-top:12px"><div class="row">${AP.ic('pin')}<span class="muted" style="font-size:13px"><b style="color:var(--ink)">Karte antippen</b> und du siehst, wann es dort regnet. Ziehen am Regler oben zeigt Radar der letzten 2 Stunden und die Prognose bis 48 Stunden.</span></div></div>
       <p class="muted" style="margin-top:10px">Radar: RainViewer. Prognose: MeteoSchweiz-Modell ICON-CH über Open-Meteo. Punkte: MeteoSchweiz-Messstationen, an denen es gerade regnet.</p>`;
-    AP.$('[data-back]', el).onclick = () => history.back();
+    AP.$('[data-back]', el).onclick = () => AP.back();
     if (!AP.radar.on) AP.radar.toggle(true);
     // Überblick über die Schweiz (Radar ist nur grob aufgelöst)
     if (M.gl?.getZoom?.() > 8.6) M.gl.easeTo({ center: [8.23, 46.8], zoom: M.mobile ? 6.8 : 7.3, pitch: 0, bearing: 0, duration: 900 });

@@ -65,7 +65,7 @@
   }
   function kinds() {
     return AP.settings.season === 'winter'
-      ? [['all', 'Alle', 'snow'], ['winterhike', 'Wandern', 'walk'], ['snowshoe', 'Schneeschuh', 'snowshoe'], ['skitour', 'Skitouren', 'peak'], ['ski', 'Skigebiete', 'ski'], ['sights', 'Ausflüge', 'star']]
+      ? [['all', 'Alle', 'route'], ['winterhike', 'Wandern', 'walk'], ['snowshoe', 'Schneeschuh', 'snowshoe'], ['skitour', 'Skitouren', 'peak'], ['ski', 'Skigebiete', 'ski'], ['sights', 'Ausflüge', 'star']]
       : [['pop', 'Beliebt', 'fire'], ['all', 'Alle', 'walk'], ['family', 'Familie', 'heart'], ['summit', 'Aussicht', 'flag'], ['rund', 'Rundtouren', 'route'], ['official', 'Wanderland', 'map'], ['geo', 'Geologie', 'globe'], ['sights', 'Ausflüge', 'star']];
   }
   const kindOk = (t) => {
@@ -78,7 +78,7 @@
     if (st.kind === 'rund') return !!t.loop;
     if (st.kind === 'pop') return t.l === 'kl';
     if (st.kind === 'official') return t.l === 'w';
-    if (st.kind === 'family') return t.effort <= 1 && (t.max || 0) < 2000;
+    if (st.kind === 'family') return t.effort <= 1 && (t.max || 0) < 2000 && (t.up || 0) <= 400 && !/^(T[2-6]|WT[2-6])/.test(t.tech || '') && AP.data.techLevel(t) <= 1;
     if (st.kind === 'summit') return (t.max || 0) >= 2000;
     return true;
   };
@@ -160,8 +160,8 @@
       <div class="dz-top">
         <h1>Wohin ${st.day === 0 ? 'heute' : st.day === 1 ? 'morgen' : 'am ' + AP.fmtDay(X.date())}?</h1>
         <div class="seg season-seg" id="seasonSeg" role="group" aria-label="Saison">
-          <button data-s="summer" class="${!winter ? 'on' : ''}" aria-label="Sommer">${AP.ic('sun', 18)}</button>
-          <button data-s="winter" class="${winter ? 'on' : ''}" aria-label="Winter">${AP.ic('snow', 18)}</button>
+          <button data-s="summer" class="${!winter ? 'on' : ''}" aria-label="Sommer">${AP.ic('sun', 18)}<span>Sommer</span></button>
+          <button data-s="winter" class="${winter ? 'on' : ''}" aria-label="Winter">${AP.ic('snow', 18)}<span>Winter</span></button>
         </div>
       </div>
       <button class="origin slim" id="originBtn">${AP.ic('home', 18)}<span class="grow">ab <b>${o ? AP.esc(o.name) : 'Startort wählen'}</b></span>${AP.ic('edit', 16)}</button>
@@ -278,7 +278,7 @@
       .filter((r) => r.est <= st.travel * 1.1).sort((a, b) => a.est - b.est).slice(0, 16);
     const draw = () => {
       if (token !== renderToken || !AP.$('#tlist', el) || !AP.$('#resHead', el)) return;
-      AP.$('#resHead', el).innerHTML = `<b>${list.length} Skigebiete</b><span class="muted">nach Anreise${list[0]?.wx ? ' und Wetter' : ''}</span>`;
+      AP.$('#resHead', el).innerHTML = `<b>${list.length < ski.length ? `${list.length} nächste von ${ski.length} Skigebieten` : `${list.length} Skigebiete`}</b><span class="muted">nach Anreise${list[0]?.wx ? ' und Wetter' : ''} · alle über die Suche</span>`;
       AP.$('#tlist', el).innerHTML = list.length ? list.map((r, i) => `
         <div class="tcard" data-key="ski:${i}" data-ski-open="${i}">
           ${r.wx?.code != null ? `<div class="t-wx">${AP.wxIcon(r.wx.code)}<span class="num">${Math.round(r.wx.tmax)}°</span></div>` : ''}
@@ -448,7 +448,7 @@
         <div class="t-title">${AP.esc(r.s.name)}</div>
         <div class="t-from">${AP.esc(AP.place.CAT[r.s.cat] || '')} · ${AP.esc(r.s.region)}</div>
         <p class="muted" style="margin:6px 0 0;line-height:1.45;font-size:13.5px">${AP.esc(r.s.desc)}</p>
-        <div class="t-ov">${AP.ic('train')}<span class="grow">ca. ${AP.fmtMin(r.est)} Anreise</span></div></button>`).join('') : `<div class="card"><b>Nichts in dieser Anreisezeit</b><p class="muted">Erlaube unter Filter eine längere Anreise.</p></div>`;
+        <div class="t-ov">${AP.ic('train')}<span class="grow">grob geschätzt ca. ${AP.fmtMin(r.est)} Anreise</span></div></button>`).join('') : `<div class="card"><b>Nichts in dieser Anreisezeit</b><p class="muted">Erlaube unter Filter eine längere Anreise.</p></div>`;
       AP.$$('[data-sight]', el).forEach((b) => (b.onclick = () => AP.app.go('place', { sight: b.dataset.sight })));
     };
     draw();

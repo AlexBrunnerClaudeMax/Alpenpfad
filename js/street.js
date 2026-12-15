@@ -669,7 +669,7 @@
   // ---------- Eigene Schlüssel: Google Street View und Mapillary ----------
   S.settings = (done) => {
     const g = S.gKey(), m = S.mKey();
-    AP.modal(`<h2 style="margin:0 0 6px">Google Street View und Mapillary</h2>
+    AP.modal(`<h2 style="margin:0 0 6px">Fotos und Strassenbilder</h2><p class="muted" style="margin:0 0 8px">Ohne Einstellung zeigt die App freie Bilder von Panoramax und Wikimedia Commons. Optional: eigene Schlüssel für Google Street View und Mapillary.</p>
       <p class="muted" style="font-size:13px;margin:0 0 12px">Panoramax und Wikimedia Commons (Fotos, 360°, Drohnen) gehen ohne alles. Für Google Street View in der App und für Mapillary braucht es je einen eigenen, kostenlosen Schlüssel. Ohne Schlüssel öffnet der Knopf «G» einfach Google Maps.</p>
       <label class="muted" style="font-size:13px" for="gKeyIn">Google-Maps-Schlüssel (Maps Embed API)</label>
       <input id="gKeyIn" class="search" type="password" autocomplete="off" placeholder="AIza…" value="${AP.esc(g)}" style="width:100%;margin:4px 0 4px">

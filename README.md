@@ -1,10 +1,10 @@
-# AlpenPfad Schweiz 3.13
+# AlpenPfad Schweiz 3.14
 
 Einfache, sichere Alpen-App für Wanderer, Schneeschuhläufer und Skifahrer in der Schweiz. Läuft im Browser (auch installiert als App), auf dem Handy und auf dem Computer. Kein Konto, keine Werbung, alles Persönliche bleibt auf dem Gerät.
 
 Online: https://alexbrunnerclaudemax.github.io/Alpenpfad/
 
-## Funktionen (Stand 3.13.0)
+## Funktionen (Stand 3.14.0)
 
 - **Entdecken:** 1'093 Sommertouren (SchweizMobil, Geowege, 86 beliebte Klassiker), 1'489 Winterwanderungen und Schneeschuhtouren, 3'058 SAC-Skitouren, 76 Ausflugsziele, 85 Skigebiete. Sortiert nach Anreise, Wetter und Dauer. Badges trennen Kondition und Technik (z. B. «Kondition leicht · Bergweg T2»).
 - **Tour:** genaue Linie, Höhenprofil (geglättet), Wetter am höchsten Punkt, Anreise mit ÖV oder Auto, Sperrungen von SchweizMobil, Hütten, Webcams, im Winter SLF-Lawinenbulletin passend zu den Höhen der Tour und Hinweis auf Wildruhezonen. Teilen, Merken, GPX-Export (alle Punkte mit Höhe), offline speichern.

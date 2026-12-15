@@ -79,7 +79,7 @@
 
   P.stationRow = (s) => `<button class="list-item" data-st="${AP.esc(s.id)}" data-name="${AP.esc(s.name)}" data-ll="${s.ll.join(',')}">
       <div class="li-ic oev">${AP.map.oevSvg(iconKind(s.icon), 26)}</div>
-      <div class="grow"><b>${AP.esc(s.name)}</b><small>${s.d < 1000 ? Math.round(s.d / 10) * 10 + ' m' : (s.d / 1000).toFixed(1) + ' km'} · ${Math.max(1, Math.round(s.d / 75))} min zu Fuss</small></div>${AP.ic('next', 18)}</button>`;
+      <div class="grow"><b>${AP.esc(s.name)}</b><small>${s.d < 1000 ? Math.round(s.d / 10) * 10 + ' m' : (s.d / 1000).toFixed(1) + ' km'} Luftlinie${s.d < 1200 ? ` · ca. ${Math.max(1, Math.round(s.d / 75))} min zu Fuss` : ''}</small></div>${AP.ic('next', 18)}</button>`;
   const iconKind = P.iconKind = (icon) => ({ train: 'train', bus: 'bus', tram: 'tram', ship: 'boat', cableway: 'cable', funicular: 'funi' }[icon] || 'bus');
 
   function bindCommon(el, ll) {
@@ -91,6 +91,8 @@
 
   // ---------- Ortsansicht ----------
   P.render = async (el, p) => {
+    const myTok = (P.tok = (P.tok || 0) + 1);
+    const live = () => AP.app.view === 'place' && P.tok === myTok;
     await AP.data.ready;
     const sight = p.sight ? AP.data.sightById.get(p.sight) : null;
     const ski = p.type === 'ski' ? (AP.map.skiList || []).find((r) => r[0] === p.name) : null;
@@ -123,7 +125,7 @@
       <div class="label">Strassenansicht</div><div id="plStreet"><div class="skeleton sk-card" style="height:120px"></div></div>
       <div id="plTours"></div><div id="plSights"></div><div id="plHuts"></div><div id="plCams"></div>
       <p class="muted coords" id="plCoords"></p>`;
-    AP.$('[data-back]', el).onclick = () => history.back();
+    AP.$('[data-back]', el).onclick = () => AP.back();
     if (ski) {
       AP.$('#plSnow', el).onclick = () => { AP.panel.set('peek'); if (!AP.snow.on) AP.snow.toggle(true); AP.map.flyTo(ll, 10.5); };
       AP.snow?.near(ll, 3, 25).then((ns) => { const b = AP.$('#plSnowNear', el); if (b && ns.length) b.innerHTML = '<small class="muted">Schnee gemessen: ' + ns.map((n) => `<b>${Math.round(n.cm)} cm</b> ${AP.esc(n.name)} (${AP.fmtNum(n.ele)} m)`).join(' · ') + '</small>'; }).catch(() => {});
@@ -146,18 +148,18 @@
     }));
     // Höhe, Gemeinde
     const [h, com] = await Promise.all([Number.isFinite(+p.ele) && +p.ele > 0 ? +p.ele : P.height(ll), P.commune(ll)]);
-    if (AP.app.view !== 'place') return;
+    if (!live()) return;
     if (!name) { name = com ? `Bei ${com.replace(/ [A-Z]{2}$/, '')}` : 'Ausgewählter Punkt'; AP.$('#plName', el).textContent = name; el.dataset.name = name; }
-    AP.$('#plSub', el).textContent = [typ, h ? AP.fmtNum(h) + ' m ü. M.' : '', com].filter(Boolean).join(' · ');
+    AP.$('#plSub', el).textContent = [typ, ski ? (ski[5] ? `${AP.fmtNum(ski[4])}–${AP.fmtNum(ski[5])} m ü. M.` : `bei ${AP.fmtNum(ski[4])} m ü. M.`) : h ? AP.fmtNum(h) + ' m ü. M.' : '', com].filter(Boolean).join(' · ');
     // Wetter
     AP.weather.forecast(ll, h).then((f) => {
-      const box = AP.$('#plWx', el); if (!box || AP.app.view !== 'place') return;
+      const box = AP.$('#plWx', el); if (!box || !live()) return;
       box.innerHTML = '<div id="plAt"></div><button class="btn sm ghost" data-wx style="margin-top:8px">' + AP.ic('cloud', 16) + ' Mehr Wetter</button>';
       AP.wxat.mount(AP.$('#plAt', box), f, h);
       bindCommon(el, ll);
-    }).catch(() => { AP.$('#plWx', el).innerHTML = `<div class="card muted">Wetter gerade nicht verfügbar.</div>`; });
+    }).catch(() => { if (live() && AP.$('#plWx', el)) AP.$('#plWx', el).innerHTML = `<div class="card muted">Wetter gerade nicht verfügbar. Später nochmals öffnen.</div>`; });
     // ÖV
-    P.stations(ll).then((st) => { if (!AP.$('#plOev', el)) return; AP.$('#plOev', el).innerHTML = st.length ? st.map(P.stationRow).join('') : `<p class="muted" style="margin:0">Keine Haltestelle in der Nähe gefunden.</p>`; bindCommon(el, ll); });
+    P.stations(ll).then((st) => { if (!live() || !AP.$('#plOev', el)) return; AP.$('#plOev', el).innerHTML = st.length ? st.map(P.stationRow).join('') : `<p class="muted" style="margin:0">Keine Haltestelle in der Nähe gefunden.</p>`; bindCommon(el, ll); });
     // Strassenansicht
     AP.street?.fillStrip(AP.$('#plHero', el), ll, '', { hero: true });
     P.street(ll).then((s) => { const b = AP.$('#plStreet', el); if (b) b.innerHTML = P.streetHtml(s, ll); });
@@ -190,7 +192,7 @@
       <div id="stConn"></div>
       <div class="label">Nächste Abfahrten</div>
       <div class="card" id="stBoard"><div class="skeleton sk-line"></div><div class="skeleton sk-line"></div><div class="skeleton sk-line"></div></div>`;
-    AP.$('[data-back]', el).onclick = () => history.back();
+    AP.$('[data-back]', el).onclick = () => AP.back();
     const showConn = async (from, to, title) => {
       const box = AP.$('#stConn', el);
       box.innerHTML = `<div class="label">${AP.esc(title)}</div><div class="card"><div class="skeleton sk-line"></div></div>`;

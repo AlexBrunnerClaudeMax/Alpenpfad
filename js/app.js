@@ -27,7 +27,15 @@
   A.parseHash = (hash) => {
     const h = String(hash || '').replace(/^#/, '');
     const val = (n) => decodeURIComponent(h.slice(n));
-    if (h.startsWith('tour=')) return ['tour', { key: val(5) }];
+    if (h.startsWith('tour=')) {
+      // geteilter Link mit Tag: #tour=<key>&d=YYYY-MM-DD
+      const [k, d] = h.slice(5).split('&d=');
+      if (d && /^\d{4}-\d{2}-\d{2}$/.test(d) && AP.discover?.state) {
+        const diff = Math.round((new Date(d + 'T12:00') - new Date(AP.isoDate(new Date()) + 'T12:00')) / 864e5);
+        if (diff >= 0 && diff <= 15) AP.discover.state.day = diff;
+      }
+      return ['tour', { key: decodeURIComponent(k) }];
+    }
     if (h.startsWith('sight=')) return ['place', { sight: val(6) }];
     if (h.startsWith('place=')) {
       const [lo, la, ...nm] = h.slice(6).split(',');
@@ -62,6 +70,7 @@
 
   A.go = (view, params = {}, opts = {}) => {
     if (!VIEWS[view]) view = 'discover';
+    if (!opts.fromHistory && AP.whenSettled(() => A.go(view, params, opts))) return;
     const v = VIEWS[view];
     const my = ++goTok;
     if (needsPrep(view, params)) {
@@ -77,8 +86,9 @@
     }
     const tab = opts.tab || v.tab || (view === 'tour' && !opts.fromHistory && A.view === 'discover' ? 'discover' : A.tab);
     const safe = JSON.parse(JSON.stringify(params));
-    if (opts.replace) history.replaceState({ view, params: safe, tab }, '', hashFor(view, params));
-    else if (!opts.fromHistory) history.pushState({ view, params: safe, tab }, '', hashFor(view, params));
+    const depth = history.state?.n || 0;
+    if (opts.replace) history.replaceState({ view, params: safe, tab, n: depth }, '', hashFor(view, params));
+    else if (!opts.fromHistory) history.pushState({ view, params: safe, tab, n: depth + 1 }, '', hashFor(view, params));
     if (A.view === 'plan' && view !== 'plan') AP.plan.leave();
     if (A.view === 'weather' && view !== 'weather' && AP.weather.pinsOn && !AP.radar.on) AP.weather.pins(false);
     AP.map.stopOrbit?.();
@@ -115,8 +125,9 @@
     AP.$('#sbAi').innerHTML = AP.ic('spark', 20);
     AP.$('#sbAi').onclick = () => AP.ai.open();
     AP.$('#myTourDot').classList.toggle('hidden', !AP.mytour.get());
-    AP.$$('.tabbar [data-tab]').forEach((b) => (b.onclick = () => { AP.haptic(5); A.go(b.dataset.tab); }));
-    AP.$('#sosBtn').onclick = () => { AP.haptic(15); AP.sos.open(); };
+    AP.$$('.tabbar [data-tab]').forEach((b) => (b.onclick = () => { AP.haptic(5); AP.closeModal?.(true); A.go(b.dataset.tab); }));
+    // Notruf geht immer, auch aus offener Einführung oder offenem Dialog
+    AP.$('#sosBtn').onclick = () => { AP.haptic(15); document.querySelector('.intro')?.dispatchEvent(new Event('intro:close')); AP.sos.open(); };
     document.addEventListener('click', (e) => {
       const g = e.target.closest('[data-go]');
       if (g) { e.preventDefault(); A.go(g.dataset.go); }
@@ -126,13 +137,15 @@
     AP.on('season', () => { if (A.view === 'map') A.go('map', {}, { fromHistory: true }); });
     window.addEventListener('popstate', (e) => {
       const s = e.state;
-      if (AP.$('#modal').classList.contains('hidden') === false) { AP.$('#modal').classList.add('hidden'); AP.$('#modalCard').innerHTML = ''; }
+      // Zurück schliesst zuerst ein offenes Fenster (Dialog, Einführung), ohne die Seite zu wechseln
+      if (AP.layerPop()) return;
+      AP.closeModal(true);
       // Ohne gespeicherten Zustand (Adresse von Hand geändert): aus der Adresse lesen
       const [view, params] = s?.view ? [s.view, s.params || {}] : A.parseHash(location.hash);
       A.go(view, params, { fromHistory: true, tab: s?.tab });
     });
     const start = A.parseHash(location.hash);
-    history.replaceState({ view: start[0], params: start[1], tab: VIEWS[start[0]]?.tab || 'discover' }, '', location.hash || '#discover');
+    history.replaceState({ view: start[0], params: start[1], tab: VIEWS[start[0]]?.tab || 'discover', n: 0 }, '', location.hash || '#discover');
     A.go(start[0], start[1], { fromHistory: true, tab: VIEWS[start[0]]?.tab || 'discover' });
     setTimeout(() => AP.more.intro(), 900);
     AP.on('panel', (snap) => { if (A.view === 'tour' && snap !== 'full' && AP.tour.cur?.coords) AP.map.fit(AP.tour.cur.coords); });

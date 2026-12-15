@@ -117,13 +117,14 @@
       ? (tr ? `Lawinengefahr für deine Höhen: ${tr.label}` : 'In den Höhen deiner Tour kein Lawinenproblem genannt')
       : `Lawinengefahr ${r.label}`;
     return `<div class="card ava-card">
+      ${res.outside ? `<div class="tag orange" style="margin-bottom:8px">Bulletin von heute, gilt bis ${fmtDT(props.validTime?.endTime)}</div>` : ''}
       <div class="row" style="gap:12px">${lvBox(tour ? tr : r)}
       <div class="grow"><b style="font-size:17px">${head}</b><div class="muted">${AP.esc((tour ? tr : r)?.tip || 'Trotzdem auf Schnee und Wegzustand achten.')}</div></div></div>
       ${tour ? `<p class="muted" style="margin:10px 0 0">Region ${AP.esc(res.region || '')}: höchste Stufe ${r.n} (${r.label}). Deine Tour: ${Number.isFinite(res.minEle) ? AP.fmtNum(res.minEle) + ' bis ' : 'bis '}${AP.fmtNum(res.maxEle)} m.${lower ? ' Die höhere Stufe gilt nur in anderen Höhenlagen.' : ''}</p>` : res.region ? `<p class="muted" style="margin:10px 0 0">Region ${AP.esc(res.region)}</p>` : ''}
       ${res.period ? `<div class="ava-per"><span>Vormittag ${lvBox(res.period.earlier ? { ...LV[res.period.earlier] } : null, 26)}</span><span>Nachmittag ${lvBox(res.period.later ? { ...LV[res.period.later] } : null, 26)}</span></div><p class="muted" style="margin:4px 0 0">Am Nachmittag steigt die Gefahr durch Erwärmung. Früh starten, früh zurück.</p>` : ''}
       ${shown.length ? `<div class="label">${tour ? 'Lawinenprobleme in deinen Höhen' : 'Lawinenprobleme'}</div>${shown.map(pRow).join('')}` : ''}
       ${other.length ? `<details class="ava-more"><summary>${other.length} weitere${other.length > 1 ? '' : 's'} Problem${other.length > 1 ? 'e' : ''} in anderen Höhen</summary>${other.map(pRow).join('')}</details>` : ''}
-      ${res.outside ? `<div class="notice warn" style="margin-top:10px">${AP.ic('info')}<span>Für deinen Tag (${AP.esc(res.date)}) gibt es noch kein Bulletin. Das gezeigte gilt bis ${fmtDT(props.validTime?.endTime)}. Am Vorabend nochmals prüfen.</span></div>` : ''}
+      ${res.outside ? `<div class="notice warn" style="margin-top:10px">${AP.ic('info')}<span>Für deinen Tag (${AP.esc(AP.fmtDay(new Date(res.date + 'T12:00')))}) gibt es noch kein Bulletin. Das gezeigte gilt bis ${fmtDT(props.validTime?.endTime)}. Am Vorabend nochmals prüfen.</span></div>` : ''}
       ${res.offline ? `<div class="notice warn" style="margin-top:10px">${AP.ic('info')}<span>Kein Netz: gespeicherter Stand.</span></div>` : ''}
       ${A.standHtml(props)}
       <details class="ava-more"><summary>Gefahrenstufen 1 bis 5</summary><div class="ava-leg">${ORDER.map((k) => `<div class="row" style="gap:10px;margin-top:6px">${lvBox({ ...LV[k] }, 26)}<div class="grow"><b>${LV[k].label}</b><div class="muted">${LV[k].tip}</div></div></div>`).join('')}</div></details>

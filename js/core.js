@@ -3,7 +3,7 @@
   'use strict';
   const AP = (window.AP = window.AP || {});
   AP.isApk = location.host === 'appassets.androidplatform.net';
-  AP.VERSION = '3.13.0';
+  AP.VERSION = '3.14.0';
 
   AP.$ = (sel, root = document) => root.querySelector(sel);
   AP.$$ = (sel, root = document) => Array.from(root.querySelectorAll(sel));
@@ -140,12 +140,35 @@
     clearTimeout(toastT);
     toastT = setTimeout(() => { t.classList.add('hidden'); t.onclick = null; t.classList.remove('tappable'); }, ms);
   };
+  /* Fenster-Ebenen im Browser-Verlauf: Zurück schliesst das Fenster statt die Seite zu wechseln */
+  const layers = [];
+  let skipPop = 0, afterPop = [], popTimer = 0;
+  const pushLayerState = () => { try { history.pushState({ ...(history.state || {}), layer: layers.length }, '', location.href); } catch {} };
+  AP.layerPush = (closeFn) => { layers.push(closeFn); if (skipPop) afterPop.push(pushLayerState); else pushLayerState(); };
+  const flushPop = () => { clearTimeout(popTimer); const q = afterPop; afterPop = []; q.forEach((f) => f()); };
+  AP.layerDone = (closeFn) => { const i = layers.indexOf(closeFn); if (i < 0) return; layers.splice(i, 1); if (history.state?.layer) { skipPop++; history.back(); clearTimeout(popTimer); popTimer = setTimeout(() => { skipPop = 0; flushPop(); }, 600); } };
+  AP.layerPop = () => { if (skipPop) { skipPop--; if (!skipPop) flushPop(); return true; } const f = layers.pop(); if (!f) return false; f(true); return true; };
+  // Navigation erst nach dem Zurück-Schritt eines geschlossenen Fensters ausführen
+  AP.whenSettled = (fn) => (skipPop ? (afterPop.push(fn), true) : false);
+  // Zurück ohne App-Vorgänger (z. B. nach einem geteilten Link) bleibt in der App
+  AP.back = () => (history.state?.n > 0 ? history.back() : AP.app.go('discover', {}, { replace: true }));
+  let modalClose = null;
+  AP.closeModal = (noBack) => modalClose && modalClose(noBack);
   AP.modal = (html, onMount) => {
     const m = AP.$('#modal'), c = AP.$('#modalCard');
+    if (modalClose) { const prev = modalClose; modalClose = null; prev.keep = true; prev(); }
     c.innerHTML = html;
     m.classList.remove('hidden');
     const esc = (e) => { if (e.key === 'Escape') close(); };
-    const close = () => { m.classList.add('hidden'); c.innerHTML = ''; document.removeEventListener('keydown', esc); };
+    const close = (fromPop) => {
+      if (modalClose === close) modalClose = null;
+      m.classList.add('hidden'); c.innerHTML = ''; document.removeEventListener('keydown', esc);
+      if (close.keep) { const i = layers.indexOf(close); if (i >= 0) layers.splice(i, 1, null); return; }
+      if (fromPop !== true) AP.layerDone(close); else { const i = layers.indexOf(close); if (i >= 0) layers.splice(i, 1); }
+    };
+    modalClose = close;
+    const slot = layers.indexOf(null);
+    if (slot >= 0) layers[slot] = close; else AP.layerPush(close);
     document.addEventListener('keydown', esc);
     m.onclick = (e) => { if (e.target === m) close(); };
     AP.$$('[data-close]', c).forEach((b) => { b.onclick = close; if (!b.getAttribute('aria-label') && !b.textContent.trim()) b.setAttribute('aria-label', 'Schliessen'); });
@@ -163,6 +186,12 @@
   // Chip-Leisten: dezenter Verlauf rechts, solange es seitlich weitergeht
   const chipMore = (c) => c.classList.toggle('more', c.scrollWidth > c.clientWidth + 4 && c.scrollLeft + c.clientWidth < c.scrollWidth - 4);
   AP.chipHints = () => document.querySelectorAll('.chips').forEach(chipMore);
+  // Am Computer: Mausrad scrollt Chip-Leisten seitlich
+  document.addEventListener('wheel', (e) => {
+    const c = e.target.closest?.('.chips, .kind-chips');
+    if (!c || Math.abs(e.deltaX) > Math.abs(e.deltaY) || c.scrollWidth <= c.clientWidth + 4) return;
+    c.scrollLeft += e.deltaY; e.preventDefault();
+  }, { passive: false });
   document.addEventListener('scroll', (e) => { if (e.target?.classList?.contains('chips')) chipMore(e.target); }, true);
   let chipRaf = 0;
   const chipObs = () => { if (!chipRaf) chipRaf = requestAnimationFrame(() => { chipRaf = 0; AP.chipHints(); }); };

@@ -78,7 +78,7 @@
     else if (gust >= 50) { if (level === 'g') level = 'y'; reasons.push(`Böen bis ${Math.round(gust)} km/h`); }
     if (pp >= 70 && rain >= 3) { level = level === 'r' ? 'r' : 'y'; reasons.push(`Regen wahrscheinlich (${Math.round(rain)} mm)`); }
     else if (pp >= 40) { if (level === 'g') level = 'y'; reasons.push(`Schauer möglich (${Math.round(pp)} %)`); }
-    if (!reasons.length) reasons.push('Gute Bedingungen im Zeitfenster');
+    if (!reasons.length) reasons.push('kein Gewitter, wenig Wind und Regen in deiner Zeit');
     return { level, reasons, tmin: Math.min(...win.map((h) => h.temp)), tmax: Math.max(...win.map((h) => h.temp)), fl: Math.min(...win.map((h) => h.fl ?? 9999)) };
   };
 

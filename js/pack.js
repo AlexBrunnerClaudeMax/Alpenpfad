@@ -15,20 +15,31 @@
     add('Basis', 'Rucksack');
     add('Basis', `Wasser, ${String(water).replace('.', ',')} Liter`, `für ${AP.fmtMin(t.min)} Gehzeit`);
     add('Basis', h > 3 ? 'Proviant für unterwegs' : 'Snack / Riegel');
-    add('Basis', 'ÖV-Billett, Halbtax oder GA');
+    add('Basis', 'ÖV-Billett (Fahrkarte), Halbtax oder GA');
     add('Basis', 'Handy geladen' + (h > 4 ? ' und Powerbank' : ''), h > 4 ? 'lange Tour, GPS braucht Strom' : '');
     add('Basis', 'Kleine Erste-Hilfe-Apotheke und Blasenpflaster');
     add('Basis', 'Ausweis und etwas Bargeld', 'Hütten und Bergbahnen oft ohne Karte');
 
     if (winter) {
-      add('Kleidung', 'Warme, wasserdichte Winterschuhe');
+      if (t.kind !== 'skitour') add('Kleidung', 'Warme, wasserdichte Winterschuhe');
       add('Kleidung', 'Zwiebelprinzip: Funktionsshirt, Fleece, Daunen- oder Isojacke');
       add('Kleidung', 'Wasserdichte Jacke und Hose');
       add('Kleidung', 'Mütze, warme Handschuhe und Ersatzhandschuhe');
-      add('Kleidung', 'Gamaschen', 'gegen Schnee im Schuh');
+      if (t.kind !== 'skitour') add('Kleidung', 'Gamaschen', 'gegen Schnee im Schuh');
       add('Ausrüstung', 'Sonnenbrille und Sonnencreme', 'Schnee reflektiert stark');
       add('Ausrüstung', 'Thermoskanne mit warmem Tee');
       add('Ausrüstung', 'Stöcke mit Schneetellern');
+      if (t.kind === 'skitour') {
+        add('Notfall', 'LVS-Gerät (eingeschaltet, Batterie geprüft)', 'Pflicht abseits gesicherter Pisten');
+        add('Notfall', 'Lawinenschaufel und Sonde');
+        add('Notfall', 'Erste Hilfe, Rettungsdecke, ggf. Lawinenairbag');
+        add('Ausrüstung', 'Tourenski mit Bindung, Skischuhe, Felle und Harscheisen');
+        add('Ausrüstung', 'Skibrille und Helm');
+      }
+      if (t.kind === 'snowshoe' && t.sac) {
+        add('Notfall', 'LVS-Gerät, Lawinenschaufel und Sonde', 'nicht signalisierte SAC-Route');
+      }
+      if (h >= 4) add('Ausrüstung', 'Stirnlampe', 'im Winter wird es früh dunkel');
       if (t.kind === 'snowshoe') {
         add('Ausrüstung', 'Schneeschuhe (oft im Sportgeschäft vor Ort zu mieten)');
         add('Sicherheit', 'Nur auf dem signalisierten Trail bleiben', 'abseits davon braucht es LVS, Schaufel und Sonde und Lawinenwissen');
@@ -41,9 +52,14 @@
       if ((t.max || 0) >= 1600 || (tmin != null && tmin < 10)) add('Kleidung', 'Warme Zwischenschicht (Fleece)', tmin != null ? `oben ${Math.round(tmin)}° am kältesten` : `bis ${AP.fmtNum(t.max)} m`);
       if ((t.max || 0) >= 2400 || (tmin != null && tmin < 5)) add('Kleidung', 'Mütze und dünne Handschuhe');
       add('Kleidung', 'Ersatz-T-Shirt');
+      if (AP.data.offSeason?.(t, t.date || Date.now())) {
+        add('Kleidung', 'Warme Jacke, Mütze und Handschuhe', 'Sommerweg in der Winterzeit');
+        add('Ausrüstung', 'Grödel / Spikes für vereiste Stellen', 'Sommerweg in der Winterzeit');
+        add('Ausrüstung', 'Stirnlampe', 'im Winter wird es früh dunkel');
+      }
       if ((t.max || 0) >= 1500 || (wx?.uv ?? 0) >= 5) add('Ausrüstung', 'Sonnencreme, Sonnenbrille und Hut', wx?.uv ? `UV-Index ${Math.round(wx.uv)}` : 'Sonne ist in der Höhe stärker');
       if (t.dn >= 700 || t.up >= 900) add('Ausrüstung', 'Wanderstöcke', `${AP.fmtNum(t.dn)} m Abstieg schonen die Knie`);
-      if (h >= 6) add('Ausrüstung', 'Stirnlampe', 'lange Tour, Reserve bei Verspätung');
+      if (h >= 6 && !AP.data.offSeason?.(t, t.date || Date.now())) add('Ausrüstung', 'Stirnlampe', 'lange Tour, Reserve bei Verspätung');
       if (wx?.verdict?.level !== 'g') add('Ausrüstung', 'Rucksack-Regenhülle');
     }
     add('Sicherheit', 'Jemandem sagen, welche Tour du machst');
