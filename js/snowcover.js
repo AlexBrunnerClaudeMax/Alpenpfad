@@ -1,5 +1,5 @@
-/* Schneedecke auf dem Gelände: Schneegrenze aus den Live-Messungen der MeteoSchweiz-Stationen,
-   jede Kachel aus dem Höhenmodell gerechnet (wie das Nebelmeer). Steile Felswände bleiben dunkel. */
+/* Schneehöhe auf dem Gelände: aus den Live-Messungen der MeteoSchweiz-Stationen geschätzt
+   (Schnee nimmt mit der Höhe zu), jede Kachel aus dem Höhenmodell gerechnet, blau eingefärbt wie die Messpunkte. */
 (function () {
   'use strict';
   const AP = window.AP;
@@ -7,11 +7,12 @@
   const SRC = 'snowc-src', LAYER = 'snowc-layer';
   const G = { w: 5.8, e: 10.6, s: 45.75, n: 47.9, d: 0.05 };
 
-  // Schneegrenze je Station schätzen und auf ein feines Raster verteilen
+  // Grundwert d0 je Station: Schneehöhe = d0 + GR * Höhe (rund 8 cm mehr pro 100 m)
+  const GR = 0.08;
   function buildGrid(list) {
-    const est = list.filter((s) => Number.isFinite(s.ele)).map((s) => ({
+    const est = list.filter((s) => Number.isFinite(s.ele) && s.ele > 0).map((s) => ({
       ll: s.ll,
-      line: s.cm >= 5 ? s.ele - Math.min(300, s.cm * 4) : s.cm >= 1 ? s.ele + 60 : s.ele + 280,
+      v: s.cm >= 1 ? s.cm - GR * s.ele : -GR * (s.ele + 180),
       w: s.cm >= 1 ? 1.4 : 1
     }));
     if (!est.length) return null;
@@ -23,9 +24,9 @@
       for (const e of est) {
         const dk = Math.hypot((e.ll[1] - lat) * 111, (e.ll[0] - lon) * 76);
         const w = e.w / (dk * dk + 64);
-        ws += w; ls += w * e.line;
+        ws += w; ls += w * e.v;
       }
-      g[j * nx + i] = Math.max(300, Math.min(3200, ls / ws));
+      g[j * nx + i] = Math.max(-300, Math.min(150, ls / ws));
     }
     return { g, nx, ny };
   }
@@ -37,6 +38,8 @@
     return a * (1 - ty) + b * ty;
   };
 
+  const RAMP = [[0, 219, 234, 254, 0], [4, 219, 234, 254, 0.42], [30, 165, 205, 252, 0.52], [60, 96, 165, 250, 0.58], [100, 59, 130, 246, 0.62], [160, 109, 64, 230, 0.64], [260, 76, 29, 149, 0.68]];
+  const ramp = (d) => { for (let i = 1; i < RAMP.length; i++) if (d < RAMP[i][0]) { const a = RAMP[i - 1], b = RAMP[i], t = (d - a[0]) / (b[0] - a[0]); return a.map((v, k) => v + (b[k] - v) * t); } return RAMP[RAMP.length - 1]; };
   async function renderTile(z, x, y, signal) {
     const F = AP.fog, S = AP.map?.mobile ? 128 : 192;
     const out = document.createElement('canvas'); out.width = out.height = S;
@@ -44,31 +47,14 @@
     const zz = Math.min(z, 12), k = 2 ** (z - zz), bx = Math.floor(x / k), by = Math.floor(y / k);
     const { d, w } = await F.dem(zz, bx, by, signal);
     const sub = w / k, ox0 = (x - bx * k) * sub, oy0 = (y - by * k) * sub;
-    const latC = F.tLat(y + 0.5, z), pxM = (40075016.7 * Math.cos((latC * Math.PI) / 180)) / (2 ** zz * w);
     const E = (sx, sy) => { sx = Math.max(0, Math.min(w - 1, sx)); sy = Math.max(0, Math.min(w - 1, sy)); const p = (sy * w + sx) * 4; return d[p] * 256 + d[p + 1] + d[p + 2] / 256 - 32768; };
-    const st = Math.max(1, Math.round(sub / S * 2));
-    // Schneegrenze für die Kachel auf 9x9 Punkten vorrechnen
-    const N = 9, lg = new Float32Array(N * N);
-    for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) lg[j * N + i] = lineAt(F.tLat(y + j / (N - 1), z), F.tLon(x + i / (N - 1), z));
-    for (let py = 0; py < S; py++) {
-      const v = py / S, fy = v * (N - 1), j0 = Math.min(N - 2, Math.floor(fy)), ty = fy - j0;
-      const sy = Math.floor(oy0 + v * sub);
-      for (let px = 0; px < S; px++) {
-        const u = px / S, fx = u * (N - 1), i0 = Math.min(N - 2, Math.floor(fx)), tx = fx - i0;
-        const line = (lg[j0 * N + i0] * (1 - tx) + lg[j0 * N + i0 + 1] * tx) * (1 - ty) + (lg[(j0 + 1) * N + i0] * (1 - tx) + lg[(j0 + 1) * N + i0 + 1] * tx) * ty;
-        const sx = Math.floor(ox0 + u * sub);
-        const e = E(sx, sy);
-        if (e < line - 150) continue;
-        const dzdx = (E(sx + st, sy) - E(sx - st, sy)) / (2 * st * pxM), dzdy = (E(sx, sy - st) - E(sx, sy + st)) / (2 * st * pxM);
-        const slope = Math.hypot(dzdx, dzdy);
-        const north = -dzdy / (slope + 1e-6);
-        const a = F.smooth(-60, 90, e - (line - north * 80)) * (1 - F.smooth(0.75, 1.2, slope));
-        if (a <= 0.02) continue;
-        const inv = 1 / Math.sqrt(dzdx * dzdx + dzdy * dzdy + 1);
-        const light = Math.max(0, (-dzdx * 0.45 + dzdy * 0.55 + 0.7) * inv);
-        const o = (py * S + px) * 4, c = 205 + 50 * Math.min(1, light);
-        img.data[o] = c - 6; img.data[o + 1] = c - 2; img.data[o + 2] = Math.min(255, c + 8); img.data[o + 3] = Math.round(a * 225);
-      }
+    for (let py = 0; py < S; py++) for (let px = 0; px < S; px++) {
+      const lat = F.tLat(y + py / S, z), lon = F.tLon(x + px / S, z);
+      const h = E(Math.floor(ox0 + (px / S) * sub), Math.floor(oy0 + (py / S) * sub));
+      const dd = Math.min(400, lineAt(lat, lon) + GR * h);
+      if (dd < 1) continue;
+      const c = ramp(dd), o = (py * S + px) * 4;
+      img.data[o] = c[1]; img.data[o + 1] = c[2]; img.data[o + 2] = c[3]; img.data[o + 3] = Math.round(c[4] * 255);
     }
     ctx.putImageData(img, 0, 0);
     const blob = await new Promise((res) => out.toBlob(res, 'image/png'));
@@ -92,9 +78,9 @@
     if (map.getSource(SRC)) map.removeSource(SRC);
     if (!SC.on || !SC.grid) return;
     register();
-    map.addSource(SRC, { type: 'raster', tiles: [`apsnow://{z}/{x}/{y}/${SC.ver}`], tileSize: 256, minzoom: 7, maxzoom: 14, bounds: [5.8, 45.75, 10.6, 47.9] });
+    map.addSource(SRC, { type: 'raster', tiles: [`apsnow://{z}/{x}/{y}/${SC.ver}`], tileSize: 256, minzoom: 6, maxzoom: 14, bounds: [5.8, 45.75, 10.6, 47.9] });
     const before = ['fog-layer', 'tours-casing'].find((id) => map.getLayer(id));
-    map.addLayer({ id: LAYER, type: 'raster', source: SRC, paint: { 'raster-opacity': 0.9, 'raster-fade-duration': 150 } }, before);
+    map.addLayer({ id: LAYER, type: 'raster', source: SRC, paint: { 'raster-opacity': 1, 'raster-fade-duration': 150 } }, before);
   }
   AP.on('map:style', () => { if (SC.on) setLayer(); });
 
@@ -109,6 +95,6 @@
     } catch { SC.grid = null; AP.toast('Schneemessungen gerade nicht erreichbar'); }
     setLayer();
   };
-  // Schneegrenze an einem Ort (für Infos)
-  SC.lineAt = (ll) => (SC.grid ? Math.round(lineAt(ll[1], ll[0]) / 50) * 50 : null);
+  // geschätzte Schneehöhe an einem Ort mit Höhe (für Infos)
+  SC.depthAt = (ll, ele) => (SC.grid && Number.isFinite(ele) ? Math.max(0, Math.round(lineAt(ll[1], ll[0]) + GR * ele)) : null);
 })();

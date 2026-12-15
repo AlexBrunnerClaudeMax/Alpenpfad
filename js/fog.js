@@ -106,7 +106,7 @@
   const TW = (AP.tw = { ok: typeof Worker !== 'undefined' && typeof OffscreenCanvas !== 'undefined' });
   if (TW.ok) {
     let w = null, seq = 0; const wait = new Map();
-    TW.get = () => { if (!w) { w = new Worker('js/tilework.js'); w.onmessage = (e) => { const p = wait.get(e.data.id); if (!p) return; wait.delete(e.data.id); e.data.buf ? p.res(e.data.buf) : p.rej(new Error(e.data.err)); }; w.onerror = () => { TW.ok = false; }; } return w; };
+    TW.get = () => { if (!w) { w = new Worker(window.__AP_TW ? URL.createObjectURL(new Blob([window.__AP_TW], { type: 'text/javascript' })) : 'js/tilework.js'); w.onmessage = (e) => { const p = wait.get(e.data.id); if (!p) return; wait.delete(e.data.id); e.data.buf ? p.res(e.data.buf) : p.rej(new Error(e.data.err)); }; w.onerror = () => { TW.ok = false; }; } return w; };
     TW.run = (msg, signal) => new Promise((res, rej) => { const id = ++seq; wait.set(id, { res, rej }); TW.get().postMessage({ ...msg, id }); signal?.addEventListener('abort', () => { if (wait.delete(id)) rej(new DOMException('abort', 'AbortError')); }); });
     TW.grid = (g) => TW.get().postMessage({ grid: g });
   }

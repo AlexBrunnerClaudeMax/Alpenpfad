@@ -1,0 +1,25 @@
+{
+  "name": "alpenpfad-schweiz",
+  "version": "3.13.0",
+  "description": "AlpenPfad Schweiz – Wander-, Winter- und Ausflugs-App für die Schweiz (PWA, Android/iOS via Capacitor): Karte von swisstopo, offizielle Routen, ÖV, Wetter, Lawinen, Offline-Karten",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "start": "node server.mjs",
+    "build": "node tools/build-dist.mjs",
+    "cap:init": "node tools/build-dist.mjs && npx @capacitor/cli add android && npx @capacitor/cli add ios",
+    "cap:sync": "node tools/build-dist.mjs && npx @capacitor/cli sync",
+    "cap:android": "npx @capacitor/cli open android",
+    "cap:ios": "npx @capacitor/cli open ios"
+  },
+  "dependencies": {
+    "@anthropic-ai/sdk": "^1.21.0",
+    "@capacitor/android": "^6.1.0",
+    "@capacitor/core": "^6.1.0",
+    "@capacitor/geolocation": "^6.0.0",
+    "@capacitor/ios": "^6.1.0"
+  },
+  "devDependencies": {
+    "@capacitor/cli": "^6.1.0"
+  }
+}

@@ -36,10 +36,12 @@
       </div>
       <div class="qtiles">
         <button data-go="radar"><span class="qt-ic">${AP.ic('radar', 20)}</span><b>Regenradar</b></button>
-        <button data-go="webcams"><span class="qt-ic">${AP.ic('camera', 20)}</span><b>Webcams</b></button>
-        ${AP.settings.season === 'winter' ? `<button data-go="avalanche"><span class="qt-ic">${AP.ic('avalanche', 20)}</span><b>Lawinen</b></button>` : ''}
+        <button id="qtCams"><span class="qt-ic">${AP.ic('camera', 20)}</span><b>Webcams</b></button>
+        <button data-go="avalanche"><span class="qt-ic">${AP.ic('avalanche', 20)}</span><b>Lawinen</b></button><button id="qtSnow"><span class="qt-ic">${AP.ic('snow', 20)}</span><b>Schnee</b></button>
       </div>
       <div id="wvBody"><div class="skeleton sk-card" style="height:120px"></div><div class="skeleton sk-card" style="height:200px"></div></div>`;
+    const qs = AP.$('#qtSnow', el); if (qs) qs.onclick = () => { AP.app.go('map'); setTimeout(() => { AP.panel.set('peek'); AP.snow.toggle(true); }, 300); };
+    AP.$('#qtCams', el).onclick = () => AP.app.go('webcams', { ll: place.ll, name: place.name });
     AP.$('#wvSearch', el).onclick = () => AP.search.pick('Wetter für …', (r) => WV.render(el, { ll: r.ll, name: r.name }));
     AP.$('#wvGps', el).onclick = async () => { const me = await AP.map.locate(false); if (me) WV.render(el, { ll: me.ll, name: 'Mein Standort' }); };
     AP.map.flyTo(place.ll, 9.5);
@@ -51,7 +53,9 @@
     AP.$('#wvSub', el).textContent = ele ? `${AP.fmtNum(ele)} m ü. M.` : 'Wetter';
     const c = f.cur || {};
     const today = f.days[0];
-    const nowIdx = Math.max(0, f.hours.findIndex((h) => h.t.slice(0, 13) >= (c.time || new Date().toISOString()).slice(0, 13)));
+    // Stunden der Prognose sind Schweizer Ortszeit (timezone=Europe/Zurich), also auch «jetzt» in Schweizer Zeit vergleichen
+    const nowIso = (c.time || AP.zrh().iso).slice(0, 13);
+    const nowIdx = Math.max(0, f.hours.findIndex((h) => h.t.slice(0, 13) >= nowIso));
     const next = f.hours.slice(nowIdx, nowIdx + 48);
     const winter = AP.settings.season === 'winter' || (c.snow_depth || 0) > 0.02;
     const warn = [];
@@ -84,6 +88,16 @@
         <div class="card mini"><small>Sonne heute</small><b class="num">${today.sun != null ? (today.sun / 3600).toFixed(1) + ' h' : '–'}</b></div>
         <div class="card mini"><small>Sonnenaufgang / -untergang</small><b class="num">${AP.fmtTime(today.sunrise)} / ${AP.fmtTime(today.sunset)}</b></div>
         <div class="card mini"><small>UV-Index</small><b class="num">${today.uv != null ? Math.round(today.uv) : '–'}</b></div>
+        ${(() => {
+          const day = f.hours.filter((h) => h.day === today.date && h.hr >= 8 && h.hr <= 20);
+          const g = Math.max(0, ...day.map((h) => h.gust || 0));
+          const w = day.map((h) => h.w700).filter(Number.isFinite), wm = w.length ? Math.max(...w) : null;
+          const wi = wm != null ? day.find((h) => h.w700 === wm) : null;
+          const th = AP.weather.thunder(day);
+          return `<div class="card mini ${g >= 60 ? 'warn' : ''}"><small>Böen heute (bis)</small><b class="num">${Math.round(g)} km/h</b></div>
+            <div class="card mini ${wm >= 60 ? 'warn' : ''}"><small>Höhenwind ca. 3000 m</small><b class="num">${wm != null ? `${Math.round(wm)} km/h ${DIR[Math.round((wi?.d700 || 0) / 45) % 8]}` : '–'}</b></div>
+            <div class="card mini ${th.lvl >= 2 ? 'warn' : ''}" style="grid-column:1 / -1"><small>Gewitterrisiko heute</small><b>${th.text}</b><span class="muted" style="font-size:12px">${th.code ? 'Gewitter in der Prognose. ' : ''}CAPE bis ${AP.fmtNum(th.cape)} J/kg${th.lvl >= 2 ? '. Touren früh beenden, Grate und Gipfel am Nachmittag meiden.' : ''}</span></div>`;
+        })()}
       </div>
       <div id="wvSnow"></div>
       <div class="label">Regen in den nächsten Stunden</div>

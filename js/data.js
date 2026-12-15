@@ -102,6 +102,38 @@
     return s ? dec(s, 5) : t.g;
   };
 
+  // Punkt auf einer Linie bei Anteil f (0..1) der echten Länge
+  D.cum = (g) => { const c = [0]; for (let i = 1; i < g.length; i++) c.push(c[i - 1] + AP.dist(g[i - 1], g[i])); return c; };
+  D.along = (g, f, cum) => {
+    if (!g?.length) return null;
+    const c = cum || D.cum(g), L = c[c.length - 1], d = Math.max(0, Math.min(1, f)) * L;
+    let k = 1; while (k < c.length - 1 && c[k] < d) k++;
+    const seg = c[k] - c[k - 1] || 1, u = Math.max(0, Math.min(1, (d - c[k - 1]) / seg));
+    return [g[k - 1][0] + (g[k][0] - g[k - 1][0]) * u, g[k - 1][1] + (g[k][1] - g[k - 1][1]) * u];
+  };
+  // Weg/Technik getrennt von der Kondition beschreiben
+  D.techText = (t) => {
+    const x = String(t?.tech || '');
+    if (!x) return '';
+    if (/^T1/.test(x)) return 'Wanderweg T1';
+    if (/^T2/.test(x)) return 'Bergweg T2';
+    if (/^T3/.test(x)) return 'anspruchsvoller Bergweg T3';
+    if (/^T[4-6]/.test(x)) return 'Alpinwanderweg ' + x;
+    if (/^WT/.test(x)) return 'Schneeschuh ' + x;
+    if (x === 'blau') return 'Trail blau (einfach)';
+    if (x === 'rot') return 'Trail rot (mittel)';
+    if (x === 'schwarz') return 'Trail schwarz (schwierig)';
+    if (/^(L|WS|ZS|S|SS|AS|EX)[+-]?$/.test(x)) return 'Skitour ' + x;
+    return x;
+  };
+  // 1 einfach, 2 mittel, 3 schwierig
+  D.techLevel = (t) => {
+    const x = String(t?.tech || '');
+    if (/^(T3|WT3|ZS|rot)/.test(x)) return 2;
+    if (/^(T[4-6]|WT[4-6]|S|SS|AS|EX|schwarz)/.test(x)) return 3;
+    return x ? 1 : 0;
+  };
+
   D.get = (key) => D.byKey.get(key) || AP.store.get('own', []).find((t) => t.key === key) || null;
   // Gehzeit mit persönlichem Tempo (zügig 0.8, normal 1, gemütlich 1.25)
   D.time = (t) => Math.round((t?.min || 0) * AP.settings.tempo);

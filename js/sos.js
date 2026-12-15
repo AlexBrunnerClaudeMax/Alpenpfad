@@ -1,34 +1,83 @@
-/* Notruf: immer mit einem Tipp erreichbar */
+/* Notruf: immer mit einem Tipp erreichbar, auch ohne GPS */
 (function () {
   'use strict';
   const AP = window.AP;
   const S = (AP.sos = {});
+
+  // Letzten bekannten Standort laufend merken (höchstens alle 20 Sekunden schreiben)
+  let lastSave = 0;
+  AP.on('me', (me) => {
+    if (!me?.ll || Date.now() - lastSave < 20000) return;
+    lastSave = Date.now();
+    AP.store.set('lastPos', { ll: me.ll, acc: me.acc, alt: me.alt, t: me.t || Date.now() });
+  });
+
+  const fmtLV = (n) => AP.fmtNum(Math.round(n));
+  const ago = (t) => { const m = Math.round((Date.now() - t) / 60000); return m < 1 ? 'gerade eben' : m < 60 ? `vor ${m} Min.` : m < 1440 ? `vor ${Math.round(m / 60)} Std.` : `am ${new Date(t).toLocaleDateString('de-CH')}`; };
+
+  // pos: { ll, acc, alt, src: 'gps' | 'old' | 'ctr', t }
+  function text(pos, ele) {
+    const [lon, lat] = pos.ll, [E, N] = AP.toLV95(lon, lat);
+    const src = pos.src === 'gps' ? `GPS ±${Math.round(pos.acc || 0)} m` : pos.src === 'old' ? `letzter bekannter Standort ${ago(pos.t)}, KEIN aktuelles GPS` : 'Kartenmitte, KEIN GPS-Signal';
+    return `NOTFALL. Standort: ${lat.toFixed(5)}, ${lon.toFixed(5)} (WGS84). LV95: ${fmtLV(E)} / ${fmtLV(N)}.${Number.isFinite(ele) ? ` Höhe ca. ${fmtLV(ele)} m.` : ''} Quelle: ${src}. Karte: https://map.geo.admin.ch/?swisssearch=${lat.toFixed(5)},${lon.toFixed(5)}`;
+  }
+  function show(c, pos, ele) {
+    const box = AP.$('#sosPos', c); if (!box) return;
+    const [lon, lat] = pos.ll, [E, N] = AP.toLV95(lon, lat);
+    const label = pos.src === 'gps' ? `<span class="sos-src gps">${AP.ic('gps', 14)} GPS aktiv · ±${Math.round(pos.acc || 0)} m</span>`
+      : pos.src === 'old' ? `<span class="sos-src old">${AP.ic('alert', 14)} Hinweis: letzter bekannter Standort (${ago(pos.t)}), kein aktives GPS-Signal!</span>`
+        : `<span class="sos-src ctr">${AP.ic('alert', 14)} Hinweis: Kartenmitte, kein aktives GPS-Signal!</span>`;
+    box.innerHTML = `${label}
+      <div class="sos-pos" style="margin-top:8px">
+        <div class="muted">WGS84</div><div class="coords num">${lat.toFixed(5)}, ${lon.toFixed(5)}</div>
+        <div class="muted" style="margin-top:6px">LV95 (Schweizer Koordinaten)</div><div class="num"><b>${fmtLV(E)} / ${fmtLV(N)}</b></div>
+        <div class="muted" style="margin-top:6px">Höhe</div><div class="num"><b>${Number.isFinite(ele) ? 'ca. ' + fmtLV(ele) + ' m ü. M.' : 'unbekannt'}</b></div>
+      </div>
+      <div class="row" style="gap:8px;margin-top:12px;flex-wrap:wrap">
+        <button class="btn sm grow" id="sosCopy">${AP.ic('check', 16)} Koordinaten kopieren</button>
+        <a class="btn sm primary grow" id="sosSms" href="sms:?&body=${encodeURIComponent(text(pos, ele))}">${AP.ic('send', 16)} Notfall-SMS vorbereiten</a>
+      </div>
+      ${navigator.share ? `<button class="btn sm ghost block" id="sosShare" style="margin-top:8px">${AP.ic('share', 16)} Standort teilen</button>` : ''}`;
+    AP.$('#sosCopy', c).onclick = async () => { const t = text(pos, ele); try { await navigator.clipboard.writeText(t); AP.toast('Koordinaten kopiert'); } catch { AP.toast(t, 9000); } };
+    const sh = AP.$('#sosShare', c); if (sh) sh.onclick = async () => { try { await navigator.share({ text: text(pos, ele) }); } catch {} };
+  }
+
   S.open = () => {
     AP.modal(`
-      <div class="row" style="justify-content:space-between;margin-bottom:10px"><h2 style="margin:0">Notruf</h2><button data-close aria-label="Schliessen">${AP.ic('close')}</button></div>
+      <div class="row" style="justify-content:space-between;margin-bottom:10px"><h2 style="margin:0">Notruf</h2><button class="icon-btn" data-close aria-label="Schliessen">${AP.ic('close')}</button></div>
       <a class="sos-big" href="tel:1414">${AP.ic('sos', 30)}<div><b>1414</b><small>Rega · Rettung in den Bergen</small></div></a>
       <a class="sos-big" href="tel:112">${AP.ic('sos', 30)}<div><b>112</b><small>Europäischer Notruf, auch ohne eigenes Netz</small></div></a>
       <div class="row" style="gap:8px;flex-wrap:wrap">
         <a class="chip" href="tel:144">144 Sanität</a><a class="chip" href="tel:117">117 Polizei</a><a class="chip" href="tel:118">118 Feuerwehr</a><a class="chip" href="tel:145">145 Vergiftung</a>
       </div>
       <div class="label">Mein Standort</div>
-      <div class="card" id="sosPos"><span class="muted">GPS wird gesucht…</span></div>
+      <div class="card" id="sosPos" aria-live="polite"><span class="muted">GPS wird gesucht …</span></div>
       <details class="card" style="margin-top:10px"><summary><b>Was sage ich am Telefon?</b></summary>
         <ol class="muted" style="padding-left:18px;line-height:1.7;margin:8px 0 0"><li>Wer ruft an, Rückrufnummer</li><li>Was ist passiert, wie viele Verletzte</li><li>Wo genau (Koordinaten oben vorlesen)</li><li>Wetter und Sicht vor Ort</li><li>Hindernisse für den Helikopter (Kabel, Seilbahnen)</li></ol></details>`, (c) => {
-      const box = AP.$('#sosPos', c);
-      if (!navigator.geolocation) { box.innerHTML = '<span class="muted">GPS nicht verfügbar.</span>'; return; }
+      let have = 'none';
+      const height = (pos) => Number.isFinite(pos.alt) && pos.alt ? Promise.resolve(pos.alt) : AP.place?.height ? Promise.race([AP.place.height(pos.ll).catch(() => null), new Promise((r) => setTimeout(() => r(null), 4000))]) : Promise.resolve(null);
+      const put = (pos) => { show(c, pos, Number.isFinite(pos.alt) && pos.alt ? pos.alt : null); height(pos).then((h) => { if (AP.$('#sosPos', c) && have === pos.src) show(c, pos, Number.isFinite(h) ? h : null); }); };
+      const fallback = () => {
+        if (have === 'gps') return;
+        const me = AP.map.me, last = AP.store.get('lastPos', null);
+        if (me?.ll && Date.now() - (me.t || 0) < 120000) { have = 'gps'; return put({ ...me, src: 'gps' }); }
+        const old = me?.ll ? { ...me } : last?.ll ? last : null;
+        if (old) { have = 'old'; return put({ ...old, src: 'old' }); }
+        const ctr = AP.map.gl?.getCenter?.();
+        if (ctr) { have = 'ctr'; return put({ ll: [ctr.lng, ctr.lat], src: 'ctr' }); }
+        const box = AP.$('#sosPos', c); if (box) box.innerHTML = '<span class="muted">Kein Standort bekannt. Beschreibe den Ort am Telefon so genau wie möglich.</span>';
+      };
+      // sofort etwas zeigen: frischer Standort der Karte, sonst nach 5 Sekunden ohne GPS den Ersatz
+      if (AP.map.me?.ll && Date.now() - (AP.map.me.t || 0) < 120000) fallback();
+      const t = setTimeout(fallback, 5000);
+      if (!navigator.geolocation) { clearTimeout(t); fallback(); return; }
       navigator.geolocation.getCurrentPosition((p) => {
-        const lon = p.coords.longitude, lat = p.coords.latitude;
-        const [E, N] = AP.toLV95(lon, lat);
-        const txt = `Mein Standort: ${lat.toFixed(5)}, ${lon.toFixed(5)} (LV95 ${E} / ${N}), Genauigkeit ±${Math.round(p.coords.accuracy)} m. https://map.geo.admin.ch/?swisssearch=${lat.toFixed(5)},${lon.toFixed(5)}`;
-        box.innerHTML = `<div class="coords">${lat.toFixed(5)}, ${lon.toFixed(5)}</div><div class="muted">LV95: ${AP.fmtNum(E)} / ${AP.fmtNum(N)} · ±${Math.round(p.coords.accuracy)} m${p.coords.altitude ? ` · ${AP.fmtNum(p.coords.altitude)} m` : ''}</div>
-          <div class="row" style="gap:8px;margin-top:10px"><button class="btn sm primary grow" id="sosShare">${AP.ic('share', 16)} Standort senden</button><button class="btn sm grow" id="sosCopy">Kopieren</button></div>`;
-        AP.$('#sosShare', c).onclick = async () => {
-          if (navigator.share) { try { await navigator.share({ text: txt }); } catch {} }
-          else location.href = 'sms:?&body=' + encodeURIComponent(txt);
-        };
-        AP.$('#sosCopy', c).onclick = async () => { try { await navigator.clipboard.writeText(txt); AP.toast('Kopiert'); } catch { AP.toast(txt, 6000); } };
-      }, () => { box.innerHTML = '<span class="muted">Kein GPS. Beschreibe den Ort am Telefon so genau wie möglich.</span>'; }, { enableHighAccuracy: true, timeout: 20000 });
+        clearTimeout(t);
+        const pos = { ll: [p.coords.longitude, p.coords.latitude], acc: p.coords.accuracy, alt: p.coords.altitude, t: Date.now(), src: 'gps' };
+        AP.store.set('lastPos', pos);
+        have = 'gps';
+        put(pos);
+      }, () => { clearTimeout(t); fallback(); }, { enableHighAccuracy: true, timeout: 15000, maximumAge: 60000 });
     });
   };
 })();

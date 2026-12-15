@@ -1,0 +1,18 @@
+{
+  "appId": "ch.alpenpfad.wanderapp",
+  "appName": "AlpenPfad Schweiz",
+  "webDir": "dist",
+  "bundledWebRuntime": false,
+  "backgroundColor": "#102A1F",
+  "server": {
+    "androidScheme": "https"
+  },
+  "ios": {
+    "contentInset": "never",
+    "preferredContentMode": "mobile"
+  },
+  "android": {
+    "allowMixedContent": false,
+    "webContentsDebuggingEnabled": false
+  }
+}

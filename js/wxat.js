@@ -10,8 +10,8 @@
   WA.mount = (el, f, ele, opt = {}) => {
     if (!f?.hours?.length) { el.innerHTML = ''; return; }
     const days = [...new Set(f.hours.map((h) => h.day))];
-    const now = opt.at ? new Date(opt.at) : new Date(Date.now() + 3600e3);
-    const st = { day: `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`, hr: now.getHours() };
+    const z = AP.zrh(opt.at ? new Date(opt.at) : new Date(Date.now() + 3600e3));
+    const st = { day: z.date, hr: z.hr };
     if (!days.includes(st.day)) st.day = days[0];
     WA.select = (day, hr) => { if (day) st.day = day; if (hr != null) st.hr = hr; draw(); el.scrollIntoView({ behavior: 'smooth', block: 'nearest' }); };
 

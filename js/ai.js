@@ -1,19 +1,44 @@
 /* KI-Assistent. Läuft ohne eigenen Server direkt im Browser:
    - Gratis: Pollinations.ai (ohne Konto, ohne Schlüssel)
-   - Claude (Anthropic): mit eigenem API-Schlüssel, der nur auf diesem Gerät gespeichert wird.
+   - Claude (Anthropic): mit eigenem API-Schlüssel, der nur auf diesem Gerät gespeichert wird
+   - Claude über den eigenen Server (/api/ai, Netlify-Funktion), wenn er eingerichtet ist.
    Die Werkzeuge (Touren, Wetter, ÖV ...) laufen hier im Browser mit den Daten der App. */
 (function () {
   'use strict';
   const AP = window.AP;
   const AI = (AP.ai = { msgs: [], busy: false });
   const KEY = 'aiChat';
-  const MODEL = 'claude-opus-5-5';
+  // Modelle (Stand Dez. 2026, laut Anthropic-Modellliste gültig). Wählbar unter «KI-Einstellungen», auch eigene ID möglich.
+  AI.MODELS = [['claude-opus-5-5', 'Claude Opus 5.5 (beste Antworten)'], ['claude-sonnet-5-5', 'Claude Sonnet 5.5 (schnell, günstiger)'], ['claude-haiku-5-5', 'Claude Haiku 5.5 (am günstigsten)']];
+  const DEFAULT_MODEL = 'claude-opus-5-5';
+  AI.model = () => { const m = AP.store.get('aiModel', '') || ''; return /^claude-[a-z0-9.-]{3,60}$/.test(m) ? m : DEFAULT_MODEL; };
+  // Anfrage-Einstellungen passend zum Modell: Rückfall-Modell auf dem Server nur bei Opus/Sonnet/Fable 5.x, Denken und Aufwand nur bei 5.x
+  AI.reqOpts = (model) => {
+    const five = /^claude-(opus|sonnet|fable|haiku)-5/.test(model);
+    const fb = /^claude-(opus|sonnet|fable)-5/.test(model);
+    return {
+      ...(fb ? { betas: ['server-side-fallback-2026-07-01'], fallbacks: 'default' } : {}),
+      ...(five ? { thinking: { type: 'adaptive' }, output_config: { effort: 'low' } } : {}),
+      tools: five ? TOOL_DEFS : TOOL_DEFS.map((t) => (t.name === 'web_search' ? { ...t, type: 'web_search_20250305' } : t))
+    };
+  };
   const FREE_URL = 'https://text.pollinations.ai/openai';
   AI.key = () => AP.store.get('aiKey', '') || '';
-  AI.mode = () => (AI.key() ? 'claude' : 'free');
+  // Eigener Server: einmal pro Sitzung nachsehen, ob /api/ai läuft und eingerichtet ist
+  AI.srv = null;
+  AI.probe = () => (AI._probe ||= (async () => {
+    if (!/^https?:$/.test(location.protocol)) return (AI.srv = false);
+    try {
+      const ctl = new AbortController(); const to = setTimeout(() => ctl.abort(), 4000);
+      const r = await fetch('api/ai', { method: 'GET', signal: ctl.signal, cache: 'no-store' }); clearTimeout(to);
+      const d = r.ok && /json/.test(r.headers.get('content-type') || '') ? await r.json() : null;
+      return (AI.srv = !!(d?.ok && d.configured));
+    } catch { return (AI.srv = false); }
+  })());
+  AI.mode = () => (AI.key() ? 'claude' : AI.srv ? 'server' : 'free');
 
   const SYSTEM = `Du bist der Planungsassistent der App «AlpenPfad Schweiz». Du hilfst beim Planen von Wanderungen, Winterwanderungen, Schneeschuhtouren, Skitagen und Ausflügen in der Schweiz.
-Sprache: Schweizer Hochdeutsch (kein ß), Du-Form, freundlich und gesprächig wie ein erfahrener Bergführer, aber kurz: höchstens 5 Sätze oder eine kurze Liste, keine Tabellen.
+Sprache: Schweizer Hochdeutsch (immer «ss», nie das deutsche Eszett), Du-Form, freundlich und gesprächig wie ein erfahrener Bergführer, aber kurz: höchstens 5 Sätze oder eine kurze Liste, keine Tabellen.
 So führst du das Gespräch:
 1. Fehlen wichtige Angaben (Tag, wie lange, wie fit, Region, mit Kindern/Hund, ÖV oder Auto), stelle zuerst eine kurze Rückfrage, statt gleich Touren aufzuzählen. Höchstens eine Rückfrage pro Antwort.
 2. Hast du genug Angaben, schlage 2 bis 3 passende Touren vor, je mit einem Satz, warum sie passen. Frag danach, welche der Nutzer genauer ansehen möchte oder ob du etwas anpassen sollst.
@@ -66,7 +91,9 @@ Sicherheit geht vor: Bei Gewitter, Sturm, Lawinenstufe 3 oder höher, Dunkelheit
   const TOOLS = {
     async search_tours(i) {
       await AP.data.ready;
-      const season = i.season || AP.settings.season;
+      // alle Kataloge: Sommer, Winter und Skitouren (lädt nach, was noch fehlt)
+      await AP.data.all.catch(() => {});
+      const season = i.season || (i.kind === 'skitour' || i.kind === 'snowshoe' || i.kind === 'winterhike' ? 'winter' : AP.settings.season);
       const c = await where(i).catch(() => null);
       const R = (i.radius_km || 25) * 1000;
       let list = AP.data.tours.filter((t) => (season === 'winter') === t.winter);
@@ -83,6 +110,7 @@ Sicherheit geht vor: Bei Gewitter, Sturm, Lawinenstufe 3 oder höher, Dunkelheit
     },
     async tour_details(i) {
       await AP.data.ready;
+      await AP.data.loadFor(i.key).catch(() => {});
       const t = AP.data.get(i.key);
       if (!t) throw new Error('Tour nicht gefunden');
       await AP.tour.stops(t);
@@ -129,8 +157,8 @@ Sicherheit geht vor: Bei Gewitter, Sturm, Lawinenstufe 3 oder höher, Dunkelheit
 
   // ---------- Gespräch ----------
   function context() {
-    const o = AP.settings.origin, t = AP.tour.cur?.t, my = AP.mytour.get?.();
-    return [`Heute: ${new Date().toLocaleDateString('de-CH', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })}, ${AP.fmtTime(new Date())} Uhr`, `Saison: ${AP.settings.season === 'winter' ? 'Winter' : 'Sommer'}`, o ? `Startort: ${o.name}` : 'kein Startort', `Tempo-Faktor: ${AP.settings.tempo}`, t ? `Gerade offen: Tour ${t.name} (${t.key})` : '', my?.t ? `Gewählte Tour: ${my.t.name} am ${my.date}` : ''].filter(Boolean).join('. ');
+    const o = AP.settings.origin, t = AP.tour.cur?.t, my = AP.mytour.get?.(), mt = my?.key ? AP.data.get(my.key) : null;
+    return [`Heute: ${new Date().toLocaleDateString('de-CH', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })}, ${AP.fmtTime(new Date())} Uhr`, `Saison: ${AP.settings.season === 'winter' ? 'Winter' : 'Sommer'}`, o ? `Startort: ${o.name}` : 'kein Startort', `Tempo-Faktor: ${AP.settings.tempo}`, t ? `Gerade offen: Tour ${t.name} (${t.key})` : '', mt ? `Gewählte Tour: ${mt.name} (${mt.key})${my.date ? ' am ' + my.date : ''}` : ''].filter(Boolean).join('. ');
   }
 
   // Vorab in der App suchen, damit die KI meist mit einer einzigen Anfrage antworten kann (schneller)
@@ -169,20 +197,17 @@ Sicherheit geht vor: Bei Gewitter, Sturm, Lawinenstufe 3 oder höher, Dunkelheit
 
   // ---------- Claude (eigener Schlüssel) ----------
   let sdkP = null;
-  const loadSdk = () => (sdkP ||= new Promise((res, rej) => { if (window.Anthropic) return res(window.Anthropic); const sc = document.createElement('script'); sc.src = 'vendor/anthropic.js'; sc.onload = () => res(window.Anthropic); sc.onerror = () => { sdkP = null; rej(new Error('Die KI konnte nicht geladen werden. Bitte Internet prüfen.')); }; document.head.appendChild(sc); }));
+  const loadSdk = () => (sdkP ||= new Promise((res, rej) => { if (window.Anthropic) return res(window.Anthropic); const sc = document.createElement('script'); sc.src = window.__AP_SDK ? URL.createObjectURL(new Blob([window.__AP_SDK], { type: 'text/javascript' })) : 'vendor/anthropic.js'; sc.onload = () => res(window.Anthropic); sc.onerror = () => { sdkP = null; rej(new Error('Die KI konnte nicht geladen werden. Bitte Internet prüfen.')); }; document.head.appendChild(sc); }));
   async function turnClaude(onText) {
     const Anthropic = await loadSdk();
     const client = new Anthropic({ apiKey: AI.key(), dangerouslyAllowBrowser: true, maxRetries: 2 });
     try {
+      const model = AI.model();
       const st = client.beta.messages.stream({
-        model: MODEL,
+        model,
         max_tokens: 16000,
-        betas: ['server-side-fallback-2026-07-01'],
-        fallbacks: 'default',
-        thinking: { type: 'adaptive' },
-        output_config: { effort: 'low' },
+        ...AI.reqOpts(model),
         system: [{ type: 'text', text: SYSTEM, cache_control: { type: 'ephemeral' } }, { type: 'text', text: 'Kontext aus der App: ' + context() }],
-        tools: TOOL_DEFS,
         messages: AI.msgs.slice(-60)
       });
       st.on('text', (t) => onText(t));
@@ -192,6 +217,32 @@ Sicherheit geht vor: Bei Gewitter, Sturm, Lawinenstufe 3 oder höher, Dunkelheit
       const status = e?.status;
       throw new Error(status === 401 ? 'Der Claude-Schlüssel ist ungültig. Unten bei «KI-Einstellungen» prüfen.' : status === 429 ? 'Gerade zu viele Anfragen. Bitte kurz warten.' : status === 400 && /credit|balance/i.test(e?.message || '') ? 'Auf dem Claude-Konto ist kein Guthaben mehr.' : 'Claude ist gerade nicht erreichbar. ' + (e?.message ? '(' + String(e.message).slice(0, 120) + ')' : ''));
     }
+  }
+
+  // ---------- Eigener Server (/api/ai): eine Runde des Modells, als NDJSON gestreamt ----------
+  async function turnServer(onText) {
+    let r;
+    try { r = await fetch('api/ai', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ messages: AI.msgs.slice(-60), context: context(), model: AI.model() }) }); }
+    catch { AI.srv = false; return turnFree(onText); }
+    if (!r.ok || !r.body) { if (r.status === 503 || r.status === 404) { AI.srv = false; return turnFree(onText); } throw new Error(r.status === 413 ? 'Unterhaltung zu lang. Bitte neu beginnen.' : 'Die KI ist gerade nicht erreichbar.'); }
+    const rd = r.body.getReader(), dec = new TextDecoder();
+    let buf = '', res = null;
+    for (;;) {
+      const { value, done } = await rd.read();
+      if (done) break;
+      buf += dec.decode(value, { stream: true });
+      let i;
+      while ((i = buf.indexOf('\n')) >= 0) {
+        const line = buf.slice(0, i).trim(); buf = buf.slice(i + 1);
+        if (!line) continue;
+        let o; try { o = JSON.parse(line); } catch { continue; }
+        if (o.t === 'd') onText(o.v);
+        else if (o.t === 'm') res = { stop: o.stop, content: o.content };
+        else if (o.t === 'e') throw new Error(o.error || 'Die KI ist gerade nicht erreichbar.');
+      }
+    }
+    if (!res) throw new Error('Die KI hat nicht geantwortet. Bitte nochmals versuchen.');
+    return res;
   }
 
   // ---------- Gratis-KI (Pollinations, OpenAI-Format) ----------
@@ -269,11 +320,12 @@ Sicherheit geht vor: Bei Gewitter, Sturm, Lawinenstufe 3 oder höher, Dunkelheit
     }
     throw new Error('Die Gratis-KI ist gerade überlastet. Bitte in einer Minute nochmals versuchen.');
   }
-  const turn = (onText) => (AI.mode() === 'claude' ? turnClaude(onText) : turnFree(onText));
+  const turn = (onText) => (AI.mode() === 'claude' ? turnClaude(onText) : AI.mode() === 'server' ? turnServer(onText) : turnFree(onText));
 
   AI.ask = async (q, ui) => {
     AI.busy = true;
     AI._ui = ui;
+    if (!AI.key() && AI.srv === null) await AI.probe();
     const start = AI.msgs.length;
     ui.status('Schaue in der App nach …');
     const pre = await prefetch(q).catch(() => null);
@@ -347,6 +399,7 @@ Sicherheit geht vor: Bei Gewitter, Sturm, Lawinenstufe 3 oder höher, Dunkelheit
   AI.open = (q) => AP.app.go('ai', q ? { q } : {});
   AI.render = (el, p = {}) => {
     if (!AI.msgs.length) AI.msgs = AP.store.get(KEY, []);
+    if (AI.srv === null && !AI.key()) AI.probe().then((on) => { if (on && AP.app.view === 'ai' && !AI.busy) AI.render(el); });
     el.innerHTML = `
       <div class="row" style="justify-content:space-between"><h1 style="margin:0">${AP.ic('spark', 22)} Planungs-KI</h1>${AI.msgs.length ? `<button class="btn sm ghost" id="aiNew">${AP.ic('plus', 16)} Neu</button>` : ''}</div>
       <p class="sub" style="margin:4px 0 10px">Erzähl, worauf du Lust hast. Die KI fragt nach, sucht in den Touren, im Wetter und im Fahrplan der App und zeigt dir passende Vorschläge. Antippen zum Ansehen.</p>
@@ -354,7 +407,7 @@ Sicherheit geht vor: Bei Gewitter, Sturm, Lawinenstufe 3 oder höher, Dunkelheit
       <div class="ai-status muted" id="aiStatus"></div>
       <div class="chips" id="aiSug">${AI.msgs.length ? '' : SUGGEST().map((s) => `<button class="chip">${AP.esc(s)}</button>`).join('')}</div>
       <form class="ai-input" id="aiForm"><textarea id="aiQ" rows="1" placeholder="Was möchtest du unternehmen?"></textarea><button class="btn primary" type="submit" aria-label="Senden">${AP.ic('send', 18)}</button></form>
-      <p class="muted" style="font-size:11.5px;margin-top:8px">${AI.mode() === 'claude' ? 'Antworten von Claude (Anthropic) mit deinem Schlüssel. Fragen gehen direkt an Anthropic.' : 'Gratis-KI über Pollinations.ai, ohne Konto. Fragen werden dorthin gesendet. Für bessere Antworten eigenen Claude-Schlüssel eintragen.'} Sicherheit vor Ort immer selbst beurteilen. <button class="linkbtn" id="aiSet">${AP.ic('lock', 13)} KI-Einstellungen</button></p>`;
+      <p class="muted" style="font-size:11.5px;margin-top:8px">${AI.mode() === 'claude' ? `Antworten von Claude (${AP.esc(AI.model())}, Anthropic) mit deinem Schlüssel. Fragen gehen direkt an Anthropic.` : AI.mode() === 'server' ? `Antworten von Claude (${AP.esc(AI.model())}, Anthropic) über den Server dieser App.` : 'Gratis-KI über Pollinations.ai, ohne Konto. Fragen werden dorthin gesendet. Für bessere Antworten eigenen Claude-Schlüssel eintragen.'} Sicherheit vor Ort immer selbst beurteilen. <button class="linkbtn" id="aiSet">${AP.ic('lock', 13)} KI-Einstellungen</button></p>`;
     const chat = AP.$('#aiChat', el), inp = AP.$('#aiQ', el);
     const add = (cls, html) => { const d = document.createElement('div'); d.className = 'msg ' + cls; d.innerHTML = html; chat.appendChild(d); d.scrollIntoView({ block: 'end' }); return d; };
     // Bisherige Unterhaltung anzeigen
@@ -409,9 +462,19 @@ Sicherheit geht vor: Bei Gewitter, Sturm, Lawinenstufe 3 oder höher, Dunkelheit
       <p class="muted" style="margin:0 0 12px">Ohne Schlüssel läuft die <b>Gratis-KI</b> (Pollinations.ai). Mit einem eigenen <b>Claude-Schlüssel</b> antwortet Claude von Anthropic, kann im Internet nachschauen und plant genauer. Pro Frage kostet das meist wenige Rappen auf deinem Anthropic-Konto.</p>
       <label class="muted" style="font-size:13px" for="aiKeyIn">Claude-API-Schlüssel</label>
       <input id="aiKeyIn" class="search" type="password" autocomplete="off" placeholder="sk-ant-…" value="${AP.esc(k)}" style="width:100%;margin:4px 0 6px">
-      <p class="muted" style="font-size:12px;margin:0 0 12px">Der Schlüssel bleibt nur auf diesem Gerät gespeichert. Einen Schlüssel bekommst du unter <a href="https://console.anthropic.com/settings/keys" target="_blank" rel="noopener">console.anthropic.com</a>.</p>
+      <p class="muted" style="font-size:12px;margin:0 0 12px">Der Schlüssel bleibt nur auf diesem Gerät gespeichert. Einen Schlüssel bekommst du unter <a href="https://console.anthropic.com/settings/keys" target="_blank" rel="noopener noreferrer">console.anthropic.com</a>.</p>
+      <label class="muted" style="font-size:13px" for="aiModelIn">Modell</label>
+      <select id="aiModelIn" class="search" style="width:100%;margin:4px 0 6px">${AI.MODELS.map(([id, n]) => `<option value="${id}" ${AI.model() === id ? 'selected' : ''}>${n}</option>`).join('')}${AI.MODELS.some(([id]) => id === AI.model()) ? '' : `<option value="${AP.esc(AI.model())}" selected>${AP.esc(AI.model())}</option>`}<option value="__own">Andere Modell-ID eingeben …</option></select>
+      <input id="aiModelOwn" class="search hidden" autocomplete="off" placeholder="z. B. claude-sonnet-5-5" style="width:100%;margin:0 0 6px">
+      <p class="muted" style="font-size:12px;margin:0 0 12px">Gilt für deinen Schlüssel und den Server der App. Standard: Claude Opus 5.5.</p>
       <div class="row" style="gap:8px"><button class="btn primary grow" id="aiKeySave">Speichern</button>${k ? '<button class="btn ghost" id="aiKeyDel">Gratis-KI nutzen</button>' : ''}<button class="btn ghost" data-close>Abbrechen</button></div>`, (c, close) => {
-      AP.$('#aiKeySave', c).onclick = () => { const v = AP.$('#aiKeyIn', c).value.trim(); if (v && !/^sk-ant-/.test(v)) { AP.toast('Ein Claude-Schlüssel beginnt mit sk-ant-'); return; } AP.store.set('aiKey', v); close(); AP.toast(v ? 'Claude ist eingeschaltet' : 'Gratis-KI aktiv'); done && done(); };
+      const sel = AP.$('#aiModelIn', c), own = AP.$('#aiModelOwn', c);
+      sel.onchange = () => own.classList.toggle('hidden', sel.value !== '__own');
+      AP.$('#aiKeySave', c).onclick = () => {
+        const m = sel.value === '__own' ? own.value.trim() : sel.value;
+        if (m && !/^claude-[a-z0-9.-]{3,60}$/.test(m)) { AP.toast('Eine Modell-ID beginnt mit claude-'); return; }
+        AP.store.set('aiModel', m === DEFAULT_MODEL ? '' : m);
+        const v = AP.$('#aiKeyIn', c).value.trim(); if (v && !/^sk-ant-/.test(v)) { AP.toast('Ein Claude-Schlüssel beginnt mit sk-ant-'); return; } AP.store.set('aiKey', v); close(); AP.toast(v ? 'Claude ist eingeschaltet' : 'Gratis-KI aktiv'); done && done(); };
       const del = AP.$('#aiKeyDel', c); if (del) del.onclick = () => { AP.store.set('aiKey', ''); close(); AP.toast('Gratis-KI aktiv'); done && done(); };
     });
   };

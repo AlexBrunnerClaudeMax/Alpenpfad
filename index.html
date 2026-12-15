@@ -16,6 +16,7 @@
   <link rel="preconnect" href="https://transport.opendata.ch" crossorigin />
   <link rel="preconnect" href="https://api.open-meteo.com" crossorigin />
   <link rel="preconnect" href="https://vectortiles.geo.admin.ch" crossorigin />
+  <link rel="preconnect" href="https://tiles.mapterhorn.com" crossorigin />
   <link rel="stylesheet" href="vendor/maplibre-gl.css" />
   <link rel="stylesheet" href="css/app.css" />
 </head>
@@ -24,10 +25,11 @@
 
   <!-- Karten-Steuerung rechts -->
   <div class="map-ctrls" id="mapCtrls">
-    <button class="map-btn hidden" id="btnNorth" type="button" aria-label="Norden oben"><svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2 16.5 12h-9z" fill="#DC2626"/><path d="M12 22 7.5 12h9z" fill="#94A3B8"/></svg></button>
-    <button class="map-btn" id="btn3d" type="button" aria-label="3D umschalten">3D</button>
+    <button class="map-btn" id="btn3d" type="button" aria-label="3D umschalten" aria-pressed="false">3D</button>
     <button class="map-btn" id="btnLocate" type="button" aria-label="Mein Standort"></button>
-    <button class="map-btn" id="btnStreet" type="button" aria-label="Strassenbilder"></button>
+    <button class="map-btn" id="btnStreet" type="button" aria-label="Fotos, Strassenbilder und 360°" aria-pressed="false"></button>
+    <button class="map-btn" id="btnSki" type="button" aria-label="Skigebiete ein- oder ausblenden" aria-pressed="false" hidden></button>
+    <button class="map-btn off" id="btnNorth" type="button" aria-label="Norden oben"><svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2 16.5 12h-9z" fill="#DC2626"/><path d="M12 22 7.5 12h9z" fill="#94A3B8"/></svg></button>
   </div>
   <div class="radar-bar street-bar hidden" id="streetBar"></div>
   <div class="radar-bar hidden" id="radarBar"></div>
@@ -44,7 +46,7 @@
 
   <!-- Panel (Handy: Blatt von unten, Computer: Seitenleiste) -->
   <section class="panel" id="panel" data-snap="half" aria-live="polite">
-    <div class="panel-grip" id="panelGrip"><span></span></div>
+    <div class="panel-grip" id="panelGrip" role="button" tabindex="0" aria-label="Blatt grösser oder kleiner ziehen"><span></span></div>
     <div class="panel-scroll" id="panelScroll">
       <div id="view"></div>
     </div>
@@ -87,6 +89,7 @@
   <script defer src="js/sos.js"></script>
   <script defer src="js/ai.js"></script>
   <script defer src="js/street.js"></script>
+  <script defer src="js/offline.js"></script>
   <script defer src="js/app.js"></script>
 </body>
 </html>

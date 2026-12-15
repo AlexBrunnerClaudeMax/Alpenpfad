@@ -40,7 +40,11 @@
       // Richtung wie im Katalog (Start A)
       if (line.length && AP.dist(line[0], t.s) > AP.dist(line[line.length - 1], t.s)) line.reverse();
       return line.length > 1 ? line : AP.data.fine(t);
-    } catch { return AP.data.fine(t); }
+    } catch {
+      // ohne Netz: genaue Linie aus dem Offline-Paket
+      const pk = await AP.offline?.tourPack(t.key).catch(() => null);
+      return pk?.coords?.length > 1 ? pk.coords : AP.data.fine(t);
+    }
   };
   T.profile = async (coords) => {
     const step = Math.max(1, Math.ceil(coords.length / 900));
@@ -48,20 +52,62 @@
     // geo.admin.ch nimmt POST nur als JSON an (Formular mit charset gibt 415)
     const body = JSON.stringify({ type: 'LineString', coordinates: lv.map((p) => [Math.round(p[0] * 10) / 10, Math.round(p[1] * 10) / 10]) });
     const d = await AP.fetchJSON(`${API}/profile.json?sr=2056&nb_points=220&distinct_points=true`, { ttl: 864e5, init: { method: 'POST', body, headers: { 'Content-Type': 'application/json' } } });
-    return d.map((p) => ({ d: p.dist, h: p.alts.COMB ?? p.alts.DTM25, ll: AP.fromLV95(p.easting, p.northing) }));
+    return T.smooth(d.map((p) => ({ d: p.dist, h: p.alts.COMB ?? p.alts.DTM25, ll: AP.fromLV95(p.easting, p.northing) })).filter((p) => Number.isFinite(p.h)));
   };
-  T.closures = async (coords) => {
-    const lv = coords.filter((_, i) => i % Math.max(1, Math.ceil(coords.length / 200)) === 0).map((c) => AP.toLV95(c[0], c[1]));
-    const xs = lv.map((p) => p[0]), ys = lv.map((p) => p[1]);
-    const ext = [Math.min(...xs) - 500, Math.min(...ys) - 500, Math.max(...xs) + 500, Math.max(...ys) + 500];
-    const q = new URLSearchParams({
-      geometryType: 'esriGeometryPolyline', geometry: JSON.stringify({ paths: [lv], spatialReference: { wkid: 2056 } }),
-      imageDisplay: '1000,1000,96', mapExtent: ext.join(','), tolerance: '8', sr: '2056', returnGeometry: 'false', lang: 'de',
-      layers: 'all:ch.astra.wanderland-sperrungen_umleitungen'
+  // Einzelne Ausreisser im Höhenmodell (Brücken, Felskanten) sanft glätten: nur Punkte, die stark vom Median der Nachbarn abweichen
+  T.smooth = (prof) => {
+    if (prof.length < 5) return prof;
+    const h = prof.map((p) => p.h);
+    return prof.map((p, i) => {
+      const w = h.slice(Math.max(0, i - 2), i + 3).sort((a, b) => a - b), m = w[w.length >> 1];
+      return Math.abs(p.h - m) > 25 ? { ...p, h: m } : p;
     });
-    const d = await AP.fetchJSON(`${API}/api/MapServer/identify?${q}`, { ttl: 30 * 60e3 });
-    return (d.results || []).map((r) => r.attributes || r.properties || {});
   };
+  // Höhe an jedem Punkt der Linie: aus dem Profil entlang der kumulierten Distanz
+  T.elevations = (coords, prof) => {
+    if (!prof?.length || !coords?.length) return null;
+    const cum = AP.data.cum(coords), L = cum[cum.length - 1] || 1, P0 = prof[prof.length - 1].d || 1;
+    let k = 0;
+    return cum.map((c) => {
+      const d = (c / L) * P0;
+      while (k < prof.length - 2 && prof[k + 1].d < d) k++;
+      const a = prof[k], b = prof[Math.min(k + 1, prof.length - 1)], u = b.d > a.d ? Math.max(0, Math.min(1, (d - a.d) / (b.d - a.d))) : 0;
+      return a.h + (b.h - a.h) * u;
+    });
+  };
+  // Linie vereinfachen (Douglas-Peucker in LV95, Toleranz in m)
+  T.simplify = (lv, tol) => {
+    if (lv.length < 3) return lv;
+    const keep = new Uint8Array(lv.length); keep[0] = keep[lv.length - 1] = 1;
+    const st = [[0, lv.length - 1]];
+    while (st.length) {
+      const [a, b] = st.pop(); let md = 0, mi = -1;
+      const [x1, y1] = lv[a], [x2, y2] = lv[b], dx = x2 - x1, dy = y2 - y1, L2 = dx * dx + dy * dy || 1;
+      for (let i = a + 1; i < b; i++) { const t = Math.max(0, Math.min(1, ((lv[i][0] - x1) * dx + (lv[i][1] - y1) * dy) / L2)); const d = Math.hypot(lv[i][0] - x1 - t * dx, lv[i][1] - y1 - t * dy); if (d > md) { md = d; mi = i; } }
+      if (md > tol && mi > 0) { keep[mi] = 1; st.push([a, mi], [mi, b]); }
+    }
+    return lv.filter((_, i) => keep[i]);
+  };
+  // Ebene entlang einer Linie abfragen: in Stücke geteilt, damit keine Adresse zu lang wird (max. ca. 4000 Zeichen)
+  T.identifyLine = async (coords, layer, tol = 8) => {
+    let lv = T.simplify(coords.map((c) => AP.toLV95(c[0], c[1])), 12);
+    const parts = [];
+    for (let i = 0; i < lv.length - 1; i += 70) parts.push(lv.slice(i, i + 71));
+    const seen = new Set(), out = [];
+    for (let i = 0; i < parts.length; i += 4) {
+      const rs = await Promise.all(parts.slice(i, i + 4).map((path) => {
+        const xs = path.map((p) => p[0]), ys = path.map((p) => p[1]);
+        const ext = [Math.min(...xs) - 500, Math.min(...ys) - 500, Math.max(...xs) + 500, Math.max(...ys) + 500];
+        const q = new URLSearchParams({ geometryType: 'esriGeometryPolyline', geometry: JSON.stringify({ paths: [path], spatialReference: { wkid: 2056 } }), imageDisplay: '1000,1000,96', mapExtent: ext.join(','), tolerance: String(tol), sr: '2056', returnGeometry: 'false', lang: 'de', layers: 'all:' + layer });
+        return AP.fetchJSON(`${API}/api/MapServer/identify?${q}`, { ttl: 30 * 60e3, timeout: 12000 }).then((d) => d.results || []).catch(() => []);
+      }));
+      for (const r of rs.flat()) { const k = r.featureId ?? r.id ?? JSON.stringify(r.attributes || r.properties); if (!seen.has(k)) { seen.add(k); out.push(r.attributes || r.properties || {}); } }
+    }
+    return out;
+  };
+  T.closures = (coords) => T.identifyLine(coords, 'ch.astra.wanderland-sperrungen_umleitungen');
+  // Wildruhezonen (BAFU) entlang der Route
+  T.wildlife = async (coords) => (await T.identifyLine(coords, 'ch.bafu.wrz-wildruhezonen_portal', 4)).filter((a) => a.wrz_name);
 
   // Haltestellen an Start und Ziel (falls im Katalog keine nahe genug war: live suchen)
   T.stops = async (t) => {
@@ -153,10 +199,10 @@
       <div class="card"><canvas class="profile" id="tProfile"></canvas>
         <div class="row muted" style="justify-content:space-between;margin-top:6px"><span>Tiefster Punkt ${AP.fmtNum(t.mn)} m</span><span>Höchster Punkt ${AP.fmtNum(t.max)} m</span></div></div>
       <div class="row" style="gap:6px;margin-top:10px;flex-wrap:wrap">
-        <span class="tag ${t.effort <= 1 ? 'green' : t.effort === 2 ? '' : 'orange'}">Kondition: ${t.effortText}</span>
+        <span class="tag ${t.effort <= 1 ? 'green' : t.effort === 2 ? '' : 'orange'}">Kondition ${t.effortText}</span>
         ${t.loop ? '<span class="tag">Rundweg</span>' : t.back ? '<span class="tag">Hin und zurück</span>' : '<span class="tag">Von A nach B</span>'}
 
-        ${t.tech ? `<span class="tag blue">Schwierigkeit: ${AP.esc(t.tech)}</span>` : ''}
+        ${t.tech ? `<span class="tag ${AP.data.techLevel(t) >= 3 ? 'red' : AP.data.techLevel(t) === 2 ? 'orange' : 'blue'}">${AP.esc(AP.data.techText(t))}</span>` : ''}
       </div>
       ${t.src ? `<p class="muted" style="margin:6px 2px 0;font-size:12.5px">Quelle: ${t.src}${t.scope ? ' · ' + t.scope + 'e Route' : ''}</p>` : ''}
       ${!winter && (t.max || 0) >= 2400 ? `<div class="notice warn" style="margin-top:10px">${AP.ic('alert')}<span>Hoch gelegen (bis ${AP.fmtNum(t.max)} m): teils Bergwege mit weiss-rot-weisser Markierung. Trittsicherheit nötig, Schnee bis in den Frühsommer möglich.</span></div>` : ''}
@@ -166,12 +212,19 @@
       ${t.kind === 'skitour' ? `<div class="notice warn" style="margin-top:10px">${AP.ic('alert')}<span><b>Skitour abseits gesicherter Pisten.</b> Nur mit Lawinenkenntnissen, LVS, Schaufel und Sonde, am besten mit Bergführer. Lawinenbulletin unbedingt prüfen.</span></div>` : ''}
       ${t.own ? `<div class="notice info" style="margin-top:10px">${AP.ic('route')}<span>Eigene Route. Wege, Markierung und Schwierigkeit bitte auf der Karte prüfen.</span></div>` : ''}
       <div id="tClosures"></div>
+      <div id="tWrz"></div>
       <div class="row" style="gap:8px;margin-top:12px">
         <button class="btn grow" id="tShowMap">${AP.ic('map', 18)} Karte</button>
         <button class="btn grow" id="t3d">3D</button>
         <button class="btn grow" id="tGpx">${AP.ic('down', 18)} GPX</button>
-        ${url ? `<a class="btn grow" href="${AP.esc(url)}" target="_blank" rel="noopener">${AP.ic('external', 18)} Info</a>` : ''}
+        ${AP.extA(url, `${AP.ic('external', 18)} Info`, 'btn grow')}
       </div>
+      <div class="row" style="gap:8px;margin-top:8px">
+        <button class="btn grow" id="tShare">${AP.ic('share', 18)} Teilen</button>
+        <button class="btn grow ${AP.mytour.isFav(t.key) ? 'on' : ''}" id="tFav" aria-pressed="${AP.mytour.isFav(t.key)}">${AP.ic('heart', 18)} <span>${AP.mytour.isFav(t.key) ? 'Gemerkt' : 'Merken'}</span></button>
+        <button class="btn grow" id="tOff">${AP.ic('down', 18)} <span>Offline</span></button>
+      </div>
+      <div id="tOffBox"></div>
 
       <h3>${AP.ic('route')} Anreise</h3>
       <div id="tTravel">${o ? '<div class="skeleton" style="height:150px"></div>' : `<div class="card"><p class="muted">Wähle einen Startort, dann zeige ich dir die schnellste Verbindung.</p><button class="btn" id="tPickOrigin">${AP.ic('home', 18)} Startort wählen</button></div>`}</div>
@@ -194,6 +247,10 @@
     AP.$('#tShowMap', el).onclick = () => { AP.panel.set('peek'); setTimeout(() => AP.map.fit(T.cur.coords), 350); };
     AP.$('#t3d', el).onclick = () => { AP.panel.set('peek'); if (!AP.map.is3d) { AP.map.set3d(true); AP.$('#btn3d').classList.add('on'); } setTimeout(() => AP.map.fit(T.cur.coords, { pitch: 62, bearing: -20, duration: 1600 }), 350); };
     AP.$('#tGpx', el).onclick = () => T.gpx(t, T.cur.coords, T.cur.prof);
+    AP.$('#tShare', el).onclick = () => AP.share(t.name, '#tour=' + encodeURIComponent(t.key));
+    AP.$('#tFav', el).onclick = (e) => { const on = AP.mytour.toggleFav(t.key); const b = e.currentTarget; b.classList.toggle('on', on); b.setAttribute('aria-pressed', String(on)); b.querySelector('span').textContent = on ? 'Gemerkt' : 'Merken'; AP.toast(on ? 'In der Merkliste unter «Meine»' : 'Aus der Merkliste entfernt'); };
+    AP.$('#tOff', el).onclick = () => AP.offline.saveTour(t, AP.$('#tOffBox', el));
+    AP.offline.tourState(t).then((s) => { const b = AP.$('#tOff span', el); if (b && s) b.textContent = 'Offline gespeichert'; });
     AP.$('#tChoose', el).onclick = () => { AP.mytour.choose(t, date); };
     const po = AP.$('#tPickOrigin', el); if (po) po.onclick = () => AP.discover.pickOrigin(() => T.render(el, { key }));
 
@@ -211,7 +268,11 @@
     const cv = AP.$('#tProfile', el);
     const fallback = t.p.map((h, i) => ({ d: (i / (t.p.length - 1)) * t.km * 1000, h, ll: t.g[Math.round((i / (t.p.length - 1)) * (t.g.length - 1))] }));
     drawProfile(cv, fallback);
-    T.profile(coords).then((prof) => { if (prof.length > 2 && T.cur.t === t) { T.cur.prof = prof; drawProfile(cv, prof); } }).catch(() => {});
+    T.profile(coords).then((prof) => { if (prof.length > 2) t.hpFine = prof.reduce((a, b) => (b.h > a.h ? b : a), prof[0]).ll; if (prof.length > 2 && T.cur.t === t) { T.cur.prof = prof; drawProfile(cv, prof); } }).catch(async () => {
+      // offline: gespeichertes Profil aus dem Offline-Paket
+      const pk = await AP.offline.tourPack(t.key).catch(() => null);
+      if (pk?.prof?.length > 2 && T.cur.t === t) { T.cur.prof = pk.prof; drawProfile(cv, pk.prof); }
+    });
 
     // Sperrungen (offizielle Meldungen SchweizMobil)
     T.closures(coords).then((list) => {
@@ -221,17 +282,25 @@
       box.innerHTML = `<div class="notice ${closed ? 'danger' : 'warn'}" style="margin-top:10px">${AP.ic('alert')}<span><b>${list.length > 1 ? `${list.length} Meldungen auf dieser Strecke` : AP.esc(list[0].sperrungen_type_de || 'Hinweis')}</b>
         ${list.slice(0, 5).map((c) => `<br>• ${AP.esc(c.title_de || '')}${c.reason_de ? `: ${AP.esc(c.reason_de)}` : ''}${c.duration_de ? ` (${AP.esc(c.duration_de)})` : ''}`).join('')}</span></div>`;
     }).catch(() => {});
+    // Wildruhezonen: im Winter bei Winterwanderung, Schneeschuh- und Skitouren
+    if (winter) T.wildlife(coords).then((list) => {
+      const box = AP.$('#tWrz', el); if (!box || !list.length) return;
+      const strict = list.filter((a) => /rechtsverbindlich/i.test(a.schutzs_de || ''));
+      box.innerHTML = `<div class="notice ${strict.length ? 'danger' : 'warn'}" style="margin-top:10px">${AP.ic('shield')}<span><b>Die Route führt durch ${list.length > 1 ? list.length + ' Wildruhezonen' : 'eine Wildruhezone'}.</b>
+        ${list.slice(0, 4).map((a) => `<br>• ${AP.esc(String(a.wrz_name).replace(/\s*\(Nr\.[^)]*\)/, ''))} (${AP.esc(a.schutzs_de || '')}${a.schutzzeit ? ', ' + AP.esc(a.schutzzeit) : ''})${a.best_de ? ': ' + AP.esc(a.best_de) : ''}`).join('')}
+        <br>Nur die erlaubten Wege benutzen. Ebene «Wildruhezonen» unter Karte zeigt die Grenzen.</span></div>`;
+    }).catch(() => {});
 
     // Anreise und Rückreise
     let arrive = null;
     weather(el, t, date, null);
     if (o) chooseTravel(el, t, o, date);
 
-    if (winter) AP.avalanche.at(AP.discover.highPoint(t)).then((res) => { const b = AP.$('#tAva', el); if (b) b.innerHTML = AP.avalanche.cardHtml(res); }).catch(() => { const b = AP.$('#tAva', el); if (b) b.innerHTML = '<div class="card muted">Lawinenbulletin gerade nicht erreichbar.</div>'; });
+    if (winter) AP.avalanche.at(AP.discover.highPoint(t), { minEle: t.mn, maxEle: t.max, date }).catch(async (e) => { const pk = await AP.offline?.tourPack(t.key).catch(() => null); if (pk?.ava) return { ...pk.ava, offline: true }; throw e; }).then((res) => { const b = AP.$('#tAva', el); if (b) { b.innerHTML = AP.avalanche.cardHtml(res); AP.avalanche.bindCard?.(b, res); } }).catch(() => { const b = AP.$('#tAva', el); if (b) b.innerHTML = '<div class="card muted">Lawinenbulletin gerade nicht erreichbar.</div>'; });
 
     // Hütten und Webcams
     const huts = AP.data.hutsNear(coords.filter((_, i) => i % Math.max(1, Math.ceil(coords.length / 300)) === 0), 350);
-    if (huts.length) AP.$('#tHuts', el).innerHTML = `<h3>${AP.ic('hut')} Einkehren unterwegs</h3><div class="card">${huts.map((h) => `<div class="list-item"><div class="li-ic" style="background:#FFF1E6;color:#C2410C">${AP.ic('hut')}</div><div class="grow"><b>${AP.esc(h.name)}</b><small>${h.ele ? AP.fmtNum(h.ele) + ' m · ' : ''}${h.type === 1 ? 'Biwak, unbewartet' : 'Hütte / Berggasthaus'} · Öffnungszeiten prüfen</small></div>${h.web ? `<a href="${AP.esc(h.web)}" target="_blank" rel="noopener" aria-label="Webseite">${AP.ic('external', 18)}</a>` : ''}</div>`).join('')}</div>`;
+    if (huts.length) AP.$('#tHuts', el).innerHTML = `<h3>${AP.ic('hut')} Einkehren unterwegs</h3><div class="card">${huts.map((h) => `<div class="list-item"><div class="li-ic" style="background:#FFF1E6;color:#C2410C">${AP.ic('hut')}</div><div class="grow"><b>${AP.esc(h.name)}</b><small>${h.ele ? AP.fmtNum(h.ele) + ' m · ' : ''}${h.type === 1 ? 'Biwak, unbewartet' : 'Hütte / Berggasthaus'} · Öffnungszeiten prüfen</small></div>${AP.safeUrl(h.web) ? `<a href="${AP.esc(AP.safeUrl(h.web))}" target="_blank" rel="noopener noreferrer" aria-label="Webseite von ${AP.esc(h.name)}">${AP.ic('external', 18)}</a>` : ''}</div>`).join('')}</div>`;
     AP.webcams.nearby(AP.discover.highPoint(t), 20).then((cams) => {
       if (cams.length && AP.$('#tCams', el)) AP.$('#tCams', el).innerHTML = `<h3>${AP.ic('camera')} Live-Webcams in der Nähe</h3><div class="card">${cams.map(AP.webcams.rowHtml).join('')}</div>`;
     });
@@ -288,7 +357,7 @@
         <div class="row" style="justify-content:space-between"><b>Hin: ${AP.esc(o.name)} → ${AP.esc(t.ss.name)}</b></div>
         ${outC.length ? AP.transit.connHtml(outC[0]) + (outC.length > 1 ? `<details class="more-conn"><summary>Weitere Verbindungen</summary>${outC.slice(1, 4).map(AP.transit.connHtml).join('')}</details>` : '') : '<p class="muted">Keine Verbindung gefunden.</p>'}
         ${t.ss.d > 150 ? `<p class="muted" style="margin:6px 0 0">${AP.fmtNum(t.ss.d)} m von der Haltestelle bis zum Start.</p>` : ''}
-        <a class="btn sm ghost" style="margin-top:8px" href="${AP.transit.sbbLink(o.name, t.ss.name, date, time)}" target="_blank" rel="noopener">${AP.ic('external', 16)} Billett bei SBB</a>
+        <a class="btn sm ghost" style="margin-top:8px" href="${AP.transit.sbbLink(o, t.ss, date, time)}" target="_blank" rel="noopener">${AP.ic('external', 16)} Billett bei SBB</a>
       </div>
       <div class="card">
         <b>Zurück: ${AP.esc(t.es.name)} → ${AP.esc(o.name)}</b>
@@ -302,8 +371,14 @@
   async function weather(el, t, date, a) {
     const box = AP.$('#tWx', el);
     const hp = AP.discover.highPoint(t);
+    let stale = null;
     try {
-      const w = await AP.weather.hourly(hp, t.max, date);
+      const w = await AP.weather.hourly(hp, t.max, date).catch(async (e) => {
+        // ohne Netz: letzter gespeicherter Stand aus dem Offline-Paket
+        const pk = await AP.offline?.tourPack(t.key).catch(() => null);
+        if (pk?.wx?.hours?.length) { stale = pk.wx; return pk.wx; }
+        throw e;
+      });
       let fromHr = a?.arrive ? a.arrive.getHours() : 9;
       if (fromHr > 14 || fromHr < 6) fromHr = 9;
       const toHr = Math.min(21, fromHr + Math.ceil((AP.data.time(t) * 1.2) / 60));
@@ -327,6 +402,7 @@
           </div>
           ${w.uv >= 6 ? `<div class="notice warn" style="margin-top:10px">${AP.ic('sun')}<span>Hoher UV-Index (${Math.round(w.uv)}): Sonnenschutz und Hut mitnehmen.</span></div>` : ''}
           ${!t.winter && v.fl < (t.max || 0) + 200 ? `<div class="notice warn" style="margin-top:10px">${AP.ic('snow')}<span>Die Nullgradgrenze liegt nahe am höchsten Punkt. Glatte Stellen oder Schnee möglich.</span></div>` : ''}
+          ${stale ? `<div class="notice warn" style="margin-top:10px">${AP.ic('info')}<span>Kein Netz: gespeicherter Stand vom ${new Date(stale.at).toLocaleDateString('de-CH')}, ${AP.fmtTime(stale.at)} Uhr${stale.date && stale.date !== AP.isoDate(new Date(stale.at)) ? ` (Vorhersage für den ${new Date(stale.date + 'T12:00').toLocaleDateString('de-CH')})` : ''}.</span></div>` : ''}
           <p class="muted" style="margin:10px 0 0">Prognose: MeteoSchweiz-Modell ICON-CH über Open-Meteo, für ${AP.fmtNum(t.max)} m Höhe gerechnet.</p>
         </div>`;
       T.cur.wx = { verdict: v, uv: w.uv, fl: v.fl };
@@ -335,13 +411,21 @@
     }
   }
 
-  T.gpx = (t, coords, prof) => {
-    const pts = prof && prof.length > 2 ? prof.map((p) => `<trkpt lat="${p.ll[1].toFixed(6)}" lon="${p.ll[0].toFixed(6)}"><ele>${Math.round(p.h)}</ele></trkpt>`) : coords.map((c) => `<trkpt lat="${c[1].toFixed(6)}" lon="${c[0].toFixed(6)}"></trkpt>`);
-    const xml = `<?xml version="1.0" encoding="UTF-8"?>\n<gpx version="1.1" creator="AlpenPfad" xmlns="http://www.topografix.com/GPX/1/1"><trk><name>${AP.esc(t.name)}</name><trkseg>${pts.join('')}</trkseg></trk></gpx>`;
+  // GPX: alle Punkte der Linie, Höhe je Punkt aus dem Profil (entlang der kumulierten Distanz)
+  T.gpxXml = (name, coords, eles, times) => {
+    const pts = coords.map((c, i) => `<trkpt lat="${c[1].toFixed(6)}" lon="${c[0].toFixed(6)}">${eles && Number.isFinite(eles[i]) ? `<ele>${eles[i].toFixed(1)}</ele>` : ''}${times?.[i] ? `<time>${new Date(times[i]).toISOString()}</time>` : ''}</trkpt>`);
+    return `<?xml version="1.0" encoding="UTF-8"?>\n<gpx version="1.1" creator="AlpenPfad Schweiz ${AP.VERSION}" xmlns="http://www.topografix.com/GPX/1/1"><metadata><name>${AP.esc(name)}</name></metadata><trk><name>${AP.esc(name)}</name><trkseg>${pts.join('\n')}</trkseg></trk></gpx>`;
+  };
+  T.download = (name, xml) => {
     const a = document.createElement('a');
     a.href = URL.createObjectURL(new Blob([xml], { type: 'application/gpx+xml' }));
-    a.download = t.name.replace(/[^\wäöüÄÖÜ -]/g, '').trim().replace(/\s+/g, '-') + '.gpx';
-    a.click();
+    a.download = (String(name).replace(/[^\wäöüÄÖÜ -]/g, '').trim().replace(/\s+/g, '-') || 'Route') + '.gpx';
+    document.body.appendChild(a); a.click(); a.remove();
     setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+  };
+  T.gpx = async (t, coords, prof) => {
+    coords = coords?.length ? coords : t.g;
+    if (!prof || prof.length < 3) prof = await T.profile(coords).catch(() => null) || (await AP.offline.tourPack(t.key).catch(() => null))?.prof || null;
+    T.download(t.name, T.gpxXml(t.name, coords, T.elevations(coords, prof)));
   };
 })();

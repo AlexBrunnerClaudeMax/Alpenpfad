@@ -23,15 +23,55 @@
   const fc = (features) => ({ type: 'FeatureCollection', features });
   const fmtD = (d) => (d < 950 ? Math.max(10, Math.round(d / 10) * 10) + ' m' : AP.fmtKm(d / 1000));
   const byScore = (a, b) => a.sc - b.sc;
-  const score = (x) => (x.sc = x.d * ({ 360: 0.35, drone: 0.5, street: 0.7, wide: 0.8 }[x.kind] || 1));
+  // Reihenfolge: Nähe, besondere Bildarten, und Qualität (Wikipedia-Titelbild, ausgezeichnete Bilder, grosse Auflösung)
+  const score = (x) => (x.sc = (x.d + 150) * ({ 360: 0.35, drone: 0.5, street: 0.7, wide: 0.8 }[x.kind] || 1) * (x.wp ? 0.22 : 1) * (x.qi ? 0.45 : 1) * (x.w >= 3000 ? 0.8 : x.w && x.w < 1200 ? 1.7 : 1));
   // HTML von Commons (Urheber) sicher zu Text machen: DOMParser führt nichts aus und lädt nichts
   const txt = (h) => { try { return (new DOMParser().parseFromString(String(h || ''), 'text/html').body.textContent || '').replace(/\s+/g, ' ').trim().slice(0, 90); } catch { return ''; } };
+  // Urheber aus dem Commons-Feld «Artist»: Vorlagen, Tabellen und Upload-Hinweise entfernen, nur den Namen behalten
+  const JUNK_TXT = [/this file was uploaded with[^.]*\.?/gi, /note:\s*this image is a panorama[^.]*\.?/gi, /\b(File|Datei):\S+/gi, /\(?\b(talk|diskussion|contribs?|beiträge)\b\)?/gi, /\bUser:/gi, /\bown work\b/gi, /\beigenes werk\b/gi, /\bunknown author\b|\bunbekannt\b/gi, /\bphoto(graph)?\s+(by|von)\s+/gi, /\bfoto:\s*/gi, /\bby\s+/i];
+  S.artist = (h) => {
+    let s = String(h || '');
+    if (!s) return '';
+    try {
+      const doc = new DOMParser().parseFromString(s, 'text/html');
+      doc.querySelectorAll('table, div, style, script, sup, .plainlinks, .noprint, .mw-collapsible, .licensetpl, .metadata, .fileinfotpl, .error').forEach((n) => n.remove());
+      s = doc.body.textContent || '';
+    } catch { s = s.replace(/<[^>]+>/g, ' '); }
+    s = s.replace(/\s+/g, ' ').trim();
+    const assumed = /no machine-readable author provided\.?\s*(.+?)\s+(assumed|vermutet)/i.exec(s);
+    if (assumed) s = assumed[1];
+    else s = s.replace(/no machine-readable author provided\.?/gi, '');
+    for (const rx of JUNK_TXT) s = s.replace(rx, ' ');
+    s = s.replace(/https?:\/\/\S+/g, ' ').replace(/[|•·]+/g, ' ').replace(/\s+/g, ' ').replace(/^[\s,;:.\-–]+|[\s,;:\-–]+$/g, '').trim();
+    if (s.length > 60) s = s.slice(0, 60).replace(/\s+\S*$/, '') + ' …';
+    return /[a-zà-ÿ]/i.test(s) ? s : '';
+  };
+  // Aufnahmedatum robust lesen: ISO (2014-07-23 / 2014:07:23), Schweizer Format (23.7.2014), sonst nur das Jahr
+  const MON = { jan: 1, januar: 1, january: 1, janvier: 1, gennaio: 1, feb: 2, februar: 2, february: 2, fevrier: 2, 'février': 2, febbraio: 2, mar: 3, 'märz': 3, maerz: 3, march: 3, mars: 3, marzo: 3, apr: 4, april: 4, avril: 4, aprile: 4, may: 5, mai: 5, maggio: 5, jun: 6, juni: 6, june: 6, juin: 6, giugno: 6, jul: 7, juli: 7, july: 7, juillet: 7, luglio: 7, aug: 8, august: 8, 'août': 8, aout: 8, agosto: 8, sep: 9, sept: 9, september: 9, septembre: 9, settembre: 9, oct: 10, okt: 10, oktober: 10, october: 10, octobre: 10, ottobre: 10, nov: 11, november: 11, novembre: 11, dec: 12, dez: 12, dezember: 12, december: 12, 'décembre': 12, decembre: 12, dicembre: 12 };
+  S.photoDate = (h) => {
+    const dt = /datetime="(\d{4}-\d{2}-\d{2})/.exec(String(h || ''));
+    const s = dt ? dt[1] : txt(h);
+    let m = /(\d{4})[-:.\/](\d{1,2})[-:.\/](\d{1,2})/.exec(s);
+    if (m && +m[2] >= 1 && +m[2] <= 12 && +m[3] >= 1 && +m[3] <= 31) return `${+m[3]}.${+m[2]}.${m[1]}`;
+    m = /\b(\d{1,2})\.\s?(\d{1,2})\.\s?(\d{4})\b/.exec(s);
+    if (m && +m[2] >= 1 && +m[2] <= 12) return `${+m[1]}.${+m[2]}.${m[3]}`;
+    // «3 August 2018», «3. August 2018», «August 3, 2018»
+    m = /\b(\d{1,2})\.?\s+([a-zà-ÿ]{3,9})\.?\s+(\d{4})\b/i.exec(s);
+    if (m && MON[m[2].toLowerCase()] && +m[1] <= 31) return `${+m[1]}.${MON[m[2].toLowerCase()]}.${m[3]}`;
+    m = /\b([a-zà-ÿ]{3,9})\.?\s+(\d{1,2}),?\s+(\d{4})\b/i.exec(s);
+    if (m && MON[m[1].toLowerCase()] && +m[2] <= 31) return `${+m[2]}.${MON[m[1].toLowerCase()]}.${m[3]}`;
+    m = /\b(1[89]\d{2}|20\d{2})\b/.exec(s);
+    return m ? m[1] : '';
+  };
 
   // ---------- Was für ein Bild ist es? ----------
   const RX360 = /(^|[\s_(:-])360(°|[\s_.-]|$)|\bspherical|\bsph[äe]risch|equirect|photo ?sphere|pano360|kugelpanorama|vollpanorama/i;
   const RXDRONE = /(^|[^a-z])(drones?|drohnen?|dji|mavic|uav|quadcopter|multicopter)(?![a-z])|\bphantom ?\d|\baerial (photo|view|image|shot|panoram|picture|footage)|\bluftaufnahme|\bluftbild|\bvogelperspektive|\bfrom the air\b/i;
   const RXOLD = /swisstopo|\.tiff?$|ETH-BIB|LBS[ _]/i; // alte Luftbild-Scans sind keine Drohnenbilder
   const RXNOIMG = /\.(svg|pdf|ogg|oga|ogv|webm|mp3|wav|flac|midi?|djvu|stl|gif|tab|map|json)$/i;
+  // keine Satellitenfotos aus dem All, Karten, Wappen, Logos, Pläne usw.
+  const RXJUNK = /\b(ISS\d{2,3}|STS-?\d{2,3}|view of earth|landsat|sentinel-?\d|astronaut|satellite image|karte|landkarte|map of|location map|locator map|lagekarte|positionskarte|situationsplan|topographic map|relief map|carte|wappen|coat of arms|blason|logo|unsplash|icon|symbolbild|stock photo|diagram|diagramm|grundriss|floor plan|fahrplan|briefmarke|stamp|signatur|signature|plakat|poster|screenshot|scan of|postkarte|postcard|zeitung|newspaper)\b/i;
+  const RXQI = /quality images|featured pictures|valued images|pictures of the day|exzellente bilder|wiki loves earth \d{4} winners/i;
   function kindOf(title, cats, w, h) {
     const t = title + ' ' + (cats || '');
     const ar = w && h ? w / h : 0;
@@ -47,15 +87,23 @@
   const II = { prop: 'imageinfo|coordinates', iiprop: 'url|size|mime|extmetadata', iiurlwidth: '960', iiextmetadatafilter: 'Artist|LicenseShortName|DateTimeOriginal|Categories', colimit: 'max' };
   const pages = (d) => { const p = d?.query?.pages; return Array.isArray(p) ? p : p ? Object.values(p) : []; };
   const cms = new Map(); // pageid -> Bild
-  function cItem(p) {
-    const ii = p?.imageinfo?.[0], c = p?.coordinates?.[0];
-    if (!ii || !c || !ii.thumburl || RXNOIMG.test(p.title) || (ii.mime && !/^image\/(jpeg|png|webp|tiff)/.test(ii.mime))) return null;
+  function cItem(p, ll0, wp) {
+    if (!Array.isArray(ll0)) ll0 = null; // auch über .map() aufgerufen (dann Index und Liste)
+    if (typeof wp !== 'string') wp = null;
+    const ii = p?.imageinfo?.[0], c = p?.coordinates?.[0] || (ll0 && { lon: ll0[0], lat: ll0[1] });
+    const tN = String(p.title || '').replace(/_/g, ' ');
+    if (!ii || !c || !ii.thumburl || RXNOIMG.test(tN) || RXJUNK.test(tN) || (ii.mime && !/^image\/(jpeg|png|webp|tiff)/.test(ii.mime))) return null;
+    if (ii.width && ii.height && (ii.width < 640 || ii.height < 400)) return null;
     const em = ii.extmetadata || {};
+    if (RXJUNK.test(em.Categories?.value || '') && !wp) return null;
+    // Unsplash-Importe sind meist Symbolbilder ohne Ortsbezug
+    if (/unsplash/i.test((em.Categories?.value || '') + ' ' + (em.Artist?.value || ''))) return null;
     const it = {
       src: 'cm', id: p.pageid, ll: [c.lon, c.lat], kind: kindOf(p.title, em.Categories?.value, ii.width, ii.height),
+      qi: RXQI.test(em.Categories?.value || ''), wp: wp || cms.get(p.pageid)?.wp || null,
       name: p.title.replace(/^(File|Datei):/i, '').replace(/\.[a-z0-9]+$/i, '').replace(/_/g, ' '),
       w: ii.width, h: ii.height, url: ii.url, th: ii.thumburl, page: ii.descriptionurl,
-      who: txt(em.Artist?.value), lic: txt(em.LicenseShortName?.value), date: txt(em.DateTimeOriginal?.value)
+      who: S.artist(em.Artist?.value), lic: txt(em.LicenseShortName?.value), date: S.photoDate(em.DateTimeOriginal?.value)
     };
     it.thumb = size(it, 250);
     cms.set(it.id, it);
@@ -75,6 +123,39 @@
     const d = await AP.fetchJSON(cq({ pageids: String(id), ...II }), { ttl: 864e5, timeout: 12000 });
     return pages(d).map(cItem).filter(Boolean)[0] || null;
   }
+  // Titelbilder der Wikipedia-Artikel in der Nähe (Gipfel, Seen, Hütten, Dörfer): meist die besten Bilder eines Orts
+  const WPS = ['de', 'fr', 'it', 'en'];
+  const wcells = new Map();
+  function wNear(ll, r = 8000) {
+    const k = (Math.round(ll[0] * 40) / 40) + ':' + (Math.round(ll[1] * 40) / 40) + ':' + r;
+    if (wcells.has(k)) return wcells.get(k);
+    const lang = ll[0] < 7.2 && ll[1] < 47 ? 'fr' : ll[1] < 46.45 && ll[0] > 8.4 && ll[0] < 9.3 ? 'it' : 'de';
+    const p = (async () => {
+      const u = `https://${lang}.wikipedia.org/w/api.php?` + new URLSearchParams({ action: 'query', format: 'json', formatversion: '2', origin: '*', generator: 'geosearch', ggscoord: `${ll[1].toFixed(4)}|${ll[0].toFixed(4)}`, ggsradius: String(Math.min(10000, r)), ggslimit: '40', prop: 'pageimages|coordinates', piprop: 'name', pilicense: 'free' });
+      const d = await AP.fetchJSON(u, { ttl: 864e5, timeout: 12000 }).catch(() => null);
+      const arts = pages(d).filter((a) => a.pageimage && a.coordinates?.[0] && !RXNOIMG.test(a.pageimage) && !RXJUNK.test(a.pageimage.replace(/_/g, ' ')));
+      if (!arts.length) return [];
+      const byFile = new Map(arts.map((a) => ['File:' + a.pageimage.replace(/_/g, ' '), a]));
+      const out = [];
+      const names = [...byFile.keys()];
+      for (let i = 0; i < names.length; i += 25) {
+        const cd = await AP.fetchJSON(cq({ titles: names.slice(i, i + 25).join('|'), ...II }), { ttl: 864e5, timeout: 12000 }).catch(() => null);
+        pages(cd).forEach((pg) => {
+          const a = byFile.get(pg.title?.replace(/_/g, ' '));
+          if (!a) return;
+          // Ort des Artikels zählt (das Bild zeigt diesen Ort), nicht der Standort der Kamera
+          const it = cItem({ ...pg, coordinates: null }, [a.coordinates[0].lon, a.coordinates[0].lat], a.title);
+          if (it) { it.wp = a.title; it.wpLang = lang; out.push(it); }
+        });
+      }
+      addPts(out);
+      return out;
+    })();
+    wcells.set(k, p);
+    return p;
+  }
+  S.wNear = wNear;
+
   // 360°-Panoramen und Drohnenbilder rund um einen Ort (Raster ~12 km, einmal pro Tag)
   const cells = new Map();
   function cSpecial(ll) {
@@ -180,6 +261,8 @@
   S.toggle = (on = !S.on) => {
     S.on = on;
     AP.$('#btnStreet')?.classList.toggle('on', on);
+    AP.$('#btnStreet')?.setAttribute('aria-pressed', String(!!on));
+    setTimeout(() => AP.emit('street', on), 0);
     document.body.classList.toggle('street-mode', on);
     vis();
     const bar = AP.$('#streetBar');
@@ -187,8 +270,8 @@
       const dot = (k, t) => `<span><i style="background:${COL[k]}"></i>${t}</span>`;
       bar.innerHTML = `<span class="sv-man">${MAN}</span><div class="grow"><b>Fotos und 360°</b><small>Tippe auf einen Punkt oder irgendwo auf die Karte.</small>
         <div class="sv-leg">${dot('street', 'Strasse')}${dot(360, '360°')}${dot('drone', 'Drohne')}${dot('foto', 'Fotos')}${S.mKey() ? dot('mly', 'Mapillary') : ''}</div></div>
-        <button class="map-btn sm" id="svBarSet" aria-label="Google und Mapillary" title="Google und Mapillary">${AP.ic('lock', 17)}</button>
-        <button class="map-btn sm" id="svBarX" aria-label="Schliessen">${AP.ic('close', 18)}</button>`;
+        <button class="map-btn sm" id="svBarSet" aria-label="Google- und Mapillary-Schlüssel einstellen" title="Google und Mapillary">${AP.ic('lock', 17)}</button>
+        <button class="map-btn sm" id="svBarX" aria-label="Fotos und 360° schliessen">${AP.ic('close', 18)}</button>`;
       bar.classList.remove('hidden');
       AP.$('#svBarX').onclick = () => S.toggle(false);
       AP.$('#svBarSet').onclick = () => S.settings(() => S.on && S.toggle(true));
@@ -366,7 +449,7 @@
     let img = null, cors = true;
     try { img = await loadImg(url, true); } catch { cors = false; try { img = await loadImg(url, false); } catch { img = null; } }
     if (S.cur !== it) return;
-    if (!img) { msg(`<b>Dieses Bild ist gerade nicht erreichbar.</b>${it.page ? `<a class="btn sm ghost" href="${AP.esc(it.page)}" target="_blank" rel="noopener">${AP.ic('external', 15)} Quelle öffnen</a>` : ''}`); return; }
+    if (!img) { msg(`<b>Dieses Bild ist gerade nicht erreichbar.</b>${AP.extA(it.page, `${AP.ic('external', 15)} Quelle öffnen`, 'btn sm ghost')}`); return; }
     const ar = img.naturalWidth / img.naturalHeight;
     const m = want === 'auto' && Math.abs(ar - 2) < 0.08 && v.gl && cors ? 'pano' : ar > 2.3 ? 'pan' : 'img';
     if (m === 'pano') {
@@ -418,7 +501,7 @@
       if (S.cur === it) { $v('#svInfo').innerHTML = '<b>Foto</b>'; msg('<b>Dieses Bild ist gerade nicht erreichbar.</b><span>Bitte später nochmals versuchen.</span>'); }
     }
   }
-  const dateDe = (d) => { const t = d ? new Date(typeof d === 'string' && /^\d{4}:\d\d:\d\d/.test(d) ? d.replace(/^(\d{4}):(\d\d):(\d\d)/, '$1-$2-$3') : d) : null; return t && !isNaN(t) ? t.toLocaleDateString('de-CH', { day: 'numeric', month: 'long', year: 'numeric' }) : ''; };
+  const dateDe = (d) => { if (typeof d === 'string' && /^\d{1,2}\.\d{1,2}\.\d{4}$|^\d{4}$/.test(d)) return d; const t = d ? new Date(typeof d === 'string' && /^\d{4}:\d\d:\d\d/.test(d) ? d.replace(/^(\d{4}):(\d\d):(\d\d)/, '$1-$2-$3') : d) : null; return t && !isNaN(t) ? t.toLocaleDateString('de-CH', { day: 'numeric', month: 'long', year: 'numeric' }) : ''; };
 
   function showPmx(it) {
     const f = it.f, p = f.properties || {};
@@ -435,7 +518,7 @@
   }
   function showCommons(it) {
     const kl = { 360: '360°-Panorama', drone: 'Drohnenbild', wide: 'Panorama' }[it.kind];
-    $v('#svInfo').innerHTML = `<b>${AP.esc(it.name)}</b><small>${kl ? kl + ' · ' : ''}${it.who ? 'Foto: ' + AP.esc(it.who) + ' · ' : ''}${AP.esc(it.lic || 'freie Lizenz')} · <a href="${AP.esc(it.page)}" target="_blank" rel="noopener">Wikimedia Commons</a>${dateDe(it.date) ? ' · ' + dateDe(it.date) : ''}</small>`;
+    $v('#svInfo').innerHTML = `<b>${AP.esc(it.wp || it.name)}</b><small>${it.wp ? `<a href="https://${AP.esc(it.wpLang || 'de')}.wikipedia.org/wiki/${encodeURIComponent(it.wp.replace(/ /g, '_'))}" target="_blank" rel="noopener">Wikipedia</a> · ` : ''}${it.qi ? 'ausgezeichnetes Bild · ' : ''}${kl ? kl + ' · ' : ''}${it.who ? 'Foto: ' + AP.esc(it.who) + ' · ' : ''}${AP.esc(it.lic || 'freie Lizenz')} · <a href="${AP.esc(it.page)}" target="_blank" rel="noopener">Wikimedia Commons</a>${dateDe(it.date) ? ' · ' + dateDe(it.date) : ''}</small>`;
     placeMarker(it, it.kind === 'drone' || it.kind === '360' ? 14 : 15);
     const big = v4k() ? 3840 : 1920;
     if (it.kind === '360') return pic(it, size(it, 1920), size(it, big), 'auto');
@@ -521,19 +604,28 @@
       const badge = (x) => (x.kind !== 'foto' ? `<em style="background:${COL[x.kind]}">${LABEL[x.kind]}</em>` : '');
       if (hero) {
         box.innerHTML = `<div class="ph-hero">${list.map((x, i) => `<button class="phh${i === 0 ? ' big' : ''}" data-i="${i}" title="${AP.esc(x.name)}"><img src="${AP.esc(size(x, 500))}" alt="" ${i > 2 ? 'loading="lazy"' : ''} decoding="async" referrerpolicy="no-referrer" onerror="this.parentNode.remove()">${badge(x)}${x.who ? `<small>${AP.esc(x.who.slice(0, 32))}</small>` : ''}</button>`).join('')}
-          <button class="phh more" data-i="0">${AP.ic('camera', 22)}<b>Alle ${list.length} Fotos</b><small>Commons</small></button></div>`;
+          <button class="phh more" data-all="1" aria-label="Alle ${list.length} Fotos als Raster zeigen">${AP.ic('grid', 22)}<b>Alle ${list.length} Fotos</b><small>Wikipedia & Commons</small></button></div>`;
       } else {
         const n360 = list.filter((x) => x.kind === '360').length, nDr = list.filter((x) => x.kind === 'drone').length;
         box.innerHTML = `<div class="label">${AP.ic('camera', 16)} ${title}</div>
           <div class="ph-strip">${list.map((x, i) => `<button class="ph" data-i="${i}" title="${AP.esc(x.name)}"><img src="${AP.esc(x.thumb)}" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.parentNode.remove()">${badge(x)}</button>`).join('')}</div>
-          <p class="muted" style="font-size:11.5px;margin:6px 0 0">${[n360 && n360 + '× 360°', nDr && nDr + '× Drohne'].filter(Boolean).join(', ')}${n360 || nDr ? ' · ' : ''}Fotos von Leuten auf Wikimedia Commons (freie Lizenzen). Antippen zum Ansehen.</p>`;
+          <p class="muted" style="font-size:11.5px;margin:6px 0 0">${[n360 && n360 + '× 360°', nDr && nDr + '× Drohne'].filter(Boolean).join(', ')}${n360 || nDr ? ' · ' : ''}Freie Fotos von Wikipedia und Wikimedia Commons. Antippen zum Ansehen.</p>`;
       }
     };
-    box.onclick = (e) => { const b = e.target.closest('.ph, .phh'); if (b && list.length) S.openList(list, +b.dataset.i || 0); };
+    box.onclick = (e) => { const b = e.target.closest('.ph, .phh'); if (!b || !list.length) return; if (b.dataset.all) S.gallery(list, title); else S.openList(list, +b.dataset.i || 0); };
     // Fotos in der Nähe kommen schnell, 360° und Drohnen werden nachgereicht
-    const add = (arr) => { (arr || []).forEach((x) => { const d = Math.min(...lls.map((ll) => AP.dist(ll, x.ll))); if (d < (x.kind === '360' || x.kind === 'drone' ? 7000 : 3500)) m.set(x.id, Object.assign(x, { d })); }); render(); };
-    await Promise.all(lls.flatMap((ll) => [cNear(ll, 3000, 30).then(add), cSpecial(ll).then(add)])).catch(() => {});
+    const add = (arr) => { (arr || []).forEach((x) => { const d = Math.min(...lls.map((ll) => AP.dist(ll, x.ll))); if (d < (x.wp ? 6000 : x.kind === '360' || x.kind === 'drone' ? 7000 : 3500)) m.set(x.id, Object.assign(x, { d })); }); render(); };
+    await Promise.all(lls.flatMap((ll, i) => [cNear(ll, 3000, 40).then(add), cSpecial(ll).then(add), i < 3 ? wNear(ll, 6000).then(add) : null].filter(Boolean))).catch(() => {});
     if (!m.size && box.isConnected) box.innerHTML = '';
+  };
+
+  // Alle Fotos als Raster; Antippen öffnet das Bild im Betrachter
+  S.gallery = (list, title = 'Fotos') => {
+    AP.modal(`<div class="row" style="justify-content:space-between;margin-bottom:8px"><h2 style="margin:0">${AP.esc(title)} (${list.length})</h2><button class="icon-btn" data-close aria-label="Schliessen">${AP.ic('close')}</button></div>
+      <div class="ph-grid">${list.map((x, i) => `<button data-i="${i}" aria-label="${AP.esc(x.wp || x.name)}${x.who ? ', Foto: ' + AP.esc(x.who) : ''}"><img src="${AP.esc(x.thumb || x.th)}" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.parentNode.remove()"></button>`).join('')}</div>
+      <p class="muted" style="font-size:11.5px;margin:8px 0 0">Freie Fotos von Wikipedia und Wikimedia Commons. Urheber und Lizenz stehen beim Bild.</p>`, (c, close) => {
+      AP.$$('.ph-grid button', c).forEach((b) => (b.onclick = () => { close(); S.openList(list, +b.dataset.i); }));
+    });
   };
 
   // ---------- Vorschaubilder direkt auf der Karte (wie Google Maps / Earth) ----------
@@ -546,7 +638,7 @@
     const tok = ++tmTok;
     const c = g.getCenter(), ll = [c.lng, c.lat], b = g.getBounds();
     const r = Math.max(300, Math.min(10000, AP.dist(ll, [b.getEast(), b.getNorth()])));
-    await cNear(ll, r, 50);
+    await Promise.all([cNear(ll, r, 50), wNear(ll, Math.min(10000, Math.max(3000, r)))]);
     if (tok !== tmTok || !S.on) return;
     const W = g.getContainer().clientWidth, H = g.getContainer().clientHeight;
     const cand = [...cms.values()].filter((x) => x.th && b.contains(x.ll)).map((x) => ({ x, p: g.project(x.ll) }))

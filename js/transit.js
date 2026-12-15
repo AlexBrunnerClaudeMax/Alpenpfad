@@ -24,7 +24,7 @@
     if (!sec.journey) return null;
     const j = sec.journey;
     const cat = (j.category || '').toUpperCase();
-    const kind = /^(B|BUS|NFB|EXB|KB|BN|BP)$/.test(cat) ? 'bus' : /^(PB|GB|SL|FUN|CC|LB|SB|ASC)$/.test(cat) ? 'cab' : cat === 'BAT' ? 'cab' : 'train';
+    const kind = T.kind(cat);
     return { label: (j.category || '') + (j.number && !/^\d{3,}$/.test(j.number) ? j.number : ''), kind, to: j.to };
   }
   T.summarize = (c) => {
@@ -52,10 +52,28 @@
     return (d.connections || []).map(T.summarize);
   };
 
+  // Verkehrsmittel aus der Kategorie (Tram: T/TRAM/NFT, Metro: M, Schiff: BAT/FAE)
+  T.kind = (cat) => {
+    const c = String(cat || '').toUpperCase();
+    if (/^(B|BUS|NFB|EXB|KB|BN|BP|NB|EV)$/.test(c)) return 'bus';
+    if (/^(T|TRAM|NFT|M|MET)$/.test(c)) return 'tram';
+    if (/^(BAT|FAE|BAV|SCH)$/.test(c)) return 'boat';
+    if (/^(PB|GB|SL|FUN|CC|LB|SB|ASC|GO)$/.test(c)) return 'cab';
+    return 'train';
+  };
+  // Link in den SBB-Fahrplan (im Browser geprüft, Dez. 2026): mit Haltestellen-Nummer eindeutig, sonst per Name
   T.sbbLink = (from, to, date, time) => {
-    const q = new URLSearchParams({ von: from, nach: to });
-    if (date) q.set('datum', date);
-    if (time) q.set('zeit', time);
+    const nm = (x) => (typeof x === 'object' && x ? x.name : x) || '';
+    const id = (x) => (typeof x === 'object' && x && /^\d{7}$/.test(String(x.id || '')) ? String(x.id) : '');
+    const d = date instanceof Date ? AP.isoDate(date) : /^\d{4}-\d{2}-\d{2}$/.test(date || '') ? date : '';
+    const tm = /^\d{1,2}:\d{2}$/.test(time || '') ? time.padStart(5, '0') : '';
+    if (id(from) && id(to)) {
+      const q = `stops=${encodeURIComponent(nm(from) + '_I' + id(from))}~${encodeURIComponent(nm(to) + '_I' + id(to))}`;
+      return `https://www.sbb.ch/de?${q}${d ? '&day=' + d : ''}${tm ? '&time=' + tm.replace(':', '_') : ''}&moment=dep`;
+    }
+    const q = new URLSearchParams({ von: nm(from), nach: nm(to) });
+    if (d) q.set('datum', d);
+    if (tm) q.set('zeit', tm);
     return `https://www.sbb.ch/de?${q}`;
   };
 

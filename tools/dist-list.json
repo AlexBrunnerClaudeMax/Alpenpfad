@@ -1,0 +1,11 @@
+{
+  "_info": "Was in die Web-App (dist/, Cloud-ZIP, Capacitor) gehört. handy.html und die Einzeldatei sind nur für den lokalen PC-Server und bleiben draussen. Gelesen von tools/build-dist.mjs und verify-all.ps1.",
+  "rootFiles": ["index.html", "download.html", "Online-QR-Code.html", "manifest.webmanifest", "sw.js", "robots.txt", "sitemap.xml"],
+  "optionalRootFiles": [],
+  "css": ["css/app.css"],
+  "vendor": ["vendor/maplibre-gl.js", "vendor/maplibre-gl.css", "vendor/anthropic.js", "vendor/qrcode.js"],
+  "extraJs": ["js/tilework.js"],
+  "dataExclude": ["atlas.json"],
+  "dirs": ["icons"],
+  "legacy": ["js/aiAssistant.js", "js/api.js", "js/config.js", "js/elevation.js", "js/export.js", "js/home.js", "js/hutDetails.js", "js/i18n.js", "js/liveTracker.js", "js/map3d.js", "js/packlist.js", "js/panorama.js", "js/pois.js", "js/router.js", "js/safety.js", "js/skiMode.js", "js/storage.js", "js/swissAtlas.js", "js/wxLayers.js", "css/styles.css", "data/atlas.json", "manifest.json", "AlpenPfad-Handy-App.html"]
+}

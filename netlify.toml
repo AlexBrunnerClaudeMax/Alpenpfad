@@ -1,20 +1,29 @@
 "$schema" = "https://open-api.netlify.com/netlify.schema.json"
 
+# AlpenPfad Schweiz 3.12 - ausgeliefert wird nur der saubere Ordner dist/ (siehe verify-all.ps1),
+# ohne Skripte, Archive oder Werkzeuge. Die KI-Funktion liegt in netlify/functions/ai.mjs.
 [build]
-  publish = "."
+  publish = "dist"
+  command = "node tools/build-dist.mjs"
 
 [functions]
   directory = "netlify/functions"
   node_bundler = "esbuild"
 
-# Service Worker, Manifest & Startseite nie dauerhaft cachen, damit App-Updates sofort ankommen!
+# Altes Manifest auf das eine gültige Manifest umleiten
+[[redirects]]
+  from = "/manifest.json"
+  to = "/manifest.webmanifest"
+  status = 301
+
+# Service Worker, Manifest und Startseite nie lange cachen, damit Updates sofort ankommen
 [[headers]]
   for = "/sw.js"
   [headers.values]
   Cache-Control = "no-cache, no-store, must-revalidate"
 
 [[headers]]
-  for = "/manifest.json"
+  for = "/manifest.webmanifest"
   [headers.values]
   Cache-Control = "no-cache, must-revalidate"
   Content-Type = "application/manifest+json; charset=utf-8"
@@ -25,20 +34,49 @@
   Cache-Control = "no-cache, must-revalidate"
 
 [[headers]]
+  for = "/"
+  [headers.values]
+  Cache-Control = "no-cache, must-revalidate"
+
+[[headers]]
+  for = "/js/*"
+  [headers.values]
+  Cache-Control = "no-cache"
+
+[[headers]]
+  for = "/css/*"
+  [headers.values]
+  Cache-Control = "no-cache"
+
+[[headers]]
   for = "/data/*"
   [headers.values]
   Cache-Control = "public, max-age=86400, stale-while-revalidate=86400"
+
+[[headers]]
+  for = "/vendor/*"
+  [headers.values]
+  Cache-Control = "public, max-age=604800"
 
 [[headers]]
   for = "/icons/*"
   [headers.values]
   Cache-Control = "public, max-age=604800"
 
-# Globale Sicherheits-Header fuer Produktion (HTTPS PWA)
+[[headers]]
+  for = "/api/*"
+  [headers.values]
+  Cache-Control = "no-store"
+
+# Sicherheits-Header. Die CSP erlaubt genau die Dienste, die die App nutzt:
+# Karten (swisstopo, Mapterhorn, OpenSnowMap, Panoramax, Mapillary), Wetter (Open-Meteo, MeteoSchweiz, RainViewer),
+# ÖV (transport.opendata.ch), Lawinen (SLF), Routen (BRouter), Fotos (Wikimedia, Wikipedia), KI (Pollinations, Anthropic),
+# Webcam-Vorschau (Roundshot) und Google-Street-View nur als eingebettete Seite mit eigenem Schlüssel.
 [[headers]]
   for = "/*"
   [headers.values]
   X-Content-Type-Options = "nosniff"
   X-Frame-Options = "SAMEORIGIN"
   Referrer-Policy = "strict-origin-when-cross-origin"
-  Permissions-Policy = "geolocation=(self), accelerometer=(self), gyroscope=(self), magnetometer=(self)"
+  Permissions-Policy = "geolocation=(self), accelerometer=(self), gyroscope=(self), magnetometer=(self), screen-wake-lock=(self), camera=(), microphone=(), payment=()"
+  Content-Security-Policy = "default-src 'self'; script-src 'self'; worker-src 'self' blob:; child-src 'self' blob:; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https:; font-src 'self' data:; manifest-src 'self'; media-src 'self' blob: https:; connect-src 'self' https://api.open-meteo.com https://*.open-meteo.com https://transport.opendata.ch https://api3.geo.admin.ch https://wmts.geo.admin.ch https://wms.geo.admin.ch https://vectortiles.geo.admin.ch https://data.geo.admin.ch https://tiles.mapterhorn.com https://tiles.opensnowmap.org https://aws.slf.ch https://api.rainviewer.com https://tilecache.rainviewer.com https://brouter.de https://api.panoramax.xyz https://*.panoramax.xyz https://panoramax.openstreetmap.fr https://panoramax.ign.fr https://commons.wikimedia.org https://upload.wikimedia.org https://*.wikipedia.org https://tiles.mapillary.com https://graph.mapillary.com https://text.pollinations.ai https://api.anthropic.com; frame-src https://www.google.com https://*.roundshot.com; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'self'; upgrade-insecure-requests"

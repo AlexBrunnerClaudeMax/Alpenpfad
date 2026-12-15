@@ -3,11 +3,14 @@
   'use strict';
   const AP = (window.AP = window.AP || {});
   AP.isApk = location.host === 'appassets.androidplatform.net';
-  AP.VERSION = '3.8.0';
+  AP.VERSION = '3.13.0';
 
   AP.$ = (sel, root = document) => root.querySelector(sel);
   AP.$$ = (sel, root = document) => Array.from(root.querySelectorAll(sel));
   AP.esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  // Nur echte Web-Adressen als Link zulassen (kein javascript:, data: usw.)
+  AP.safeUrl = (u) => { const s = String(u || '').trim(); return /^https?:\/\/[^\s"'<>]+$/i.test(s) ? s : ''; };
+  AP.extA = (u, html, cls = '') => { const s = AP.safeUrl(u); return s ? `<a${cls ? ` class="${cls}"` : ''} href="${AP.esc(s)}" target="_blank" rel="noopener noreferrer">${html}</a>` : ''; };
 
   // ---------- Formatierung ----------
   AP.fmtMin = (min) => {
@@ -30,6 +33,16 @@
   AP.isoDate = (d) => {
     const x = new Date(d);
     return `${x.getFullYear()}-${String(x.getMonth() + 1).padStart(2, '0')}-${String(x.getDate()).padStart(2, '0')}`;
+  };
+
+  // Schweizer Ortszeit, unabhängig von der Zeitzone des Geräts: { date: 'JJJJ-MM-TT', hr, iso: 'JJJJ-MM-TTTHH:MM' }
+  const zrhFmt = typeof Intl !== 'undefined' ? new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Zurich', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }) : null;
+  AP.zrh = (d = new Date()) => {
+    const x = new Date(d);
+    if (!zrhFmt) return { date: AP.isoDate(x), hr: x.getHours(), iso: `${AP.isoDate(x)}T${String(x.getHours()).padStart(2, '0')}:${String(x.getMinutes()).padStart(2, '0')}` };
+    const p = Object.fromEntries(zrhFmt.formatToParts(x).map((o) => [o.type, o.value]));
+    const hr = +p.hour % 24;
+    return { date: `${p.year}-${p.month}-${p.day}`, hr, iso: `${p.year}-${p.month}-${p.day}T${String(hr).padStart(2, '0')}:${p.minute}` };
   };
 
   // ---------- Geo ----------
@@ -62,7 +75,13 @@
   };
 
   // ---------- Netzwerk mit Cache ----------
-  const mem = new Map();
+  const mem = new Map(), pend = new Map();
+  // Open-Meteo: höchstens 2 Anfragen gleichzeitig, nach HTTP 429 eine Minute Pause (statt die Fehlerflut weiter anzuheizen)
+  const lanes = { meteo: { max: 2, run: 0, q: [], gap: 120, last: 0, block: 0 } };
+  const laneOf = (url) => (/^https:\/\/[a-z-]*api\.open-meteo\.com\//.test(url) ? lanes.meteo : null);
+  const slot = (L) => new Promise((res) => { const go = () => { if (L.run < L.max) { L.run++; const w = Math.max(0, L.last + L.gap - Date.now()); L.last = Date.now() + w; setTimeout(res, w); } else L.q.push(go); }; go(); });
+  const free = (L) => { L.run--; const n = L.q.shift(); if (n) n(); };
+  AP.fetchStats = { meteo: 0, meteo429: 0 };
   AP.fetchJSON = async (url, { ttl = 0, timeout = 15000, init } = {}) => {
     const key = url + (init?.body ? '|' + init.body : '');
     if (ttl) {
@@ -73,19 +92,33 @@
         if (raw) { const o = JSON.parse(raw); if (Date.now() - o.t < ttl) { mem.set(key, o); return o.v; } }
       } catch {}
     }
-    const ctl = new AbortController();
-    const to = setTimeout(() => ctl.abort(), timeout);
-    try {
-      const r = await fetch(url, { ...(init || {}), signal: ctl.signal });
-      if (!r.ok) throw new Error('HTTP ' + r.status);
-      const v = await r.json();
-      if (ttl) {
-        const o = { t: Date.now(), v };
-        mem.set(key, o);
-        try { sessionStorage.setItem('c_' + key, JSON.stringify(o)); } catch {}
+    // Gleiche Anfrage läuft schon: auf deren Antwort warten statt doppelt laden
+    if (pend.has(key)) return pend.get(key);
+    const job = (async () => {
+      const L = laneOf(url);
+      if (L) {
+        if (Date.now() < L.block) throw Object.assign(new Error('HTTP 429'), { status: 429 });
+        await slot(L);
+        if (Date.now() < L.block) { free(L); throw Object.assign(new Error('HTTP 429'), { status: 429 }); }
       }
-      return v;
-    } finally { clearTimeout(to); }
+      const ctl = new AbortController();
+      const to = setTimeout(() => ctl.abort(), timeout);
+      try {
+        if (L) AP.fetchStats.meteo++;
+        const r = await fetch(url, { ...(init || {}), signal: ctl.signal });
+        if (r.status === 429 && L) { AP.fetchStats.meteo429++; L.block = Date.now() + 60e3; }
+        if (!r.ok) throw Object.assign(new Error('HTTP ' + r.status), { status: r.status });
+        const v = await r.json();
+        if (ttl) {
+          const o = { t: Date.now(), v };
+          mem.set(key, o);
+          try { sessionStorage.setItem('c_' + key, JSON.stringify(o)); } catch {}
+        }
+        return v;
+      } finally { clearTimeout(to); if (L) free(L); }
+    })();
+    pend.set(key, job);
+    try { return await job; } finally { pend.delete(key); }
   };
 
   // ---------- Ereignisse ----------
@@ -97,12 +130,15 @@
 
   // ---------- Toast & Modal ----------
   let toastT;
-  AP.toast = (msg, ms = 2600) => {
+  // onTap nur für genau diesen Hinweis; jeder neue Hinweis und das Ausblenden setzen den Klick zurück
+  AP.toast = (msg, ms = 2600, onTap) => {
     const t = AP.$('#toast');
     t.textContent = msg;
+    t.onclick = onTap ? () => { t.onclick = null; t.classList.add('hidden'); onTap(); } : null;
+    t.classList.toggle('tappable', !!onTap);
     t.classList.remove('hidden');
     clearTimeout(toastT);
-    toastT = setTimeout(() => t.classList.add('hidden'), ms);
+    toastT = setTimeout(() => { t.classList.add('hidden'); t.onclick = null; t.classList.remove('tappable'); }, ms);
   };
   AP.modal = (html, onMount) => {
     const m = AP.$('#modal'), c = AP.$('#modalCard');
@@ -112,11 +148,26 @@
     const close = () => { m.classList.add('hidden'); c.innerHTML = ''; document.removeEventListener('keydown', esc); };
     document.addEventListener('keydown', esc);
     m.onclick = (e) => { if (e.target === m) close(); };
-    AP.$$('[data-close]', c).forEach((b) => (b.onclick = close));
+    AP.$$('[data-close]', c).forEach((b) => { b.onclick = close; if (!b.getAttribute('aria-label') && !b.textContent.trim()) b.setAttribute('aria-label', 'Schliessen'); });
     onMount && onMount(c, close);
     return close;
   };
+  // Teilen: Link auf die App (aus der Einzeldatei: auf die Online-Version)
+  AP.appUrl = () => (/^https?:$/.test(location.protocol) ? location.origin + location.pathname : 'https://alexbrunnerclaudemax.github.io/Alpenpfad/');
+  AP.share = (title, hash) => {
+    const url = AP.appUrl() + hash;
+    if (navigator.share) return navigator.share({ title: title || 'AlpenPfad', url }).catch(() => {});
+    (navigator.clipboard?.writeText(url) || Promise.reject()).then(() => AP.toast('Link kopiert'), () => AP.toast(url, 6000));
+  };
   AP.haptic = (ms = 8) => { try { navigator.vibrate && navigator.vibrate(ms); } catch {} };
+  // Chip-Leisten: dezenter Verlauf rechts, solange es seitlich weitergeht
+  const chipMore = (c) => c.classList.toggle('more', c.scrollWidth > c.clientWidth + 4 && c.scrollLeft + c.clientWidth < c.scrollWidth - 4);
+  AP.chipHints = () => document.querySelectorAll('.chips').forEach(chipMore);
+  document.addEventListener('scroll', (e) => { if (e.target?.classList?.contains('chips')) chipMore(e.target); }, true);
+  let chipRaf = 0;
+  const chipObs = () => { if (!chipRaf) chipRaf = requestAnimationFrame(() => { chipRaf = 0; AP.chipHints(); }); };
+  if (typeof MutationObserver !== 'undefined') document.addEventListener('DOMContentLoaded', () => { const ps = document.getElementById('panelScroll'); if (ps) new MutationObserver(chipObs).observe(ps, { childList: true, subtree: true }); });
+  addEventListener('resize', chipObs);
 
   // ---------- Panel (Blatt) ----------
   AP.panel = {
@@ -159,6 +210,13 @@
       grip.addEventListener('pointermove', (e) => move(e.clientY));
       grip.addEventListener('pointerup', (e) => end(e.clientY));
       grip.addEventListener('pointercancel', (e) => end(e.clientY));
+      // Tastatur: Enter/Leertaste wechselt die Grösse, Pfeile hoch/runter
+      grip.addEventListener('keydown', (e) => {
+        const order = ['peek', 'half', 'full'], i = order.indexOf(p.dataset.snap);
+        if (e.key === 'ArrowUp') { e.preventDefault(); AP.panel.set(order[Math.min(2, i + 1)]); }
+        else if (e.key === 'ArrowDown') { e.preventDefault(); AP.panel.set(order[Math.max(0, i - 1)]); }
+        else if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); AP.panel.set(order[(i + 1) % 3]); }
+      });
       // Am Inhalt ziehen: nach oben vergrössern, ganz oben nach unten verkleinern
       scroll.addEventListener('touchstart', (e) => { fromScroll = window.innerWidth < 900; startY = e.touches[0].clientY; }, { passive: true });
       scroll.addEventListener('touchmove', (e) => {

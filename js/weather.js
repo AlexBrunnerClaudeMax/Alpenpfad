@@ -57,6 +57,13 @@
     return { hours: sameDay.length ? sameDay : hours, sunrise: d.daily?.sunrise?.[0], sunset: d.daily?.sunset?.[0], uv: d.daily?.uv_index_max?.[0] };
   };
 
+  // Gewitterrisiko aus Wettercode (95–99 = Gewitter) und CAPE (Energie für aufsteigende Luft, J/kg)
+  W.thunder = (hours) => {
+    const code = hours.some((h) => h.code >= 95);
+    const cape = Math.max(0, ...hours.map((h) => h.cape || 0));
+    const lvl = code || cape >= 1500 ? 3 : cape >= 800 ? 2 : cape >= 300 ? 1 : 0;
+    return { lvl, cape: Math.round(cape), code, text: ['gering', 'leicht erhöht', 'erhöht', 'hoch'][lvl] };
+  };
   // Einschätzung für das Zeitfenster der Wanderung
   W.verdict = (hours, fromHr, toHr) => {
     const win = hours.filter((h) => h.hr >= fromHr && h.hr <= toHr);
@@ -81,14 +88,13 @@
     const base = {
       latitude: ll[1].toFixed(3), longitude: ll[0].toFixed(3), timezone: 'Europe/Zurich',
       current: 'temperature_2m,apparent_temperature,weather_code,wind_speed_10m,wind_gusts_10m,wind_direction_10m,precipitation,is_day,snow_depth',
-      hourly: 'temperature_2m,apparent_temperature,precipitation,precipitation_probability,weather_code,wind_speed_10m,wind_gusts_10m,wind_direction_10m,freezing_level_height,snowfall,sunshine_duration,is_day,cloud_cover,cloud_cover_low,visibility',
+      hourly: 'temperature_2m,apparent_temperature,precipitation,precipitation_probability,weather_code,wind_speed_10m,wind_gusts_10m,wind_direction_10m,freezing_level_height,snowfall,sunshine_duration,is_day,cloud_cover,cloud_cover_low,visibility,cape,wind_speed_700hPa,wind_direction_700hPa',
       daily: 'weather_code,temperature_2m_max,temperature_2m_min,precipitation_sum,precipitation_probability_max,wind_gusts_10m_max,sunrise,sunset,sunshine_duration,snowfall_sum,uv_index_max',
       forecast_days: 16
     };
     if (Number.isFinite(ele)) base.elevation = Math.round(ele);
     const q = new URLSearchParams(base);
     const qs = new URLSearchParams({ ...base, models: 'meteoswiss_icon_seamless', forecast_days: 5 });
-    delete base.current;
     const [g, ch] = await Promise.all([
       AP.fetchJSON(`${OM}?${q}`, { ttl: 20 * 60e3 }),
       AP.fetchJSON(`${OM}?${qs}`, { ttl: 20 * 60e3 }).catch(() => null)
@@ -108,7 +114,7 @@
     return {
       model: ch ? 'MeteoSchweiz ICON-CH (1–2 km), ab Tag 6 globales Modell' : 'Open-Meteo (bestes verfügbares Modell)',
       cur,
-      hours: h.time.map((t, i) => ({ t, hr: +t.slice(11, 13), day: t.slice(0, 10), temp: h.temperature_2m[i], prec: h.precipitation[i], pp: h.precipitation_probability[i], code: h.weather_code[i], wind: h.wind_speed_10m[i], gust: h.wind_gusts_10m[i], fl: h.freezing_level_height[i], snow: h.snowfall[i], sun: h.sunshine_duration?.[i], day1: h.is_day?.[i], feel: h.apparent_temperature?.[i], wdir: h.wind_direction_10m?.[i], cc: h.cloud_cover?.[i], ccl: h.cloud_cover_low?.[i], vis: h.visibility?.[i] })),
+      hours: h.time.map((t, i) => ({ t, hr: +t.slice(11, 13), day: t.slice(0, 10), temp: h.temperature_2m[i], prec: h.precipitation[i], pp: h.precipitation_probability[i], code: h.weather_code[i], wind: h.wind_speed_10m[i], gust: h.wind_gusts_10m[i], fl: h.freezing_level_height[i], snow: h.snowfall[i], sun: h.sunshine_duration?.[i], day1: h.is_day?.[i], feel: h.apparent_temperature?.[i], wdir: h.wind_direction_10m?.[i], cc: h.cloud_cover?.[i], ccl: h.cloud_cover_low?.[i], vis: h.visibility?.[i], cape: h.cape?.[i], w700: h.wind_speed_700hPa?.[i], d700: h.wind_direction_700hPa?.[i] })),
       days: d.time.map((t, i) => ({ date: t, code: d.weather_code[i], tmax: d.temperature_2m_max[i], tmin: d.temperature_2m_min[i], prec: d.precipitation_sum[i], pp: d.precipitation_probability_max[i], gust: d.wind_gusts_10m_max[i], sunrise: d.sunrise[i], sunset: d.sunset[i], sun: d.sunshine_duration?.[i], snow: d.snowfall_sum?.[i], uv: d.uv_index_max?.[i] }))
     };
   };
@@ -159,12 +165,20 @@
   // ---------- Regen: Radar (letzte 2 Stunden) + Prognose (48 h) ----------
   const R = (AP.radar = { on: false, frames: [], idx: 0, timer: null });
   // Feineres Raster (ca. 9 x 9 km) als vorher (15 km); Abfrage in Teilen, damit die Adresse kurz bleibt
-  const GRID = { w: 5.8, e: 10.6, s: 45.75, n: 47.85, dx: 0.12, dy: 0.084 };
+  // Grobraster 7 x 5 = 35 Punkte in einer einzigen Anfrage (vorher 41 x 26 = 1066 Punkte in 6 Anfragen -> HTTP 429).
+  // Dazwischen wird weich (bilinear) interpoliert. 15 Minuten im Speicher und in der Sitzung gemerkt.
+  const GRID = { w: 5.8, e: 10.6, s: 45.75, n: 47.85, dx: 0.8, dy: 0.525 };
   const IMG_ID = 'fc-img';
   let gridCache = null;
 
   async function loadGrid() {
-    if (gridCache && Date.now() - gridCache.t < 45 * 60e3) return gridCache;
+    if (gridCache && Date.now() - gridCache.t < 15 * 60e3) return gridCache;
+    if (gridLoading) return gridLoading;
+    gridLoading = loadGrid2().finally(() => { gridLoading = null; });
+    return gridLoading;
+  }
+  let gridLoading = null;
+  async function loadGrid2() {
     const lats = [], lons = [];
     const nx = Math.round((GRID.e - GRID.w) / GRID.dx) + 1, ny = Math.round((GRID.n - GRID.s) / GRID.dy) + 1;
     for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) { lats.push((GRID.n - j * GRID.dy).toFixed(2)); lons.push((GRID.w + i * GRID.dx).toFixed(2)); }
@@ -173,8 +187,8 @@
     const params = (la, lo, model) => new URLSearchParams({ latitude: la.join(','), longitude: lo.join(','), hourly: 'precipitation,snowfall', forecast_hours: 48, timezone: 'UTC', ...(model ? { models: model } : {}) });
     const one = async ([la, lo]) => {
       let d;
-      try { d = await AP.fetchJSON(`${OM}?${params(la, lo, 'meteoswiss_icon_seamless')}`, { timeout: 25000 }); }
-      catch { d = await AP.fetchJSON(`${OM}?${params(la, lo, '')}`, { timeout: 25000 }); }
+      try { d = await AP.fetchJSON(`${OM}?${params(la, lo, 'meteoswiss_icon_seamless')}`, { timeout: 25000, ttl: 15 * 60e3 }); }
+      catch (e) { if (e?.status === 429) throw e; d = await AP.fetchJSON(`${OM}?${params(la, lo, '')}`, { timeout: 25000, ttl: 15 * 60e3 }); }
       return Array.isArray(d) ? d : [d];
     };
     const arr = (await Promise.all(parts.map(one))).flat();

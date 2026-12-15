@@ -214,7 +214,7 @@ h3 .ic { color: var(--accent); }
 .mk.start { background: #16A34A; }
 .mk.end { background: #DC2626; }
 .mk.num { background: var(--accent); }
-.mk.num.sel { transform: scale(1.18); background: var(--ink); }
+.mk.num.sel { scale: 1.25; background: #0F3D2E; z-index: 3; box-shadow: 0 0 0 4px rgba(15,61,46,0.25), 0 3px 10px rgba(0,0,0,0.3); }
 .mk.me { width: 20px; height: 20px; background: #2563EB; border-width: 3px; box-shadow: 0 0 0 8px rgba(37,99,235,0.2); }
 .wx-pin { display: flex; align-items: center; gap: 6px; padding: 4px 10px 4px 4px; border-radius: 999px; background: #fff; color: #111; box-shadow: 0 4px 14px rgba(0,0,0,0.28); font-weight: 800; font-size: 14px; white-space: nowrap; }
 .wx-pin .wxi { width: 30px; height: 30px; }
@@ -668,3 +668,135 @@ body.sv-open .searchbar, body.sv-open .map-ctrls, body.sv-open .panel, body.sv-o
 .ph-pin em { position: absolute; left: 50%; top: -9px; transform: translateX(-50%); font-style: normal; font-size: 9.5px; font-weight: 800; color: #fff; background: var(--c); padding: 1px 5px; border-radius: 6px; white-space: nowrap; }
 .ph-pin:active { transform: scale(0.94); }
 @keyframes pinIn { from { opacity: 0; transform: scale(0.6) translateY(6px); } }
+
+/* 3.9: Entdecken mit Karte verbunden, Schnee jetzt */
+.tcard.hl { border-color: #0F3D2E; box-shadow: 0 0 0 2px rgba(15,61,46,0.18); }
+.tcard.flash { animation: flash 1.2s ease-out; }
+@keyframes flash { 0%, 40% { box-shadow: 0 0 0 4px rgba(22,163,74,0.45); } 100% { box-shadow: none; } }
+.snow-now { display: flex; align-items: center; gap: 10px; width: 100%; text-align: left; margin-top: 12px; padding: 10px 12px; border-radius: 16px; background: linear-gradient(135deg, #EFF6FF, #E0F2FE); border: 1.5px solid #BAE6FD; color: var(--ink); }
+.snow-now .sn-ic { width: 38px; height: 38px; border-radius: 12px; background: #fff; color: #0369A1; display: grid; place-items: center; flex: none; }
+.snow-now small { display: block; font-size: 12.5px; color: var(--ink-2); margin-top: 1px; }
+.snow-now .sn-go { color: #0369A1; font-weight: 750; font-size: 12.5px; display: inline-flex; gap: 3px; align-items: center; white-space: nowrap; }
+.src-note { margin-top: 16px; } .src-note summary { cursor: pointer; font-size: 13px; } .src-note p { font-size: 12.5px; }
+
+/* ===== 3.10: Legende auf der Karte (Schnee) ===== */
+.map-leg { position: fixed; z-index: 6; left: 10px; top: calc(66px + var(--safe-t)); width: 214px; padding: 8px 10px 7px; border-radius: 14px; background: rgba(255,255,255,.94); box-shadow: 0 4px 16px rgba(15,23,42,.16); font-size: 12px; color: #0F172A; }
+.map-leg .ml-head { display: flex; align-items: center; justify-content: space-between; gap: 6px; }
+.map-leg .ml-head b { display: inline-flex; align-items: center; gap: 5px; font-size: 13px; }
+.map-leg .ml-head button { border: 0; background: #F1F5F9; border-radius: 50%; width: 24px; height: 24px; display: grid; place-items: center; color: #334155; }
+.map-leg .ml-bar { height: 8px; border-radius: 4px; margin: 7px 0 3px; }
+.map-leg .ml-scale { display: flex; justify-content: space-between; font-size: 10px; color: #475569; }
+.map-leg small { display: block; margin-top: 3px; color: #64748B; font-size: 10.5px; }
+body:has(#snowLeg) .maplibregl-ctrl-scale { display: none; }
+body[data-snap="full"] .map-leg { display: none; }
+/* 3.10: Touren im Kartenausschnitt */
+.area-chip { white-space: nowrap; position: fixed; z-index: 6; left: 50%; transform: translateX(-50%); top: calc(66px + var(--safe-t)); display: inline-flex; align-items: center; gap: 6px; padding: 8px 14px; border: 0; border-radius: 999px; background: #fff; color: #0F3D2E; font-weight: 700; font-size: 13.5px; box-shadow: 0 4px 16px rgba(15,23,42,.18); }
+.area-chip.on { background: #0F3D2E; color: #fff; }
+.area-chip[hidden] { display: none; }
+body[data-snap="full"] .area-chip { display: none; }
+body:has(#snowLeg) .area-chip { top: calc(150px + var(--safe-t)); }
+@media (min-width: 900px) { .area-chip { left: calc(var(--panel-w) + 50% - var(--panel-w) / 2); } }
+
+/* 3.10: Skigebiete in der Liste */
+.tcard .t-rank { display: inline-grid; place-items: center; min-width: 22px; height: 22px; margin-right: 7px; padding: 0 5px; border-radius: 11px; background: #0369A1; color: #fff; font-size: 12px; font-weight: 800; vertical-align: 2px; }
+.ski-snow { display: flex; align-items: center; gap: 6px; margin-top: 6px; padding: 6px 9px; border-radius: 10px; background: #EFF6FF; color: #1E3A8A; font-size: 13px; }
+.ski-snow .ic { color: #2563EB; }
+
+/* ---------- 3.12 ---------- */
+/* Norden-Knopf: unsichtbar statt weg, damit die anderen Knöpfe nicht springen */
+.map-btn.off { opacity: 0; pointer-events: none; visibility: hidden; }
+.toast.tappable { cursor: pointer; text-decoration: underline; text-underline-offset: 3px; }
+.icon-btn { width: 40px; height: 40px; border-radius: 12px; display: grid; place-items: center; background: var(--chip); color: var(--ink); flex: none; }
+.icon-btn:active { transform: scale(0.95); }
+.linkish { background: none; border: 0; padding: 0; color: inherit; font: inherit; display: block; min-width: 0; cursor: pointer; }
+.linkish small { display: block; color: var(--ink-2); font-size: 12.5px; }
+.notice.ok { background: #E7F6EC; color: #14532D; }
+.btn.on { background: var(--accent-soft); border-color: var(--accent); color: var(--ink); }
+.switch-row { display: flex; align-items: center; gap: 12px; padding: 12px 14px; margin-top: 10px; border-radius: 14px; background: var(--card, #fff); border: 1px solid var(--line); cursor: pointer; }
+.switch-row input { width: 22px; height: 22px; accent-color: var(--accent); flex: none; }
+.switch-row span { flex: 1; }
+.switch-row small { display: block; color: var(--ink-2); font-size: 12.5px; }
+.cta-space { height: 84px; }
+.off-route { animation: offPulse 1.6s ease-in-out infinite; }
+@keyframes offPulse { 50% { box-shadow: 0 0 0 4px rgba(220, 38, 38, 0.25); } }
+@media (prefers-reduced-motion: reduce) { .off-route { animation: none; } }
+/* Packliste: Löschen und genug Platz unter dem schwebenden Knopf */
+.pack-row { display: flex; align-items: center; gap: 6px; border-top: 1px solid var(--line); }
+.pack-row:first-child { border-top: none; }
+.pack-row .pack-item { flex: 1; border-top: none; }
+.pack-del { width: 34px; height: 34px; border-radius: 10px; display: grid; place-items: center; color: var(--ink-3); flex: none; }
+.pack-del:hover, .pack-del:focus-visible { background: var(--chip); color: var(--danger, #B91C1C); }
+.pack-add { margin-bottom: 96px; }
+/* Merkliste */
+.fav-row { display: flex; align-items: center; gap: 8px; }
+.fav-row > :first-child { flex: 1; min-width: 0; }
+/* Legenden auf der Karte */
+.ov-leg { width: 236px; max-height: calc(100dvh - 260px); overflow: auto; }
+body:has(#snowLeg) .ov-leg { top: calc(66px + var(--safe-t) + 118px); }
+body:has(#ovLeg) .maplibregl-ctrl-scale { display: none; }
+.leg-box + .leg-box { margin-top: 8px; padding-top: 8px; border-top: 1px solid #E2E8F0; }
+.leg-box > b { display: block; font-size: 12px; margin: 5px 0 4px; }
+.leg-row { display: flex; flex-wrap: wrap; gap: 4px 10px; }
+.leg-row span { display: inline-flex; align-items: center; gap: 5px; font-size: 11.5px; }
+.leg-row i { width: 14px; height: 10px; border-radius: 3px; display: inline-block; border: 1px solid rgba(0,0,0,0.12); }
+.leg-row i.ln { height: 3px; border: 0; border-radius: 2px; }
+.leg-row i.ln.dash { background: repeating-linear-gradient(90deg, #139800 0 4px, transparent 4px 7px) !important; }
+@media (min-width: 900px) {
+  .map-leg { left: calc(var(--panel-w) + 24px); top: 74px; }
+  body:has(#snowLeg) .ov-leg { top: calc(74px + 118px); }
+  .maplibregl-ctrl-top-left { left: calc(var(--panel-w) + 20px); top: 70px; }
+  .maplibregl-ctrl-bottom-left { left: calc(var(--panel-w) + 20px); }
+  body:has(.map-leg) .maplibregl-ctrl-top-left { display: none; }
+}
+@media (max-width: 899px) {
+  /* Bottom-Sheet: Attribution oben rechts unter den Knöpfen statt unter dem Blatt */
+  .maplibregl-ctrl-bottom-right { bottom: auto; top: calc(72px + var(--safe-t)); right: 64px; }
+  .maplibregl-ctrl-bottom-right .maplibregl-ctrl-attrib.maplibregl-compact { margin: 0; }
+}
+/* Lawinen */
+.ava-n { border-radius: 14px; display: grid; place-items: center; font-weight: 900; flex: none; }
+.ava-prob { padding: 8px 0; border-top: 1px solid var(--line); }
+.ava-prob:first-of-type { border-top: none; }
+.ava-prob b { font-size: 14px; }
+.ava-per { display: flex; gap: 16px; margin-top: 10px; }
+.ava-per span { display: inline-flex; align-items: center; gap: 8px; font-weight: 650; font-size: 13.5px; }
+.ava-per .ava-n { border-radius: 8px; }
+.ava-more { margin-top: 8px; }
+.ava-more summary { cursor: pointer; font-weight: 650; font-size: 13.5px; color: var(--ink-2); padding: 6px 0; }
+.ava-stand { margin: 10px 0 0; font-size: 12.5px; }
+/* Schnellwahl im 420-px-Panel: 2 x 2 statt abgeschnitten */
+.qtiles { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.qtiles b { white-space: normal; overflow: visible; line-height: 1.2; }
+/* Hinweis, dass Chip-Leisten seitlich weitergehen */
+.chips.more { -webkit-mask-image: linear-gradient(90deg, #000 calc(100% - 36px), transparent); mask-image: linear-gradient(90deg, #000 calc(100% - 36px), transparent); }
+/* Offline */
+.off-prog .progress i { transition: width 0.2s; }
+/* Webcam-Vorschau */
+.cam-prev { position: relative; border-radius: 14px; overflow: hidden; background: #0F172A; aspect-ratio: 16 / 9; margin: 10px 0; }
+.cam-prev img, .cam-prev iframe { width: 100%; height: 100%; object-fit: cover; border: 0; display: block; }
+.cam-prev .cam-fb { position: absolute; inset: 0; display: grid; place-items: center; color: #E2E8F0; text-align: center; padding: 16px; font-size: 13.5px; }
+/* Notruf */
+.sos-pos { font-variant-numeric: tabular-nums; }
+.sos-pos .num { font-size: 15px; }
+.sos-src { display: inline-flex; align-items: center; gap: 6px; font-size: 12.5px; font-weight: 700; padding: 3px 8px; border-radius: 8px; }
+.sos-src.gps { background: #E7F6EC; color: #14532D; }
+.sos-src.old, .sos-src.ctr { background: var(--warn-soft); color: #7C2D12; }
+/* Foto-Galerie */
+.ph-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(110px, 1fr)); gap: 6px; }
+.ph-grid button { aspect-ratio: 1; border-radius: 10px; overflow: hidden; padding: 0; background: var(--chip); }
+.ph-grid img { width: 100%; height: 100%; object-fit: cover; display: block; }
+/* Halb offenes Blatt: der untere Teil liegt unter der Tableiste. Genug Platz, damit die letzten Knöpfe hochgescrollt werden können. */
+@media (max-width: 899px) { .panel[data-snap='half'] .panel-scroll { padding-bottom: calc(var(--full) * 0.45 + 28px); } }
+/* Deaktivierte Hauptknöpfe gut lesbar statt blass weiss */
+.btn.primary[disabled] { background: var(--chip); color: var(--ink-2); box-shadow: none; opacity: 1; }
+.btn[disabled] { opacity: 0.6; }
+.plan-hint { background: var(--accent-soft); color: var(--ink); border-radius: 12px; padding: 10px 12px; font-size: 13.5px; font-weight: 600; }
+.panel .grip, #panelGrip { touch-action: none; cursor: grab; }
+.line-badge.boat { background: #1D4ED8; color: #fff; }
+.card.mini.warn { background: var(--warn-soft); }
+.card.mini span.muted { display: block; margin-top: 2px; }
+
+/* 3.12: Eingabefelder und Zeilen nie hinter dem schwebenden Knopf (Fokus, Tastatur, Scrollen) */
+#panelScroll:has(.sticky-cta) { scroll-padding-bottom: 100px; }
+.map-btn[hidden] { display: none !important; }
+#btnSki.on { background: #0B5CAD; color: #fff; }
