@@ -15,23 +15,39 @@
     add('Basis', 'Rucksack');
     add('Basis', `Wasser, ${String(water).replace('.', ',')} Liter`, `für ${AP.fmtMin(t.min)} Gehzeit`);
     add('Basis', h > 3 ? 'Proviant für unterwegs' : 'Snack / Riegel');
-    add('Basis', 'ÖV-Billett, Halbtax oder GA');
+    if (AP.tour?.travelMode?.() === 'auto') add('Basis', 'Kleingeld oder App für den Parkplatz');
+    else add('Basis', 'ÖV-Billett (Fahrkarte), Halbtax oder GA');
     add('Basis', 'Handy geladen' + (h > 4 ? ' und Powerbank' : ''), h > 4 ? 'lange Tour, GPS braucht Strom' : '');
     add('Basis', 'Kleine Erste-Hilfe-Apotheke und Blasenpflaster');
     add('Basis', 'Ausweis und etwas Bargeld', 'Hütten und Bergbahnen oft ohne Karte');
 
     if (winter) {
-      add('Kleidung', 'Warme, wasserdichte Winterschuhe');
+      if (t.kind !== 'skitour') add('Kleidung', 'Warme, wasserdichte Winterschuhe');
       add('Kleidung', 'Zwiebelprinzip: Funktionsshirt, Fleece, Daunen- oder Isojacke');
       add('Kleidung', 'Wasserdichte Jacke und Hose');
       add('Kleidung', 'Mütze, warme Handschuhe und Ersatzhandschuhe');
-      add('Kleidung', 'Gamaschen', 'gegen Schnee im Schuh');
+      if (t.kind !== 'skitour') add('Kleidung', 'Gamaschen', 'gegen Schnee im Schuh');
       add('Ausrüstung', 'Sonnenbrille und Sonnencreme', 'Schnee reflektiert stark');
       add('Ausrüstung', 'Thermoskanne mit warmem Tee');
       add('Ausrüstung', 'Stöcke mit Schneetellern');
+      if (t.kind === 'skitour') {
+        add('Notfall', 'LVS-Gerät (eingeschaltet, Batterie geprüft)', 'Pflicht abseits gesicherter Pisten');
+        add('Notfall', 'Lawinenschaufel und Sonde');
+        add('Notfall', 'Erste Hilfe, Rettungsdecke, ggf. Lawinenairbag');
+        add('Ausrüstung', 'Tourenski mit Bindung, Skischuhe, Felle und Harscheisen');
+        add('Ausrüstung', 'Skibrille und Skihelm');
+        add('Notfall', 'Biwaksack', 'Schutz bei Unfall oder Wettersturz');
+      }
+      if (t.kind === 'snowshoe' && t.sac) {
+        add('Notfall', 'LVS-Gerät (eingeschaltet, Batterie geprüft)', 'nicht signalisierte SAC-Route');
+        add('Notfall', 'Lawinenschaufel und Sonde');
+        add('Notfall', 'Biwaksack');
+      }
+      if (h >= 4) add('Ausrüstung', 'Stirnlampe', 'im Winter wird es früh dunkel');
       if (t.kind === 'snowshoe') {
         add('Ausrüstung', 'Schneeschuhe (oft im Sportgeschäft vor Ort zu mieten)');
-        add('Sicherheit', 'Nur auf dem signalisierten Trail bleiben', 'abseits davon braucht es LVS, Schaufel und Sonde und Lawinenwissen');
+        if (!t.sac) add('Sicherheit', 'Nur auf dem signalisierten Trail bleiben', 'abseits davon braucht es LVS, Schaufel und Sonde und Lawinenwissen');
+        else add('Sicherheit', 'Route und Hänge selbst beurteilen', 'nicht markiert und nicht gesichert');
       }
       add('Sicherheit', 'Lawinenbulletin am Vorabend und am Morgen prüfen');
     } else {
@@ -41,9 +57,14 @@
       if ((t.max || 0) >= 1600 || (tmin != null && tmin < 10)) add('Kleidung', 'Warme Zwischenschicht (Fleece)', tmin != null ? `oben ${Math.round(tmin)}° am kältesten` : `bis ${AP.fmtNum(t.max)} m`);
       if ((t.max || 0) >= 2400 || (tmin != null && tmin < 5)) add('Kleidung', 'Mütze und dünne Handschuhe');
       add('Kleidung', 'Ersatz-T-Shirt');
+      if (AP.data.offSeason?.(t, t.date || Date.now())) {
+        add('Kleidung', 'Warme Jacke, Mütze und Handschuhe', 'Sommerweg in der Winterzeit');
+        add('Ausrüstung', 'Grödel / Spikes für vereiste Stellen', 'Sommerweg in der Winterzeit');
+        add('Ausrüstung', 'Stirnlampe', 'im Winter wird es früh dunkel');
+      }
       if ((t.max || 0) >= 1500 || (wx?.uv ?? 0) >= 5) add('Ausrüstung', 'Sonnencreme, Sonnenbrille und Hut', wx?.uv ? `UV-Index ${Math.round(wx.uv)}` : 'Sonne ist in der Höhe stärker');
       if (t.dn >= 700 || t.up >= 900) add('Ausrüstung', 'Wanderstöcke', `${AP.fmtNum(t.dn)} m Abstieg schonen die Knie`);
-      if (h >= 6) add('Ausrüstung', 'Stirnlampe', 'lange Tour, Reserve bei Verspätung');
+      if (h >= 6 && !AP.data.offSeason?.(t, t.date || Date.now())) add('Ausrüstung', 'Stirnlampe', 'lange Tour, Reserve bei Verspätung');
       if (wx?.verdict?.level !== 'g') add('Ausrüstung', 'Rucksack-Regenhülle');
     }
     add('Sicherheit', 'Jemandem sagen, welche Tour du machst');
@@ -55,13 +76,13 @@
     const done = new Set(plan.packed || []);
     const groups = {};
     plan.items.forEach((it, i) => (groups[it.group] = groups[it.group] || []).push({ ...it, i }));
-    const pct = Math.round((done.size / plan.items.length) * 100);
+    const pct = plan.items.length ? Math.round((done.size / plan.items.length) * 100) : 0;
     box.innerHTML = `
       <div class="row" style="justify-content:space-between;margin-bottom:6px"><b>${done.size} von ${plan.items.length} gepackt</b><span class="muted num">${pct} %</span></div>
       <div class="progress"><i style="width:${pct}%"></i></div>
       ${Object.entries(groups).map(([g, list]) => `<div class="label">${AP.esc(g)}</div><div class="card" style="padding:4px 14px">${list.map((it) => `
-        <label class="pack-item ${done.has(it.i) ? 'done' : ''}"><input type="checkbox" data-i="${it.i}" ${done.has(it.i) ? 'checked' : ''}><span>${AP.esc(it.name)}${it.why ? `<br><em>${AP.esc(it.why)}</em>` : ''}</span></label>`).join('')}</div>`).join('')}
-      <div class="row" style="gap:8px;margin-top:12px"><input class="search grow" id="packAdd" placeholder="Eigenen Gegenstand hinzufügen"><button class="btn" id="packAddBtn" aria-label="Hinzufügen">${AP.ic('plus', 18)}</button></div>`;
+        <div class="pack-row"><label class="pack-item ${done.has(it.i) ? 'done' : ''}"><input type="checkbox" data-i="${it.i}" ${done.has(it.i) ? 'checked' : ''}><span>${AP.esc(it.name)}${it.why ? `<br><em>${AP.esc(it.why)}</em>` : ''}</span></label>${it.own ? `<button class="pack-del" type="button" data-del="${it.i}" aria-label="${AP.esc(it.name)} entfernen">${AP.ic('close', 16)}</button>` : ''}</div>`).join('')}</div>`).join('')}
+      <div class="row pack-add" style="gap:8px;margin-top:12px"><input class="search grow" id="packAdd" placeholder="Eigenen Gegenstand hinzufügen" aria-label="Eigenen Gegenstand hinzufügen"><button class="btn" id="packAddBtn" aria-label="Hinzufügen">${AP.ic('plus', 18)}</button></div>`;
     AP.$$('input[type=checkbox]', box).forEach((c) => (c.onchange = () => {
       const i = +c.dataset.i;
       c.checked ? done.add(i) : done.delete(i);
@@ -70,7 +91,16 @@
       AP.haptic(6);
       P.render(box, plan);
     }));
-    const addIt = () => { const v = AP.$('#packAdd', box).value.trim(); if (!v) return; plan.items.push({ group: 'Eigene', name: v }); AP.mytour.save(plan); P.render(box, plan); };
+    // Löschen: Häkchen der folgenden Einträge rücken mit
+    AP.$$('[data-del]', box).forEach((b) => (b.onclick = () => {
+      const i = +b.dataset.del;
+      plan.items.splice(i, 1);
+      plan.packed = [...done].filter((j) => j !== i).map((j) => (j > i ? j - 1 : j));
+      AP.mytour.save(plan);
+      AP.haptic(6);
+      P.render(box, plan);
+    }));
+    const addIt = () => { const v = AP.$('#packAdd', box).value.trim(); if (!v) return; plan.items.push({ group: 'Eigene', name: v.slice(0, 120), own: true }); AP.mytour.save(plan); P.render(box, plan); AP.$('#packAdd', box)?.focus(); };
     AP.$('#packAddBtn', box).onclick = addIt;
     AP.$('#packAdd', box).onkeydown = (e) => { if (e.key === 'Enter') addIt(); };
   };

@@ -7,56 +7,147 @@
   const ORIGIN = { gg25: 'Gemeinde', zipcode: 'PLZ', address: 'Adresse', parcel: 'Parzelle', district: 'Bezirk', kantone: 'Kanton', gazetteer: 'Ort', haltestellen: 'Haltestelle' };
   const norm = (s) => s.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '');
 
+  // Ähnlichkeit 0..1: exakt, Wortanfang, alle Wörter vorhanden, Buchstaben-Trigramme (verträgt Tippfehler)
+  // Zwischenspeicher: Tour- und Ortsnamen werden bei jedem Tastendruck tausendfach verglichen
+  const memo = (fn, max = 40000) => { const c = new Map(); return (s) => { let v = c.get(s); if (v === undefined) { if (c.size > max) c.clear(); v = fn(s); c.set(s, v); } return v; }; };
+  const words = memo((s) => norm(s).replace(/[^a-z0-9]+/g, ' ').trim());
+  const tri = memo((s) => { const t = new Set(), x = `  ${s} `; for (let i = 0; i < x.length - 2; i++) t.add(x.slice(i, i + 3)); return t; });
+  S.score = (q, name) => {
+    const a = words(q), b = words(name);
+    if (!a || !b) return 0;
+    if (a === b) return 1;
+    if (b.startsWith(a)) return 0.92;
+    const qa = a.split(' '), bw = b.split(' ');
+    if (qa.every((w) => bw.some((x) => x.startsWith(w)))) return 0.85;
+    if (b.includes(a)) return 0.7;
+    const hit = qa.filter((w) => w.length > 1 && bw.some((x) => x.startsWith(w) || (w.length > 3 && x.includes(w)))).length / qa.length;
+    const A = tri(a), B = tri(b); let n = 0; A.forEach((g) => B.has(g) && n++);
+    const dice = (2 * n) / (A.size + B.size);
+    return Math.max(hit * 0.6, dice);
+  };
+  const MIN = 0.45;
+  // Kategorien von swisstopo lesbar machen
+  const TYP = [[/Gebaeude( Einzelhaus)?/g, 'Gebäude'], [/Huegel/g, 'Hügel'], [/Uebrige/g, 'Übrige'], [/Oeffentlich/g, 'Öffentlich'], [/Gewaesser/g, 'Gewässer'], [/Huette/g, 'Hütte'], [/Flurname swisstopo/g, 'Flurname'], [/_/g, ' ']];
+  const typText = (t) => TYP.reduce((s, [r, v]) => s.replace(r, v), String(t || '')).trim();
+  const STATION_WORDS = /\b(bahnhof|bhf|hb|hauptbahnhof|station|haltestelle|bushaltestelle|bus|tram|gare|stazione)\b/i;
+  const tourSub = (t) => `${t.own ? 'Eigene Route' : t.kind === 'skitour' ? 'Skitour' : t.kind === 'snowshoe' ? 'Schneeschuh' : t.kind === 'winterhike' ? 'Winterwandern' : 'Wanderung'} · ${AP.fmtMin(AP.data.time(t))}${t.loop ? ' · Rundtour' : ''}${t.fromTo && !t.own && t.fromTo.length < 60 ? ' · ' + t.fromTo : ''}`;
+
   S.query = async (q, { stationsOnly = false } = {}) => {
     q = q.trim();
     if (q.length < 2) return [];
-    const nq = norm(q);
     await AP.data.ready;
+    // Andere Saison und Skitouren im Hintergrund nachladen (höchstens kurz darauf warten)
+    const allP = stationsOnly ? null : Promise.race([AP.data.all.catch(() => null), new Promise((r) => setTimeout(r, 2500))]);
+    const [geo, st] = await Promise.all([
+      stationsOnly ? [] : AP.fetchJSON(`https://api3.geo.admin.ch/rest/services/api/SearchServer?type=locations&sr=4326&limit=12&lang=de&searchText=${encodeURIComponent(q)}`, { ttl: 36e5, timeout: 8000 }).then((d) => d.results || []).catch(() => []),
+      AP.fetchJSON(`https://transport.opendata.ch/v1/locations?type=station&query=${encodeURIComponent(q)}`, { ttl: 36e5, timeout: 8000 }).then((d) => d.stations || []).catch(() => []),
+      allP
+    ]);
     const local = [];
     if (!stationsOnly) {
-      AP.data.sights.forEach((s) => { if (norm(s.name).includes(nq)) local.push({ kind: 'sight', name: s.name, sub: (AP.place.CAT[s.cat] || '') + ' · ' + s.region, ll: s.ll, id: s.id }); });
-      const seen = new Set();
-      for (const t of AP.data.tours) {
-        if (local.length > 9) break;
-        if (seen.has(t.name) || !norm(t.name + ' ' + t.fromTo).includes(nq)) continue;
-        seen.add(t.name);
-        local.push({ kind: 'tour', name: t.name, sub: `${t.winter ? (t.kind === 'snowshoe' ? 'Schneeschuh' : 'Winterwandern') : 'Wanderung'} · ${AP.fmtMin(AP.data.time(t))}${t.loop ? ' · Rundtour' : ''}`, key: t.key, ll: t.s });
+      (AP.map.skiList || []).forEach((r) => { const sc = Math.max(S.score(q, r[0]), S.score(q, r[0].split(/ \(| – | - /)[0]), S.score(q, String(r[7] || '')) * 0.8); if (sc >= 0.6) local.push({ kind: 'ski', name: r[0], sub: `Skigebiet · ${r[5] ? AP.fmtNum(r[4]) + '–' + AP.fmtNum(r[5]) + ' m' : 'bei ' + AP.fmtNum(r[4]) + ' m'} · ${r[1]}`, ll: [r[3], r[2]], r, sc }); });
+      AP.data.sights.forEach((s) => { const sc = S.score(q, s.name); if (sc >= MIN) local.push({ kind: 'sight', name: s.name, sub: (AP.place.CAT[s.cat] || '') + ' · ' + s.region, ll: s.ll, id: s.id, sc }); });
+      // 3.64: Hütten der App (mit Höhe, Art und Webseite) statt des nackten Gebäude-Treffers
+      const HUT = ['Bewartete Berghütte', 'Biwak / Unterstand', 'Berggasthaus'];
+      (AP.data.poi?.huts || []).forEach((h) => { const sc = S.score(q, h[0]); if (sc >= 0.6) local.push({ kind: 'hut', name: h[0], sub: `${HUT[h[4]] || 'Berghütte'}${h[3] ? ' · ' + AP.fmtNum(h[3]) + ' m' : ''}`, ll: [h[2], h[1]], ele: h[3] || null, typ: h[4], url: h[5] || '', sc: sc + 0.03 }); });
+      const seen = new Map();
+      // Katalog plus eigene Routen; gleiche Touren nur einmal, verschiedene Etappen (gleicher Name, andere Strecke) alle
+      for (const t of AP.data.tours.concat(AP.store.get('own', []))) {
+        const sc = Math.max(S.score(q, t.name), S.score(q, t.fromTo || '') * 0.9, S.score(q, `${t.name} ${t.fromTo || ''}`) * 0.95);
+        if (sc < MIN) continue;
+        const k = norm(t.name + '|' + (t.fromTo || '')), o = seen.get(k);
+        if (o && o.sc >= sc) continue;
+        const row = { kind: 'tour', name: t.name, sub: tourSub(t), key: t.key, ll: t.s, sc: sc + (t.winter === (AP.settings.season === 'winter') ? 0.03 : 0) + (t.l === 'kl' ? 0.02 : 0) };
+        seen.set(k, row);
       }
+      local.push(...[...seen.values()].sort((a, b) => b.sc - a.sc).slice(0, 8));
     }
-    const [geo, st] = await Promise.all([
-      stationsOnly ? [] : AP.fetchJSON(`https://api3.geo.admin.ch/rest/services/api/SearchServer?type=locations&sr=4326&limit=8&lang=de&searchText=${encodeURIComponent(q)}`, { ttl: 36e5, timeout: 8000 }).then((d) => d.results || []).catch(() => []),
-      AP.fetchJSON(`https://transport.opendata.ch/v1/locations?type=station&query=${encodeURIComponent(q)}`, { ttl: 36e5, timeout: 8000 }).then((d) => d.stations || []).catch(() => [])
-    ]);
-    const stations = st.filter((s) => s.id && s.coordinate?.x).slice(0, stationsOnly ? 8 : 4).map((s) => ({ kind: 'station', name: s.name, sub: 'Haltestelle', id: s.id, icon: s.icon, ll: [s.coordinate.y, s.coordinate.x] }));
+    const stationQ = STATION_WORDS.test(q);
+    const qs = q.replace(STATION_WORDS, ' ');
+    const stations = st.filter((s) => s.id && s.coordinate?.x).map((s, i) => {
+      const sc = Math.max(S.score(q, s.name), stationQ ? S.score(qs, s.name) : 0);
+      return { kind: 'station', name: s.name, sub: 'Haltestelle', id: s.id, icon: s.icon, ll: [s.coordinate.y, s.coordinate.x], sc: sc - i * 0.005 };
+    }).filter((s) => s.sc >= MIN || stationQ).slice(0, stationsOnly ? 8 : 5);
+    // swisstopo-Treffer: «<i>Typ</i> <b>Name</b> (KT) - Gemeinde», Gemeinden: «<b>Name (KT)</b>»
     const places = geo.filter((r) => r.attrs.origin !== 'haltestellen').map((r) => {
-      const a = r.attrs, lab = strip(a.label);
-      const m = /^(.*?)\s*\(([A-Z]{2})\)\s*-\s*(.*)$/.exec(lab);
-      const typ = (/<i>([^<]+)<\/i>/.exec(a.label) || [])[1];
-      return { kind: 'place', name: m ? m[1].replace(typ || '', '').trim() : lab.replace(typ || '', '').trim(), sub: [typ ? typ.replace(/_/g, ' ') : ORIGIN[a.origin] || 'Ort', m ? `${m[3]} ${m[2]}` : ''].filter(Boolean).join(' · '), ll: [a.lon, a.lat], origin: a.origin };
+      const a = r.attrs, typ = (/<i>([^<]+)<\/i>/.exec(a.label) || [])[1] || '';
+      // mehrsprachige Namen «Matterhorn Mont Cervin|Monte Cervino»: nur den ersten zeigen
+      const lab = strip(String(a.label).replace(/<i>[^<]*<\/i>/g, '')).replace(/\|[^(|]*(?=\s*\()/g, '').replace(/\|[^(|]*$/g, '').replace(/\(\)\s*-?\s*$/, '').trim();
+      const m = /^(.*?)\s*\(([A-Z]{2}(?:,[A-Z]{2})*)\)\s*(?:-\s*(.*))?$/.exec(lab);
+      const name = (m ? m[1] : lab).trim(), kt = m ? m[2] : '', gem = m?.[3]?.trim() || '';
+      const cat = typ ? typText(typ) : a.origin === 'gazetteer' ? 'Ort' : ORIGIN[a.origin] || 'Ort';
+      const settle = a.origin === 'gazetteer' && (!typ || /^(Ort|Ortschaft|Stadt|Dorf)$/i.test(typText(typ)));
+      return { kind: 'place', main: !gem || norm(gem) === norm(name), name, sub: [cat, gem && norm(gem) !== norm(name) ? `${/,/.test(gem) ? '' : gem + ' '}${kt.split(',')[0]}` : kt].filter(Boolean).join(' · '), ll: [a.lon, a.lat], origin: a.origin, settle, cat, kt, sc: Math.max(S.score(q, name), a.origin === 'address' ? S.score(q, lab) : 0) };
+    }).filter((p) => p.sc >= MIN && Number.isFinite(p.ll[0]));
+    // Gemeinde-Schwerpunkt (gg25) liegt oft am Berghang: echten Ortskern (gazetteer) bevorzugen
+    // Kein eigener Ortskern (Davos, Scuol …): die wichtigste Haltestelle im Dorf nehmen, sonst gelten Wetter und Umkreis für einen Berghang
+    places.forEach((p) => {
+      if (p.origin !== 'gg25') return;
+      const k = norm(p.name), rk = (n) => (n === k ? 3 : /platz|bahnhof|zentrum|centro|centre|gare|stazione|staziun/.test(n) ? 2 : /dorf|post/.test(n) ? 1 : 0);
+      const c = st.filter((s) => s.id && s.coordinate?.x).map((s) => ({ n: norm(s.name), ll: [s.coordinate.y, s.coordinate.x], ic: s.icon === 'train' ? 0.5 : 0 }))
+        .filter((s) => (s.n === k || s.n.startsWith(k + ' ') || s.n.startsWith(k + ',') || s.n.startsWith(k + '-')) && AP.dist(s.ll, p.ll) < 15000).sort((a, b) => rk(b.n) + b.ic - rk(a.n) - a.ic)[0];
+      if (c && rk(c.n)) { p.ll = c.ll; p.core = true; }
     });
-    const seenP = new Set(local.filter((x) => x.kind === 'sight').map((x) => x.name.toLowerCase()));
-    let flur = 0;
+    const settled = new Set(places.filter((p) => p.settle).map((p) => norm(p.name) + '|' + p.kt));
+    const seenP = new Set(local.filter((x) => x.kind === 'sight').map((x) => norm(x.name)));
+    let flur = 0, haus = 0, adr = 0;
+    const huts = local.filter((x) => x.kind === 'hut').sort((a, b) => b.sc - a.sc).slice(0, 4);
+    // Anlagen, die niemand für einen Ausflug sucht
+    const TECH = /abwasser|heliport|deponie|kehricht|umspann|unterwerk|kraftwerk|areal|gefängnis|friedhof|staudamm|staumauer|schiessanlage/i;
+    const hasNum = /\d/.test(q);
     const placesF = places.filter((p) => {
-      const k = p.name.toLowerCase();
-      if (/^Flurname/.test(p.sub)) { if (flur++ >= 1 || seenP.has(k)) return false; }
-      if (seenP.has(k + '|' + p.sub.split(' · ')[0])) return false;
-      seenP.add(k + '|' + p.sub.split(' · ')[0]);
+      const k = norm(p.name);
+      if (TECH.test(p.cat) && !TECH.test(q)) return false;
+      if (huts.some((h) => AP.dist(h.ll, p.ll) < 250)) return false;
+      if (p.origin === 'gg25' && settled.has(k + '|' + p.kt)) return false;
+      if (p.cat === 'Flurname' && (flur++ >= 1 || seenP.has(k))) return false;
+      if (p.cat === 'Gebäude') { if (haus++ >= 1 && !stationQ) return false; if (stationQ && haus > 1) return false; }
+      // Hausadressen nur, wenn eine Nummer oder Strasse gesucht wird
+      if (p.origin === 'address' && (adr++ >= (stationQ ? 1 : 3) || (!hasNum && !/stra(ss|\u00df)e|weg|gasse|platz|rue|via/i.test(q) && places.length > 3))) return false;
+      const id = k + '|' + p.cat + '|' + p.ll.map((x) => x.toFixed(3)).join(',');
+      if (seenP.has(k + '|' + p.cat + '|' + p.kt) || seenP.has(id)) return false;
+      seenP.add(k + '|' + p.cat + '|' + p.kt); seenP.add(id);
       return true;
-    }).map((p) => ({ ...p, sub: p.sub.replace('Flurname swisstopo', 'Flurname') }));
-    return [...local.filter((x) => x.kind === 'sight').slice(0, 3), ...placesF.slice(0, 5), ...stations, ...local.filter((x) => x.kind === 'tour').slice(0, 4)];
+    }).map((p) => ({ ...p, sc: p.sc + (p.settle ? (p.main ? 0.08 : 0.04) : p.origin === 'gg25' ? 0.03 : p.origin === 'address' || p.cat === 'Gebäude' ? -0.08 : /^(Flurname|Hügel)/.test(p.cat) ? -0.16 : /gipfel/i.test(p.cat) && (p.sc >= 1 || /Alpiner|Haupt/.test(p.cat)) ? 0.1 : 0) }))
+      .sort((a, b) => b.sc - a.sc);
+    const sights = local.filter((x) => x.kind === 'sight').sort((a, b) => b.sc - a.sc).slice(0, 3);
+    const skis = local.filter((x) => x.kind === 'ski').sort((a, b) => b.sc - a.sc).slice(0, 2);
+    const tours = local.filter((x) => x.kind === 'tour').slice(0, 6);
+    // Haltestellen zuerst, wenn danach gefragt wird oder der Name genau passt
+    const stFirst = stationQ || (stations[0] && stations[0].sc >= 0.92 && stations[0].sc >= (placesF[0]?.sc || 0));
+    // Skigebiete gleich nach dem besten Ort (Ort «Zermatt» zuerst, dann Skigebiet «Zermatt – Matterhorn Ski Paradise»)
+    // Sehenswürdigkeiten nur vor den Ort, wenn ihr Name mindestens so gut passt («Grindelwald» = Dorf, nicht Gletscherschlucht)
+    const sp = [...sights.map((x) => ({ ...x, sc: x.sc + 0.05 })), ...huts, ...placesF.slice(0, 5)].sort((a, b) => b.sc - a.sc);
+    // Passt etwas sehr gut, fallen die nur entfernt ähnlichen Haltestellen weg («Jungfraujoch» ohne «Lyss, Jungfrauweg»)
+    const bestSc = Math.max(0, ...stations.map((s) => s.sc), ...sp.map((s) => s.sc));
+    const stF = bestSc >= 0.9 ? stations.filter((s) => s.sc >= 0.7) : stations;
+    const head = stFirst ? [...stF.slice(0, 4), ...sp] : [...sp, ...stF.slice(0, 4)];
+    // Touren, deren Name genau passt, gleich nach dem besten Treffer (nicht ganz unten)
+    const strongT = tours.filter((t) => t.sc >= 0.9), weakT = tours.filter((t) => t.sc < 0.9);
+    // höchstens drei davon, sonst verdrängen sie Orte und Haltestellen
+    return [...head.slice(0, 1), ...skis, ...strongT.slice(0, 3), ...head.slice(1), ...strongT.slice(3), ...weakT];
   };
 
-  const ICON = { sight: 'star', tour: 'route', place: 'pin', station: 'train' };
+  const ICON = { hut: 'home', sight: 'star', tour: 'route', place: 'pin', station: 'train', ski: 'ski' };
   S.rowHtml = (r, i) => `<button class="list-item" data-i="${i}">
     <div class="li-ic ${r.kind}">${r.kind === 'station' ? AP.map.oevSvg({ train: 'train', bus: 'bus', tram: 'tram', ship: 'boat', cableway: 'cable', funicular: 'funi' }[r.icon] || 'bus', 26) : AP.ic(ICON[r.kind])}</div>
     <div class="grow"><b>${AP.esc(r.name)}</b><small>${AP.esc(r.sub)}</small></div></button>`;
 
+  // 3.64: zuletzt geöffnete Treffer (nur auf diesem Gerät), erscheinen beim Antippen der leeren Suche
+  const REC = 'recent';
+  S.recent = () => (AP.store.get(REC, []) || []).filter((r) => r && r.name && r.kind);
+  const remember = (r) => { const k = (x) => x.kind + '|' + (x.key || x.id || x.name); try { AP.store.set(REC, [{ kind: r.kind, name: r.name, sub: r.sub || '', ll: r.ll, id: r.id, key: r.key, icon: r.icon, cat: r.cat, origin: r.origin, settle: r.settle, r: r.r, ele: r.ele, typ: r.typ, url: r.url }, ...S.recent().filter((x) => k(x) !== k(r))].slice(0, 6)); } catch {} };
+
   S.open = (r) => {
+    remember(r);
     S.close();
-    if (r.kind === 'tour') return AP.tour.open(r.key);
+    if (r.kind === 'tour') return AP.data.loadFor(r.key).catch(() => {}).then(() => AP.data.get(r.key) ? AP.tour.open(r.key) : AP.toast('Diese Tour gibt es nicht mehr'));
     if (r.kind === 'sight') return AP.app.go('place', { sight: r.id });
     if (r.kind === 'station') return AP.app.go('station', { id: r.id, name: r.name, ll: r.ll });
-    AP.app.go('place', { ll: r.ll, name: r.name, type: r.origin === 'gg25' ? 'place' : 'poi' });
+    if (r.kind === 'ski') return AP.app.go('place', { ll: r.ll, name: r.name, ele: r.r[5] || r.r[4], type: 'ski' });
+    if (r.kind === 'hut') return AP.app.go('place', { ll: r.ll, name: r.name, ele: r.ele || null, typ: r.typ, url: r.url || '', type: 'hut' });
+    const typ = /Gipfel/i.test(r.cat || '') ? 'mountain_peak' : /Hütte/i.test(r.cat || '') || (/Gebäude/.test(r.cat || '') && /hütte|cabane|capanna|chamanna|rifugio|refuge|biwak|bivouac/i.test(r.name)) ? 'hut' : r.origin === 'gg25' || r.settle ? 'place' : 'poi';
+    AP.app.go('place', { ll: r.ll, name: r.name, type: typ });
   };
 
   S.init = () => {
@@ -67,18 +158,31 @@
     const run = async () => {
       const q = inp.value;
       const my = ++tok;
-      if (q.trim().length < 2) { out.classList.add('hidden'); return; }
-      res = await S.query(q);
+      if (q.trim().length < 2) { showRecent(); return; }
+      // bei langsamem Netz zeigen, dass etwas passiert
+      const wait = setTimeout(() => { if (my === tok) { out.innerHTML = '<p class="muted" style="padding:12px;margin:0">Suche läuft…</p>'; out.classList.remove('hidden'); } }, 500);
+      res = await S.query(q).catch(() => []);
+      clearTimeout(wait);
       if (my !== tok) return;
-      out.innerHTML = res.length ? res.map(S.rowHtml).join('') + (AP.ai ? `<button class="list-item ai-row" data-ai>${AP.ic('spark')}<div class="grow"><b>KI fragen</b><small>«${AP.esc(q)}»</small></div></button>` : '') : `<p class="muted" style="padding:12px">Nichts gefunden.</p>`;
+      out.innerHTML = res.length ? res.map(S.rowHtml).join('') + (AP.ai ? `<button class="list-item ai-row" data-ai>${AP.ic('spark')}<div class="grow"><b>KI fragen</b><small>«${AP.esc(q)}»</small></div></button>` : '') : `<p class="muted" style="padding:12px;margin:0">${navigator.onLine === false ? 'Ohne Internet finde ich nur Touren, Skigebiete und Ausflugsziele. Dazu gab es keinen Treffer.' : `Keine Treffer für «${AP.esc(q.trim())}». Prüfe die Schreibweise oder versuche es kürzer.`}</p>`;
+      if (document.activeElement !== inp) return;
       out.classList.remove('hidden');
       AP.$$('[data-i]', out).forEach((b) => (b.onclick = () => S.open(res[+b.dataset.i])));
       const ai = AP.$('[data-ai]', out); if (ai) ai.onclick = () => { S.close(); AP.ai.open(q); };
     };
+    const showRecent = () => {
+      const rec = S.recent();
+      if (!rec.length || document.activeElement !== inp) { out.classList.add('hidden'); return; }
+      res = rec;
+      out.innerHTML = `<div class="sr-head"><span>Zuletzt gesucht</span><button type="button" class="linkbtn" id="srClr">Leeren</button></div>` + rec.map(S.rowHtml).join('');
+      out.classList.remove('hidden');
+      AP.$$('[data-i]', out).forEach((b) => (b.onclick = () => S.open(rec[+b.dataset.i])));
+      AP.$('#srClr', out).onclick = () => { AP.store.set(REC, []); out.classList.add('hidden'); inp.focus(); };
+    };
     inp.addEventListener('input', () => { bar.classList.toggle('has-text', !!inp.value); clearTimeout(tm); tm = setTimeout(run, 220); });
-    inp.addEventListener('focus', () => { bar.classList.add('focus'); if (inp.value.trim().length >= 2) out.classList.remove('hidden'); });
+    inp.addEventListener('focus', () => { bar.classList.add('focus'); if (inp.value.trim().length >= 2) out.classList.remove('hidden'); else showRecent(); });
     inp.addEventListener('keydown', (e) => { if (e.key === 'Enter' && res[0]) S.open(res[0]); if (e.key === 'Escape') S.close(); });
-    AP.$('#sbClear').onclick = () => { inp.value = ''; bar.classList.remove('has-text'); out.classList.add('hidden'); inp.focus(); };
+    AP.$('#sbClear').onclick = () => { inp.value = ''; bar.classList.remove('has-text'); out.classList.add('hidden'); inp.focus(); showRecent(); };
     document.addEventListener('pointerdown', (e) => { if (!e.target.closest('#searchBar, #sbResults')) { out.classList.add('hidden'); bar.classList.remove('focus'); } });
   };
   S.close = () => { AP.$('#sbResults').classList.add('hidden'); AP.$('#searchBar').classList.remove('focus'); AP.$('#sbInput').blur(); };
@@ -93,8 +197,10 @@
       inp.focus();
       inp.oninput = () => { clearTimeout(tm); tm = setTimeout(async () => {
         res = await S.query(inp.value, opts);
-        out.style.display = res.length ? '' : 'none';
-        out.innerHTML = res.map(S.rowHtml).join('');
+        // gleiche Haltestelle/gleicher Ort nur einmal
+        const seen = new Set(); res = res.filter((r) => { const k = (r.id || r.key || r.name) + '|' + r.kind; if (seen.has(k)) return false; seen.add(k); return true; });
+        out.style.display = inp.value.trim().length >= 2 ? '' : 'none';
+        out.innerHTML = res.length ? res.map(S.rowHtml).join('') : '<p class="muted" style="padding:12px;margin:0">Keine Treffer gefunden.</p>';
         AP.$$('[data-i]', out).forEach((b) => (b.onclick = () => { close(); done(res[+b.dataset.i]); }));
       }, 220); };
     });

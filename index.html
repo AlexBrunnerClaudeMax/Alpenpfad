@@ -3,9 +3,9 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
-  <title>AlpenPfad Schweiz</title>
-  <meta name="description" content="Alles zum Planen in der Schweiz: Karte mit ÖV, Rundtouren, Wetter, Schnee live, Lawinen, Webcams, Packliste und Planungs-KI." />
-  <meta name="theme-color" content="#0F3D2E" />
+  <title>All in Alps</title>
+  <meta name="description" content="All in Alps: Schweizer All-in-One-App für Orthofoto & Landeskarte, 8'300+ Touren, Regen- & Wolkenradar, Nebel, Schnee, ÖV, Webcams und KI." />
+  <meta name="theme-color" content="#08241E" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <link rel="manifest" href="manifest.webmanifest" />
@@ -16,6 +16,18 @@
   <link rel="preconnect" href="https://transport.opendata.ch" crossorigin />
   <link rel="preconnect" href="https://api.open-meteo.com" crossorigin />
   <link rel="preconnect" href="https://vectortiles.geo.admin.ch" crossorigin />
+  <link rel="preconnect" href="https://tiles.mapterhorn.com" crossorigin />
+  <link rel="preconnect" href="https://upload.wikimedia.org" />
+  <link rel="preconnect" href="https://de.wikipedia.org" crossorigin />
+  <link rel="preconnect" href="https://commons.wikimedia.org" crossorigin />
+  <link rel="preconnect" href="https://upload.wikimedia.org" crossorigin />
+  <link rel="dns-prefetch" href="https://fr.wikipedia.org" />
+  <link rel="dns-prefetch" href="https://it.wikipedia.org" />
+  <link rel="dns-prefetch" href="https://en.wikipedia.org" />
+  <link rel="dns-prefetch" href="https://query.wikidata.org" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@500;600;700;800&display=swap" />
   <link rel="stylesheet" href="vendor/maplibre-gl.css" />
   <link rel="stylesheet" href="css/app.css" />
 </head>
@@ -24,14 +36,17 @@
 
   <!-- Karten-Steuerung rechts -->
   <div class="map-ctrls" id="mapCtrls">
-    <button class="map-btn hidden" id="btnNorth" type="button" aria-label="Norden oben"><svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2 16.5 12h-9z" fill="#DC2626"/><path d="M12 22 7.5 12h9z" fill="#94A3B8"/></svg></button>
-    <button class="map-btn" id="btn3d" type="button" aria-label="3D umschalten">3D</button>
+    <button class="map-btn" id="btn3d" type="button" aria-label="3D umschalten" aria-pressed="false">3D</button>
+    <button class="map-btn hidden" id="btnPistes" type="button" aria-label="Pisten und Skigebiete" title="Pisten und Skigebiete" aria-pressed="false"></button>
     <button class="map-btn" id="btnLocate" type="button" aria-label="Mein Standort"></button>
-    <button class="map-btn" id="btnStreet" type="button" aria-label="Strassenbilder"></button>
+    <button class="map-btn" id="btnStreet" type="button" aria-label="Fotos, Strassenbilder und 360°" aria-pressed="false"></button>
+    <button class="map-btn" id="btnPlan" type="button" aria-label="Route planen" title="Route planen" aria-pressed="false"></button>
+    <button class="map-btn off" id="btnNorth" type="button" aria-label="Norden oben"><svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2 16.5 12h-9z" fill="#DC2626"/><path d="M12 22 7.5 12h9z" fill="#94A3B8"/></svg></button>
   </div>
   <div class="radar-bar street-bar hidden" id="streetBar"></div>
   <div class="radar-bar hidden" id="radarBar"></div>
   <div class="radar-bar fog-bar hidden" id="fogBar"></div>
+  <div class="radar-bar cloud-bar hidden" id="cloudBar"></div>
 
   <!-- Suche wie bei Maps -->
   <div class="searchbar" id="searchBar">
@@ -44,7 +59,8 @@
 
   <!-- Panel (Handy: Blatt von unten, Computer: Seitenleiste) -->
   <section class="panel" id="panel" data-snap="half" aria-live="polite">
-    <div class="panel-grip" id="panelGrip"><span></span></div>
+    <div class="panel-grip" id="panelGrip" role="button" tabindex="0" aria-label="Blatt grösser oder kleiner ziehen"><span></span></div>
+    <button type="button" class="panel-peek" id="panelPeek" aria-label="Blatt öffnen"><span class="pp-txt"><b id="panelPeekT">Details</b><small id="panelPeekS">antippen für Details</small></span><span class="pp-up" aria-hidden="true"><svg width="18" height="18" viewBox="0 0 24 24"><path d="M6 15l6-6 6 6" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg></span></button>
     <div class="panel-scroll" id="panelScroll">
       <div id="view"></div>
     </div>
@@ -75,11 +91,13 @@
   <script defer src="js/weather.js"></script>
   <script defer src="js/fog.js"></script>
   <script defer src="js/snowcover.js"></script>
+  <script defer src="js/where.js"></script>
   <script defer src="js/wxview.js"></script>
   <script defer src="js/wxat.js"></script>
   <script defer src="js/avalanche.js"></script>
   <script defer src="js/webcams.js"></script>
   <script defer src="js/discover.js"></script>
+  <script defer src="js/trip.js"></script>
   <script defer src="js/tour.js"></script>
   <script defer src="js/pack.js"></script>
   <script defer src="js/go.js"></script>
@@ -87,6 +105,7 @@
   <script defer src="js/sos.js"></script>
   <script defer src="js/ai.js"></script>
   <script defer src="js/street.js"></script>
+  <script defer src="js/offline.js"></script>
   <script defer src="js/app.js"></script>
 </body>
 </html>

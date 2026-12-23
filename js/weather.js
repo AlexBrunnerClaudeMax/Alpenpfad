@@ -6,29 +6,44 @@
   const OM = 'https://api.open-meteo.com/v1/forecast';
 
   // Tageswetter für viele Punkte in einer Anfrage
-  W.daily = async (points, date) => {
+  // snow = true: dazu der Neuschnee von heute bis zu diesem Tag (snowSum)
+  W.daily = async (points, date, snow) => {
     if (!points.length) return [];
     const q = new URLSearchParams({
       latitude: points.map((p) => p.ll[1].toFixed(3)).join(','),
       longitude: points.map((p) => p.ll[0].toFixed(3)).join(','),
-      elevation: points.map((p) => (Number.isFinite(p.ele) ? Math.round(p.ele) : 'nan')).join(','),
-      daily: 'weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max,wind_gusts_10m_max',
+      daily: 'weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max,wind_gusts_10m_max' + (snow ? ',snowfall_sum' : ''),
       timezone: 'Europe/Zurich',
-      start_date: date,
+      start_date: snow ? AP.isoDate(new Date()) : date,
       end_date: date
     });
+    if (points.some((p) => Number.isFinite(p.ele))) q.set('elevation', points.map((p) => (Number.isFinite(p.ele) ? Math.round(p.ele) : 'nan')).join(','));
     const d = await AP.fetchJSON(`${OM}?${q}`, { ttl: 30 * 60e3 });
     const arr = Array.isArray(d) ? d : [d];
     return arr.map((x) => {
-      const dd = x.daily || {};
+      const dd = x.daily || {}, i = snow ? Math.max(0, (dd.time || []).indexOf(date)) : 0;
       return {
-        code: dd.weather_code?.[0],
-        tmax: dd.temperature_2m_max?.[0],
-        tmin: dd.temperature_2m_min?.[0],
-        pp: dd.precipitation_probability_max?.[0],
-        gust: dd.wind_gusts_10m_max?.[0]
+        code: dd.weather_code?.[i],
+        tmax: dd.temperature_2m_max?.[i],
+        tmin: dd.temperature_2m_min?.[i],
+        pp: dd.precipitation_probability_max?.[i],
+        gust: dd.wind_gusts_10m_max?.[i],
+        ...(snow ? { snowSum: (dd.snowfall_sum || []).slice(0, i + 1).reduce((a, v) => a + (v || 0), 0) } : {})
       };
     });
+  };
+
+  // 3.64: Tagesübersicht für einen Punkt über mehrere Tage (Tagwahl in der Tour), mit Ampel
+  W.risk = (d) => (!d || d.code == null ? null : d.code >= 95 || d.pp >= 70 || d.gust >= 70 ? 'r' : d.pp >= 40 || d.gust >= 50 ? 'y' : 'g');
+  W.range = async (ll, ele, n = 8) => {
+    const q = new URLSearchParams({
+      latitude: ll[1].toFixed(3), longitude: ll[0].toFixed(3),
+      daily: 'weather_code,temperature_2m_max,precipitation_probability_max,wind_gusts_10m_max',
+      timezone: 'Europe/Zurich', forecast_days: String(n)
+    });
+    if (Number.isFinite(ele)) q.set('elevation', Math.round(ele));
+    const d = (await AP.fetchJSON(`${OM}?${q}`, { ttl: 30 * 60e3 })).daily || {};
+    return (d.time || []).map((date, i) => { const x = { date, code: d.weather_code?.[i], tmax: d.temperature_2m_max?.[i], pp: d.precipitation_probability_max?.[i], gust: d.wind_gusts_10m_max?.[i] }; return { ...x, risk: W.risk(x) }; });
   };
 
   // Stündlich für einen Punkt (Tour: höchster Punkt)
@@ -57,6 +72,13 @@
     return { hours: sameDay.length ? sameDay : hours, sunrise: d.daily?.sunrise?.[0], sunset: d.daily?.sunset?.[0], uv: d.daily?.uv_index_max?.[0] };
   };
 
+  // Gewitterrisiko aus Wettercode (95–99 = Gewitter) und CAPE (Energie für aufsteigende Luft, J/kg)
+  W.thunder = (hours) => {
+    const code = hours.some((h) => h.code >= 95);
+    const cape = Math.max(0, ...hours.map((h) => h.cape || 0));
+    const lvl = code || cape >= 1500 ? 3 : cape >= 800 ? 2 : cape >= 300 ? 1 : 0;
+    return { lvl, cape: Math.round(cape), code, text: ['gering', 'leicht erhöht', 'erhöht', 'hoch'][lvl] };
+  };
   // Einschätzung für das Zeitfenster der Wanderung
   W.verdict = (hours, fromHr, toHr) => {
     const win = hours.filter((h) => h.hr >= fromHr && h.hr <= toHr);
@@ -71,24 +93,56 @@
     else if (gust >= 50) { if (level === 'g') level = 'y'; reasons.push(`Böen bis ${Math.round(gust)} km/h`); }
     if (pp >= 70 && rain >= 3) { level = level === 'r' ? 'r' : 'y'; reasons.push(`Regen wahrscheinlich (${Math.round(rain)} mm)`); }
     else if (pp >= 40) { if (level === 'g') level = 'y'; reasons.push(`Schauer möglich (${Math.round(pp)} %)`); }
-    if (!reasons.length) reasons.push('Gute Bedingungen im Zeitfenster');
+    if (!reasons.length) reasons.push('kein Gewitter, wenig Wind und Regen in deiner Zeit');
     return { level, reasons, tmin: Math.min(...win.map((h) => h.temp)), tmax: Math.max(...win.map((h) => h.temp)), fl: Math.min(...win.map((h) => h.fl ?? 9999)) };
   };
 
   // ---------- MeteoSchweiz-Modell ----------
   // Open-Meteo liefert das MeteoSchweiz-Modell ICON-CH1/CH2 (1–2 km) bis 5 Tage, danach das beste globale Modell.
+  // 3.59: jede Prognose bekommt ihre Abrufzeit (f.at). Die letzten 5 Orte bleiben gespeichert;
+  // ohne Netz kommt der gespeicherte Stand mit f.stale = true (die Anzeige warnt dann).
+  const WX_KEY = 'wxLast';
+  const wxKey = (ll, ele) => ll[1].toFixed(2) + ',' + ll[0].toFixed(2) + (Number.isFinite(ele) ? '@' + Math.round(ele / 100) : '');
   W.forecast = async (ll, ele) => {
+    const k = wxKey(ll, ele);
+    try {
+      const f = await fetchForecast(ll, ele);
+      f.at = Date.now();
+      try {
+        const all = (AP.store.get(WX_KEY, []) || []).filter((x) => x && x.k !== k);
+        all.unshift({ k, f });
+        AP.store.set(WX_KEY, all.slice(0, 5));
+      } catch {}
+      return f;
+    } catch (e) {
+      const hit = (AP.store.get(WX_KEY, []) || []).find((x) => x && x.k === k)
+        || (AP.store.get(WX_KEY, []) || []).find((x) => { if (!x?.k) return false; const [la, lo] = x.k.split('@')[0].split(',').map(Number); return Math.abs(la - ll[1]) < 0.06 && Math.abs(lo - ll[0]) < 0.08; });
+      if (hit?.f?.hours?.length && Date.now() - (hit.f.at || 0) < 4 * 864e5) return { ...hit.f, stale: true };
+      throw e;
+    }
+  };
+  // Stand der Prognose: immer Uhrzeit, ab 6 h gelb, ab 24 h rot
+  W.standHtml = (f) => {
+    if (!f?.at) return '';
+    const age = Date.now() - f.at, d = new Date(f.at);
+    const when = (AP.isoDate(d) === AP.isoDate(new Date()) ? 'heute' : d.toLocaleDateString('de-CH', { weekday: 'short', day: 'numeric', month: 'numeric' })) + ', ' + AP.fmtTime(d) + ' Uhr';
+    if (f.stale || age > 6 * 3600e3) {
+      const lvl = age > 24 * 3600e3 ? 'danger' : 'warn';
+      return `<div class="notice ${lvl} wx-stale" role="status">${AP.ic('alert')}<span><b>${f.stale ? 'Kein Netz: gespeicherte Prognose' : 'Prognose nicht mehr aktuell'}</b>, Stand ${when}. ${age > 24 * 3600e3 ? 'Älter als 24 Stunden, das Wetter kann sich stark geändert haben.' : 'Vor der Tour mit Netz neu laden.'}</span></div>`;
+    }
+    return `<p class="muted wx-stand" style="margin:6px 0 0;font-size:13px">Stand ${when}</p>`;
+  };
+  const fetchForecast = async (ll, ele) => {
     const base = {
       latitude: ll[1].toFixed(3), longitude: ll[0].toFixed(3), timezone: 'Europe/Zurich',
       current: 'temperature_2m,apparent_temperature,weather_code,wind_speed_10m,wind_gusts_10m,wind_direction_10m,precipitation,is_day,snow_depth',
-      hourly: 'temperature_2m,apparent_temperature,precipitation,precipitation_probability,weather_code,wind_speed_10m,wind_gusts_10m,wind_direction_10m,freezing_level_height,snowfall,sunshine_duration,is_day,cloud_cover,cloud_cover_low,visibility',
+      hourly: 'temperature_2m,apparent_temperature,precipitation,precipitation_probability,weather_code,wind_speed_10m,wind_gusts_10m,wind_direction_10m,freezing_level_height,snowfall,sunshine_duration,is_day,cloud_cover,cloud_cover_low,visibility,cape,wind_speed_700hPa,wind_direction_700hPa',
       daily: 'weather_code,temperature_2m_max,temperature_2m_min,precipitation_sum,precipitation_probability_max,wind_gusts_10m_max,sunrise,sunset,sunshine_duration,snowfall_sum,uv_index_max',
       forecast_days: 16
     };
     if (Number.isFinite(ele)) base.elevation = Math.round(ele);
     const q = new URLSearchParams(base);
     const qs = new URLSearchParams({ ...base, models: 'meteoswiss_icon_seamless', forecast_days: 5 });
-    delete base.current;
     const [g, ch] = await Promise.all([
       AP.fetchJSON(`${OM}?${q}`, { ttl: 20 * 60e3 }),
       AP.fetchJSON(`${OM}?${qs}`, { ttl: 20 * 60e3 }).catch(() => null)
@@ -108,7 +162,7 @@
     return {
       model: ch ? 'MeteoSchweiz ICON-CH (1–2 km), ab Tag 6 globales Modell' : 'Open-Meteo (bestes verfügbares Modell)',
       cur,
-      hours: h.time.map((t, i) => ({ t, hr: +t.slice(11, 13), day: t.slice(0, 10), temp: h.temperature_2m[i], prec: h.precipitation[i], pp: h.precipitation_probability[i], code: h.weather_code[i], wind: h.wind_speed_10m[i], gust: h.wind_gusts_10m[i], fl: h.freezing_level_height[i], snow: h.snowfall[i], sun: h.sunshine_duration?.[i], day1: h.is_day?.[i], feel: h.apparent_temperature?.[i], wdir: h.wind_direction_10m?.[i], cc: h.cloud_cover?.[i], ccl: h.cloud_cover_low?.[i], vis: h.visibility?.[i] })),
+      hours: h.time.map((t, i) => ({ t, hr: +t.slice(11, 13), day: t.slice(0, 10), temp: h.temperature_2m[i], prec: h.precipitation[i], pp: h.precipitation_probability[i], code: h.weather_code[i], wind: h.wind_speed_10m[i], gust: h.wind_gusts_10m[i], fl: h.freezing_level_height[i], snow: h.snowfall[i], sun: h.sunshine_duration?.[i], day1: h.is_day?.[i], feel: h.apparent_temperature?.[i], wdir: h.wind_direction_10m?.[i], cc: h.cloud_cover?.[i], ccl: h.cloud_cover_low?.[i], vis: h.visibility?.[i], cape: h.cape?.[i], w700: h.wind_speed_700hPa?.[i], d700: h.wind_direction_700hPa?.[i] })),
       days: d.time.map((t, i) => ({ date: t, code: d.weather_code[i], tmax: d.temperature_2m_max[i], tmin: d.temperature_2m_min[i], prec: d.precipitation_sum[i], pp: d.precipitation_probability_max[i], gust: d.wind_gusts_10m_max[i], sunrise: d.sunrise[i], sunset: d.sunset[i], sun: d.sunshine_duration?.[i], snow: d.snowfall_sum?.[i], uv: d.uv_index_max?.[i] }))
     };
   };
@@ -120,8 +174,11 @@
     const d = await AP.fetchJSON(`${OM}?${q}`, { ttl: 10 * 60e3, timeout: 14000 });
     const now = Date.now();
     const m = d.minutely_15 || {}, h = d.hourly || {};
-    const q15 = (m.time || []).map((t, i) => ({ t: Date.parse(t + 'Z'), rate: (m.precipitation?.[i] ?? NaN) * 4, snow: (m.snowfall?.[i] || 0) > 0 })).filter((x) => Number.isFinite(x.rate) && x.t > now - 15 * 60e3).slice(0, 16);
-    const hrs = (h.time || []).map((t, i) => ({ t: Date.parse(t + 'Z'), p: h.precipitation?.[i] || 0, pp: h.precipitation_probability?.[i], snow: (h.snowfall?.[i] || 0) > 0 })).filter((x) => x.t > now - 60 * 60e3).slice(0, 24);
+    // Mengen gelten für den Zeitraum VOR dem Zeitstempel: Beginn = Stempel minus 15 Min. bzw. 1 h
+    const q15 = (m.time || []).map((t, i) => ({ t: Date.parse(t + 'Z') - 15 * 60e3, rate: (m.precipitation?.[i] ?? NaN) * 4, snow: (m.snowfall?.[i] || 0) > 0 })).filter((x) => Number.isFinite(x.rate) && x.t > now - 15 * 60e3).slice(0, 16);
+    const hrs0 = (h.time || []).map((t, i) => ({ t: Date.parse(t + 'Z') - 36e5, p: h.precipitation?.[i] || 0, pp: h.precipitation_probability?.[i], snow: (h.snowfall?.[i] || 0) > 0 })).filter((x) => x.t > now - 60 * 60e3).slice(0, 24);
+    // Die feinen 15-Minuten-Werte gehen vor, sonst steht oben «Regen in 20 Min.» und darunter «Kein Regen erwartet»
+    const hrs = hrs0.map((x) => { const q = q15.filter((y) => y.t >= x.t && y.t < x.t + 36e5); const p = q.length === 4 ? q.reduce((a, y) => a + y.rate / 4, 0) : Math.max(x.p, q.reduce((a, y) => a + y.rate / 4, 0)); return { ...x, p, snow: x.snow || (p > 0 && q.some((y) => y.snow)) }; });
     return { q15, hrs, at: now };
   };
   const word = (r) => (r < 1 ? 'leichter' : r < 4 ? 'mässiger' : 'starker');
@@ -158,58 +215,247 @@
 
   // ---------- Regen: Radar (letzte 2 Stunden) + Prognose (48 h) ----------
   const R = (AP.radar = { on: false, frames: [], idx: 0, timer: null });
-  // Feineres Raster (ca. 9 x 9 km) als vorher (15 km); Abfrage in Teilen, damit die Adresse kurz bleibt
-  const GRID = { w: 5.8, e: 10.6, s: 45.75, n: 47.85, dx: 0.12, dy: 0.084 };
+  // Radar-scharfes MeteoSchweiz ICON-CH Raster (24 x 15 = 360 Punkte schweizweit!) für Regen, Schnee & Wolken
+  const GRID = { w: 5.3, e: 11.05, s: 45.4, n: 48.2, dx: 0.25, dy: 0.20 };
   const IMG_ID = 'fc-img';
+  const CLD_ID = 'cld-img';
   let gridCache = null;
 
   async function loadGrid() {
-    if (gridCache && Date.now() - gridCache.t < 45 * 60e3) return gridCache;
+    if (gridCache && Date.now() - gridCache.t < 15 * 60e3) return gridCache;
+    if (gridLoading) return gridLoading;
+    gridLoading = loadGrid2().finally(() => { gridLoading = null; });
+    return gridLoading;
+  }
+  let gridLoading = null;
+  async function loadGrid2() {
     const lats = [], lons = [];
     const nx = Math.round((GRID.e - GRID.w) / GRID.dx) + 1, ny = Math.round((GRID.n - GRID.s) / GRID.dy) + 1;
     for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) { lats.push((GRID.n - j * GRID.dy).toFixed(2)); lons.push((GRID.w + i * GRID.dx).toFixed(2)); }
-    const CH = 180, parts = [];
+    const CH = 100, parts = [];
     for (let k = 0; k < lats.length; k += CH) parts.push([lats.slice(k, k + CH), lons.slice(k, k + CH)]);
-    const params = (la, lo, model) => new URLSearchParams({ latitude: la.join(','), longitude: lo.join(','), hourly: 'precipitation,snowfall', forecast_hours: 48, timezone: 'UTC', ...(model ? { models: model } : {}) });
+    const params = (la, lo, model) => new URLSearchParams({ latitude: la.join(','), longitude: lo.join(','), hourly: 'precipitation,snowfall,cloud_cover,cloud_cover_low,cloud_cover_mid,cloud_cover_high', forecast_hours: 48, timezone: 'UTC', ...(model ? { models: model } : {}) });
     const one = async ([la, lo]) => {
       let d;
-      try { d = await AP.fetchJSON(`${OM}?${params(la, lo, 'meteoswiss_icon_seamless')}`, { timeout: 25000 }); }
-      catch { d = await AP.fetchJSON(`${OM}?${params(la, lo, '')}`, { timeout: 25000 }); }
+      try { d = await AP.fetchJSON(`${OM}?${params(la, lo, 'meteoswiss_icon_seamless')}`, { timeout: 25000, ttl: 15 * 60e3 }); }
+      catch (e) { if (e?.status === 429) throw e; d = await AP.fetchJSON(`${OM}?${params(la, lo, '')}`, { timeout: 25000, ttl: 15 * 60e3 }); }
       return Array.isArray(d) ? d : [d];
     };
     const arr = (await Promise.all(parts.map(one))).flat();
     const times = arr[0].hourly.time.map((t) => Date.parse(t + 'Z'));
-    gridCache = { t: Date.now(), nx, ny, times, p: arr.map((x) => x.hourly.precipitation), s: arr.map((x) => x.hourly.snowfall) };
+    gridCache = {
+      t: Date.now(), nx, ny, times,
+      p: arr.map((x) => x.hourly.precipitation),
+      s: arr.map((x) => x.hourly.snowfall),
+      c: arr.map((x) => x.hourly.cloud_cover),
+      cl: arr.map((x) => x.hourly.cloud_cover_low || x.hourly.cloud_cover),
+      cm: arr.map((x) => x.hourly.cloud_cover_mid || x.hourly.cloud_cover),
+      ch: arr.map((x) => x.hourly.cloud_cover_high || [])
+    };
     return gridCache;
   }
-  // Farbskala wie Radar (mm/h)
-  const STOPS = [[0.1, [155, 225, 255, 0]], [0.2, [155, 225, 255, 150]], [0.6, [47, 155, 255, 185]], [1.5, [31, 91, 214, 205]], [4, [246, 215, 67, 215]], [8, [240, 138, 36, 225]], [16, [214, 32, 32, 235]]];
+  // Exakte SRF-Meteo-Niederschlags-Farbskala nach Intensität (mm/h) – bis hinunter zu feinstem 0.05-mm-Niesel!
+  const STOPS = [
+    [0.04, [140, 224, 255, 0]],
+    [0.10, [125, 211, 252, 165]],
+    [0.35, [56, 182, 255, 198]],
+    [0.9,  [29, 116, 245, 218]],
+    [2.0,  [21, 62, 144, 230]],
+    [4.2,  [250, 204, 21, 238]],
+    [8.0,  [249, 115, 22, 244]],
+    [14.0, [220, 38, 38, 248]],
+    [22.0, [162, 28, 175, 252]]
+  ];
+  // Wolken nach echter optischer Dicke: dünne Schleier durchscheinend, dichte Wolkendecke (90–100%) komplett blickdicht!
+  const CLD_STOPS = [
+    [18, [255, 255, 255, 0]],
+    [35, [250, 253, 255, 78]],
+    [55, [242, 247, 252, 152]],
+    [74, [228, 236, 245, 218]],
+    [88, [212, 222, 235, 248]],
+    [96, [196, 208, 224, 255]],
+    [100, [182, 196, 214, 255]]
+  ];
   const SNOW = [[0.1, [235, 225, 255, 0]], [0.2, [225, 210, 255, 160]], [1, [190, 160, 250, 200]], [3, [150, 100, 235, 220]]];
   function ramp(v, stops) {
     if (v < stops[0][0]) return null;
     for (let i = 1; i < stops.length; i++) if (v < stops[i][0]) { const [a, ca] = stops[i - 1], [b, cb] = stops[i]; const f = (v - a) / (b - a); return ca.map((c, k) => c + (cb[k] - c) * f); }
     return stops[stops.length - 1][1];
   }
-  function renderGrid(g, ti) {
-    const W2 = AP.map?.mobile ? 320 : 420, H2 = Math.round(W2 * 0.64);
+  // Wiederverwendbarer Offscreen-Canvas (kein GC-Stottern bei Play/Slider!) + lokale HD-Auflösung beim Reinzoomen
+  let gridCanvas = null, localGrid = null, localBounds = null, localZoomT = 0, localTok = 0;
+  // Wolken fein gezeichnet: feste Struktur (Rauschen an Ort gebunden, schwimmt nicht), Licht von oben links, dichte Wolken grauer
+  const nHash = (x, y) => { let h = (x * 374761393 + y * 668265263) | 0; h = Math.imul(h ^ (h >>> 13), 1274126177); return ((h ^ (h >>> 16)) >>> 0) / 4294967295; };
+  const vNoise = (x, y) => { const xi = Math.floor(x), yi = Math.floor(y), xf = x - xi, yf = y - yi, u = xf * xf * (3 - 2 * xf), v = yf * yf * (3 - 2 * yf); const a = nHash(xi, yi), b = nHash(xi + 1, yi), c = nHash(xi, yi + 1), d = nHash(xi + 1, yi + 1); return a + (b - a) * u + (c - a) * v + (a - b - c + d) * u * v; };
+  const fbm = (x, y) => vNoise(x, y) * 0.5 + vNoise(x * 2.03, y * 2.03) * 0.25 + vNoise(x * 4.1, y * 4.1) * 0.15 + vNoise(x * 8.3, y * 8.3) * 0.1;
+  // Bildzeilen in Mercator verteilen (wie die Karte), sonst wirkt das Wetterbild leicht verzogen
+  const mY = (lat) => Math.log(Math.tan(Math.PI / 4 + (lat * Math.PI) / 360));
+  const rowLat = (py, H2) => { const a = mY(GRID.n), b = mY(GRID.s), y = a + (py / (H2 - 1)) * (b - a); return (360 / Math.PI) * Math.atan(Math.exp(y)) - 90; };
+  const sstep = (a, b, v) => { const t = Math.max(0, Math.min(1, (v - a) / (b - a))); return t * t * (3 - 2 * t); };
+  // Feines Ortsraster (ab Zoom 7.8) wird weich in das Landesbild eingeblendet -> ein einziges, nahtloses Bild statt eines sichtbaren Ausschnitts
+  function locS(ti) {
+    const L = localGrid, B = localBounds; if (!L || !B) return null;
+    const w = B[0][0], e = B[1][0], s = B[2][1], n = B[0][1];
+    const t0 = Math.floor(ti), t1 = Math.min(L.times.length - 1, t0 + 1), tf = ti - t0;
+    const mx = (e - w) * 0.14, my = (n - s) * 0.14;
+    return (lon, lat, arr) => {
+      if (!arr || !arr.length || lon <= w || lon >= e || lat <= s || lat >= n) return null;
+      const wt = sstep(0, mx, lon - w) * sstep(0, mx, e - lon) * sstep(0, my, lat - s) * sstep(0, my, n - lat);
+      const fx = ((lon - w) / (e - w)) * (L.nx - 1), fy = ((n - lat) / (n - s)) * (L.ny - 1), i = Math.floor(fx), j = Math.floor(fy), tx = fx - i, ty = fy - j;
+      const v = (ii, jj) => { const a = arr[Math.min(L.ny - 1, jj) * L.nx + Math.min(L.nx - 1, ii)]; return a ? (a[t0] || 0) * (1 - tf) + (a[t1] || 0) * tf : 0; };
+      return [(v(i, j) * (1 - tx) + v(i + 1, j) * tx) * (1 - ty) + (v(i, j + 1) * (1 - tx) + v(i + 1, j + 1) * tx) * ty, wt];
+    };
+  }
+  let cloudBuf = null;
+  function renderClouds(g, ti, x, img, W2, H2) {
     const t0 = Math.floor(ti), t1 = Math.min(g.times.length - 1, t0 + 1), tf = ti - t0;
-    const c = document.createElement('canvas'); c.width = W2; c.height = H2;
-    const x = c.getContext('2d'), img = x.createImageData(W2, H2);
     const val = (arr, i, j) => { const a = arr[Math.min(g.ny - 1, j) * g.nx + Math.min(g.nx - 1, i)]; return a ? (a[t0] || 0) * (1 - tf) + (a[t1] || 0) * tf : 0; };
+    const bb = [GRID.w, GRID.e, GRID.s, GRID.n], ls = locS(ti), L = localGrid;
+    const N = W2 * H2;
+    if (!cloudBuf || cloudBuf.d.length !== N) cloudBuf = { d: new Float32Array(N), h: new Float32Array(N) };
+    const D = cloudBuf.d, Hh = cloudBuf.h;
     for (let py = 0; py < H2; py++) {
-      const fy = (py / (H2 - 1)) * (g.ny - 1), j = Math.floor(fy), ty = fy - j;
+      const lat = rowLat(py, H2), fy = Math.max(0, Math.min(g.ny - 1, ((GRID.n - lat) / (GRID.n - GRID.s)) * (g.ny - 1))), j = Math.floor(fy), ty0 = fy - j, ty = ty0 * ty0 * (3 - 2 * ty0);
       for (let px = 0; px < W2; px++) {
-        const fx = (px / (W2 - 1)) * (g.nx - 1), i = Math.floor(fx), tx = fx - i;
+        const fx = (px / (W2 - 1)) * (g.nx - 1), i = Math.floor(fx), tx0 = fx - i, tx = tx0 * tx0 * (3 - 2 * tx0);
         const bil = (arr) => val(arr, i, j) * (1 - tx) * (1 - ty) + val(arr, i + 1, j) * tx * (1 - ty) + val(arr, i, j + 1) * (1 - tx) * ty + val(arr, i + 1, j + 1) * tx * ty;
-        const p = bil(g.p), sn = bil(g.s);
-        const col = sn > 0.05 && sn * 0.7 >= p * 0.5 ? ramp(p, SNOW) : ramp(p, STOPS);
-        if (!col) continue;
-        const o = (py * W2 + px) * 4;
-        img.data[o] = col[0]; img.data[o + 1] = col[1]; img.data[o + 2] = col[2]; img.data[o + 3] = col[3];
+        let dense = g.cl && g.cm ? Math.max(bil(g.cl), bil(g.cm) * 0.92) : bil(g.c);
+        const lon = bb[0] + (px / (W2 - 1)) * (bb[1] - bb[0]);
+        let lh = null;
+        if (ls) {
+          const a = ls(lon, lat, L.cl), b = ls(lon, lat, L.cm);
+          if (a && a[1] > 0) { const dl = Math.max(a[0], b ? b[0] * 0.92 : 0); dense = dense * (1 - a[1]) + dl * a[1]; lh = ls(lon, lat, L.ch); }
+        }
+        const n = fbm(lon * 9, lat * 12.5);
+        // Struktur vor allem am Wolkenrand (mittlere Dichte), geschlossene Decke bleibt geschlossen
+        const amp = 46 * (1 - Math.min(1, Math.abs(dense - 52) / 62));
+        const k = py * W2 + px;
+        D[k] = dense + (n - 0.5) * amp;
+        let hv = g.ch?.length ? bil(g.ch) : 0;
+        if (lh && lh[1] > 0) hv = hv * (1 - lh[1]) + lh[0] * lh[1];
+        Hh[k] = hv * (0.55 + 0.9 * fbm(lon * 3 + lat * 7, lat * 30));
+      }
+    }
+    const data = img.data;
+    for (let py = 0; py < H2; py++) {
+      const ny0 = (py / (H2 - 1)) * 2 - 1;
+      for (let px = 0; px < W2; px++) {
+        const k = py * W2 + px, d = D[k], hi = Hh[k];
+        let a = sstep(24, 82, d), r, gg, b;
+        if (a > 0.004) {
+          // Licht von oben links: Kante zur Sonne heller, Unterseite grauer -> plastische Wolken
+          const dl = D[Math.max(0, py - 2) * W2 + Math.max(0, px - 2)], dr = D[Math.min(H2 - 1, py + 2) * W2 + Math.min(W2 - 1, px + 2)];
+          const lit = Math.max(-1, Math.min(1, (dr - dl) / 26));
+          const thick = sstep(62, 100, d);
+          r = 252 - thick * 70; gg = 253 - thick * 62; b = 255 - thick * 50;
+          const sh = lit * 22; r += sh; gg += sh; b += sh * 0.8;
+          a = a * 0.93;
+        }
+        // hohe Schleierwolken: zarte, streifige Bahnen
+        const ha = sstep(22, 100, hi) * 0.42;
+        if (ha > 0.01) {
+          if (a <= 0.004) { r = 247; gg = 250; b = 255; a = ha; }
+          else { a = a + ha * (1 - a) * 0.6; }
+        }
+        if (!(a > 0.004)) continue;
+        const nx0 = (px / (W2 - 1)) * 2 - 1;
+        const rad = Math.pow(Math.pow(Math.abs(nx0), 6) + Math.pow(Math.abs(ny0), 6), 1 / 6);
+        const edge = rad > 0.82 ? sstep(0, 1, (1 - rad) / 0.18) : 1;
+        if (edge <= 0.01) continue;
+        const o = k * 4;
+        data[o] = Math.max(0, Math.min(255, r)); data[o + 1] = Math.max(0, Math.min(255, gg)); data[o + 2] = Math.max(0, Math.min(255, b)); data[o + 3] = Math.round(255 * a * edge);
       }
     }
     x.putImageData(img, 0, 0);
-    return c.toDataURL();
+    return gridCanvas.toDataURL();
+  }
+  function renderGrid(g, ti, mode = 'rain') {
+    const W2 = AP.map?.mobile ? 520 : 800, H2 = Math.round(W2 * 0.64);
+    if (!gridCanvas || gridCanvas.width !== W2 || gridCanvas.height !== H2) {
+      gridCanvas = document.createElement('canvas'); gridCanvas.width = W2; gridCanvas.height = H2;
+    }
+    const t0 = Math.floor(ti), t1 = Math.min(g.times.length - 1, t0 + 1), tf = ti - t0;
+    const x = gridCanvas.getContext('2d'), img = x.createImageData(W2, H2);
+    if (mode === 'clouds') return renderClouds(g, ti, x, img, W2, H2);
+    const val = (arr, i, j) => { const a = arr[Math.min(g.ny - 1, j) * g.nx + Math.min(g.nx - 1, i)]; return a ? (a[t0] || 0) * (1 - tf) + (a[t1] || 0) * tf : 0; };
+    const ls = locS(ti), L = localGrid;
+    for (let py = 0; py < H2; py++) {
+      const lat = rowLat(py, H2), fy = Math.max(0, Math.min(g.ny - 1, ((GRID.n - lat) / (GRID.n - GRID.s)) * (g.ny - 1))), j = Math.floor(fy), ty0 = fy - j, ty = ty0 * ty0 * (3 - 2 * ty0);
+      const ny0 = (py / (H2 - 1)) * 2 - 1;
+      for (let px = 0; px < W2; px++) {
+        const fx = (px / (W2 - 1)) * (g.nx - 1), i = Math.floor(fx), tx0 = fx - i, tx = tx0 * tx0 * (3 - 2 * tx0);
+        const bil = (arr) => val(arr, i, j) * (1 - tx) * (1 - ty) + val(arr, i + 1, j) * tx * (1 - ty) + val(arr, i, j + 1) * (1 - tx) * ty + val(arr, i + 1, j + 1) * tx * ty;
+        let col = null;
+        if (mode === 'clouds') {
+          const dense = g.cl && g.cm ? Math.max(bil(g.cl), bil(g.cm) * 0.92) : bil(g.c);
+          const high = g.ch?.length ? bil(g.ch) : 0;
+          col = ramp(dense, CLD_STOPS);
+          // Feine, luftige Schleierwolken (Cirrus / hohe Bewölkung) als zarter silberweisser Schleier darüber!
+          if (high > 18) {
+            const wisp = 0.72 + 0.28 * Math.sin(px * 0.17 + py * 0.09);
+            const ha = Math.round(Math.min(108, ((high - 18) / 82) * 102 * wisp));
+            if (!col) col = [246, 250, 255, ha];
+            else if (col[3] < 245) col = [Math.min(255, col[0] + 10), Math.min(255, col[1] + 10), Math.min(255, col[2] + 12), Math.min(255, col[3] + Math.round(ha * 0.65))];
+          }
+        }
+        else {
+          let p = bil(g.p), sn = bil(g.s);
+          if (ls) { const lon = GRID.w + (px / (W2 - 1)) * (GRID.e - GRID.w), a = ls(lon, lat, L.p); if (a && a[1] > 0) { const b = ls(lon, lat, L.s); p = p * (1 - a[1]) + a[0] * a[1]; if (b) sn = sn * (1 - b[1]) + b[0] * b[1]; } }
+          col = sn > 0.05 && sn / 0.7 >= p * 0.5 ? ramp(p, SNOW) : ramp(p, STOPS); }
+        if (!col) continue;
+        // Weich abgerundeter Rand-Auslauf (Superellipse), damit Radar & Wolken nie hart rechteckig abgehackt wirken
+        const nx0 = (px / (W2 - 1)) * 2 - 1;
+        const rad = Math.pow(Math.pow(Math.abs(nx0), 6) + Math.pow(Math.abs(ny0), 6), 1 / 6);
+        let edge = 1;
+        if (rad > 0.82) {
+          const t = Math.max(0, Math.min(1, (1 - rad) / 0.18));
+          edge = t * t * (3 - 2 * t);
+        }
+        if (edge <= 0.01) continue;
+        const o = (py * W2 + px) * 4;
+        img.data[o] = col[0]; img.data[o + 1] = col[1]; img.data[o + 2] = col[2]; img.data[o + 3] = Math.round(col[3] * edge);
+      }
+    }
+    x.putImageData(img, 0, 0);
+    return gridCanvas.toDataURL();
+  }
+  // Lokales Ultra-HD ICON-CH1 1-km-Raster (13 x 10 = 130 Punkte, Radar-Genauigkeit!) für REGEN & WOLKEN ab Zoom 7.8
+  async function loadLocalGrid() {
+    const map = AP.map.gl;
+    if ((!R.on && !CL.on) || !map || AP.map.noGL || map.getZoom() < 7.8) { localGrid = null; localBounds = null; return; }
+    const b = map.getBounds();
+    const w = Math.max(5.5, b.getWest() - 0.05), e = Math.min(10.8, b.getEast() + 0.05);
+    const s = Math.max(45.6, b.getSouth() - 0.04), n = Math.min(48.0, b.getNorth() + 0.04);
+    if (e - w < 0.04 || n - s < 0.03) return;
+    const tok = ++localTok;
+    const nx = 13, ny = 10, lats = [], lons = [];
+    for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) {
+      lats.push((n - (j / (ny - 1)) * (n - s)).toFixed(3));
+      lons.push((w + (i / (nx - 1)) * (e - w)).toFixed(3));
+    }
+    const parts = [[lats.slice(0, 65), lons.slice(0, 65)], [lats.slice(65), lons.slice(65)]];
+    const req = ([la, lo]) => {
+      const q = new URLSearchParams({ latitude: la.join(','), longitude: lo.join(','), hourly: 'precipitation,snowfall,cloud_cover,cloud_cover_low,cloud_cover_mid,cloud_cover_high', forecast_hours: 48, timezone: 'UTC', models: 'meteoswiss_icon_seamless' });
+      return AP.fetchJSON(`${OM}?${q}`, { ttl: 15 * 60e3, timeout: 15000 }).then((d) => (Array.isArray(d) ? d : [d]));
+    };
+    const res = await Promise.all(parts.map(req)).catch(() => null);
+    if (!res || tok !== localTok || (!R.on && !CL.on)) return;
+    const arr = res.flat();
+    localGrid = {
+      nx, ny,
+      times: arr[0].hourly.time.map((t) => Date.parse(t + 'Z')),
+      p: arr.map((x) => x.hourly.precipitation),
+      s: arr.map((x) => x.hourly.snowfall),
+      c: arr.map((x) => x.hourly.cloud_cover),
+      cl: arr.map((x) => x.hourly.cloud_cover_low || x.hourly.cloud_cover),
+      cm: arr.map((x) => x.hourly.cloud_cover_mid || x.hourly.cloud_cover),
+      ch: arr.map((x) => x.hourly.cloud_cover_high || [])
+    };
+    localBounds = [[w, n], [e, n], [e, s], [w, s]];
+    Object.keys(dataUrls).forEach((k) => delete dataUrls[k]);
+    Object.keys(cldUrls).forEach((k) => delete cldUrls[k]);
+    if (R.on && R.frames[R.idx]?.future) R.show(R.idx);
+    if (CL.on && CL.frames[CL.idx]) CL.show(CL.idx);
   }
   const fcCoords = () => [[GRID.w, GRID.n], [GRID.e, GRID.n], [GRID.e, GRID.s], [GRID.w, GRID.s]];
 
@@ -217,8 +463,9 @@
     const map = AP.map.gl;
     R.frames.forEach((f) => {
       if (f.future || map.getSource(f.id)) return;
+      // RainViewer maxzoom: 7 verhindert das "Zoom Level Not Supported"-Wasserzeichen zu 100%!
       map.addSource(f.id, { type: 'raster', tiles: [f.url], tileSize: 256, maxzoom: 7 });
-      map.addLayer({ id: f.id, type: 'raster', source: f.id, paint: { 'raster-opacity': 0, 'raster-opacity-transition': { duration: 200 }, 'raster-fade-duration': 0 } }, 'tours-casing');
+      map.addLayer({ id: f.id, type: 'raster', source: f.id, paint: { 'raster-opacity': 0, 'raster-opacity-transition': { duration: 180 }, 'raster-fade-duration': 0 } }, 'tours-casing');
     });
     if (!map.getSource(IMG_ID)) {
       map.addSource(IMG_ID, { type: 'image', url: 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=', coordinates: fcCoords() });
@@ -245,6 +492,7 @@
   R.toggle = async (on) => {
     R.on = on;
     if (on && AP.fog?.on) AP.fog.toggle(false);
+    if (on && AP.clouds?.on) AP.clouds.toggle(false);
     const map = AP.map.gl;
     const bar = AP.$('#radarBar');
     if (!on) {
@@ -256,37 +504,64 @@
       if (map.getSource(IMG_ID)) map.removeSource(IMG_ID);
       R.frames = [];
       bar.classList.add('hidden');
-      W.pins(false);
+      // auf der Wetter-Seite bleiben die Wetter-Symbole stehen, wenn sie dort eingeschaltet sind
+      W.pins(AP.app.view === 'weather' && W.pinPref());
+      AP.emit('radar', false);
       return;
     }
     bar.classList.remove('hidden');
     bar.innerHTML = `<span class="muted">Regen wird geladen…</span>`;
+    AP.emit('radar', true);
     const [rv, grid] = await Promise.all([
       AP.fetchJSON('https://api.rainviewer.com/public/weather-maps.json', { ttl: 5 * 60e3 }).catch(() => null),
       loadGrid().catch(() => null)
     ]);
     if (!R.on) return;
-    const past = (rv?.radar?.past || []).slice(-13).map((f, i) => ({ id: 'radar-' + i, time: f.time * 1000, url: `${rv.host}${f.path}/512/{z}/{x}/{y}/2/1_1.png`, future: false }));
+    const past = (rv?.radar?.past || []).slice(-13).map((f, i) => ({ id: 'radar-' + i, time: f.time * 1000, url: `${rv.host}${f.path}/512/{z}/{x}/{y}/4/1_1.png`, future: false }));
     const now = Date.now();
     // Prognose in 20-Minuten-Schritten (zwischen den Stunden weich überblendet) -> flüssige Animation
     const fut = grid ? grid.times.flatMap((t, i) => [0, 1, 2].filter((k) => k === 0 || i < grid.times.length - 1).map((k) => ({ id: 'fc-' + i + '-' + k, time: t - 30 * 60e3 + k * 20 * 60e3, ti: i + k / 3, future: true }))).filter((f) => f.time > now - 10 * 60e3 && f.time < now + 49 * 36e5) : [];
-    R.frames = past.concat(fut);
+    // Prognose erst nach dem letzten Radarbild (keine Rückwärtssprünge in der Zeit)
+    const lastPast = past.length ? past[past.length - 1].time : 0;
+    R.frames = past.concat(fut.filter((f) => f.time > lastPast));
     if (!R.frames.length) {
+      R.on = false; // so klappt ein neuer Versuch beim nächsten Antippen
       bar.innerHTML = `<span>Regen gerade nicht erreichbar</span><button class="map-btn sm" id="rClose">${AP.ic('close', 16)}</button>`;
-      AP.$('#rClose').onclick = () => R.toggle(false);
+      AP.$('#rClose').onclick = closeR;
       return;
     }
     R.grid = grid;
+    localGrid = null; localBounds = null;
     Object.keys(dataUrls).forEach((k) => delete dataUrls[k]);
     addFrameLayers();
+    if (!R._zoomBound && map && !AP.map.noGL) {
+      R._zoomBound = true;
+      map.on('moveend', () => {
+        if (!R.on && !CL.on) return;
+        clearTimeout(localZoomT);
+        localZoomT = setTimeout(() => {
+          if (map.getZoom() >= 7.8) loadLocalGrid();
+          else if (localGrid) {
+            localGrid = null; localBounds = null;
+            Object.keys(dataUrls).forEach((k) => delete dataUrls[k]);
+            Object.keys(cldUrls).forEach((k) => delete cldUrls[k]);
+            if (R.on && R.frames[R.idx]?.future) R.show(R.idx);
+            if (CL.on && CL.frames[CL.idx]) CL.show(CL.idx);
+          }
+        }, 400);
+      });
+    }
+    if (map?.getZoom?.() >= 7.8) loadLocalGrid();
     loadObs().then((fs) => { R.obs = AP.map.fc(fs); if (!R.on) return; addObsLayer(map); map.getSource('rainobs').setData(R.obs); }).catch(() => {});
     R.idx = past.length ? past.length - 1 : 0;
     R.stamp = past.length ? past[past.length - 1].time : Date.now();
     renderBar();
     R.show(R.idx);
-    W.pins(true);
+    W.pins(W.pinPref());
   };
   const dataUrls = {};
+  // Schliessen auf der Radar-Seite heisst: Seite verlassen (sonst bliebe eine Seite ohne Radar stehen)
+  const closeR = () => { const page = AP.app.view === 'radar'; R.toggle(false); if (page) AP.back(); };
   R.show = (i) => {
     const map = AP.map.gl;
     R.idx = i;
@@ -295,9 +570,11 @@
     R.frames.forEach((g) => { if (!g.future && map.getLayer(g.id)) map.setPaintProperty(g.id, 'raster-opacity', g === f ? 0.8 : 0); });
     if (map.getLayer(IMG_ID)) {
       if (f.future) {
-        const url = dataUrls[f.ti] || (dataUrls[f.ti] = renderGrid(R.grid, f.ti));
+        const useLocal = !!(localGrid && localBounds);
+        const key = (useLocal ? 'L:' : 'G:') + f.ti;
+        const url = dataUrls[key] || (dataUrls[key] = renderGrid(R.grid, f.ti, 'rain'));
         map.getSource(IMG_ID).updateImage({ url, coordinates: fcCoords() });
-        map.setPaintProperty(IMG_ID, 'raster-opacity', 0.85);
+        map.setPaintProperty(IMG_ID, 'raster-opacity', 0.86);
       } else map.setPaintProperty(IMG_ID, 'raster-opacity', 0);
     }
     const t = AP.$('#rTime');
@@ -312,23 +589,34 @@
     const nPast = R.frames.filter((f) => !f.future).length;
     const pct = (nPast / R.frames.length) * 100;
     bar.innerHTML = `
-      <button class="map-btn sm" id="rPlay" aria-label="Abspielen">${AP.ic('play', 18)}</button>
-      <div class="grow">
-        <div class="row" style="justify-content:space-between"><span class="rt num" id="rTime"></span><span class="muted" style="font-size:11.5px">${nPast ? 'Radar ' : ''}${R.frames.length > nPast ? '+ 48 h Prognose' : ''}</span></div>
-        <input type="range" id="rSlider" min="0" max="${R.frames.length - 1}" value="${R.idx}" style="--past:${pct}%">
-        <div class="r-axis">${(() => { const N = R.frames.length - 1 || 1; const at = (ms) => { let bi = 0, bd = 1e15; R.frames.forEach((f, i) => { const dd = Math.abs(f.time - ms); if (dd < bd) { bd = dd; bi = i; } }); return (bi / N) * 100; }; const now = Date.now(); const L = []; const jn = at(now); if (nPast && jn > 14) L.push([0, `−${Math.round((now - R.frames[0].time) / 36e5)} h`]); L.push([jn, 'jetzt']); if (R.frames.length > nPast) { L.push([at(now + 12 * 36e5), '+12 h']); L.push([at(now + 24 * 36e5), '+24 h']); L.push([at(now + 48 * 36e5), '+48 h']); } return L.map(([p, t]) => `<span style="left:${p}%">${t}</span>`).join(''); })()}</div>
-        <div class="radar-legend"><i style="flex:1;background:#9BE1FF"></i><i style="flex:1;background:#2F9BFF"></i><i style="flex:1;background:#1F5BD6"></i><i style="flex:1;background:#F6D743"></i><i style="flex:1;background:#F08A24"></i><i style="flex:1;background:#D62020"></i><i style="flex:.8;background:#B9A0FA"></i></div>
-        <div class="row muted" style="justify-content:space-between;font-size:10.5px;margin-top:2px"><span>schwach</span><span>stark</span><span>Schnee</span></div>
-        <div class="muted" style="font-size:10.5px;margin-top:2px"><i style="display:inline-block;width:8px;height:8px;border-radius:50%;background:#1D4ED8"></i> Messstation: es regnet jetzt</div>
-      </div>
-      <button class="map-btn sm" id="rClose" aria-label="Schliessen">${AP.ic('close', 18)}</button>`;
+      <div class="lg-bar-row">
+        <button class="lg-orb primary" id="rPlay" aria-label="Abspielen">${AP.ic('play', 18)}</button>
+        <div class="grow" style="min-width:0">
+          <div class="row" style="justify-content:space-between;align-items:center;gap:6px"><span class="rt num" id="rTime"></span><div class="row" style="gap:4px"><button type="button" class="lg-mini" data-rj="0">Jetzt</button><button type="button" class="lg-mini" data-rj="3">+3h</button><button type="button" class="lg-mini" data-rj="12">+12h</button></div></div>
+          <input type="range" class="lg-range" id="rSlider" min="0" max="${R.frames.length - 1}" value="${R.idx}" style="--past:${pct}%">
+          <div class="r-axis">${(() => { const N = R.frames.length - 1 || 1; const at = (ms) => { let bi = 0, bd = 1e15; R.frames.forEach((f, i) => { const dd = Math.abs(f.time - ms); if (dd < bd) { bd = dd; bi = i; } }); return (bi / N) * 100; }; const now = Date.now(); const L = []; const jn = at(now); if (nPast && jn > 14) L.push([0, `−${Math.round((now - R.frames[0].time) / 36e5)} h`]); L.push([jn, 'jetzt']); if (R.frames.length > nPast) { L.push([at(now + 12 * 36e5), '+12 h']); L.push([at(now + 24 * 36e5), '+24 h']); L.push([at(now + 48 * 36e5), '+48 h']); } return L.map(([p, t]) => `<span style="left:${p}%">${t}</span>`).join(''); })()}</div>
+          <div class="radar-legend"><i style="flex:1;background:#7DD3FC"></i><i style="flex:1;background:#38B6FF"></i><i style="flex:1;background:#1D74F5"></i><i style="flex:1;background:#153E90"></i><i style="flex:1;background:#FACC15"></i><i style="flex:1;background:#F97316"></i><i style="flex:1;background:#DC2626"></i><i style="flex:.9;background:#A21CAF"></i></div>
+          <div class="row muted" style="justify-content:space-between;font-size:9.5px;margin-top:2px"><span>schwach</span><span>mässig</span><span>stark</span><span>heftig</span></div>
+        </div>
+        <button class="lg-orb" id="rClose" aria-label="Schliessen">${AP.ic('close', 17)}</button>
+      </div>`;
     AP.$('#rSlider').oninput = (e) => { stop(); R.show(+e.target.value); };
-    AP.$('#rClose').onclick = () => R.toggle(false);
+    AP.$('#rClose').onclick = closeR;
     AP.$('#rPlay').onclick = () => (R.timer ? stop() : play());
+    AP.$$('[data-rj]', bar).forEach((b) => (b.onclick = () => { AP.haptic(6); R.jump(Date.now() + (+b.dataset.rj) * 36e5); }));
   }
   function play() {
     AP.$('#rPlay').innerHTML = AP.ic('pause', 18);
-    R.timer = setInterval(() => R.show((R.idx + 1) % R.frames.length), R.frames[R.idx]?.future ? 160 : 420);
+    // Nächste Frames leise vorwärmen, damit die Animation ohne Stocken läuft!
+    let pre = 0;
+    const warm = () => {
+      if (!R.on || !R.grid) return;
+      const f = R.frames[pre++];
+      if (f?.future) { const useLocal = !!(localGrid && localBounds); const k = (useLocal ? 'L:' : 'G:') + f.ti; if (!dataUrls[k]) dataUrls[k] = renderGrid(R.grid, f.ti, 'rain'); }
+      if (pre < Math.min(R.frames.length, R.idx + 18)) setTimeout(warm, 40);
+    };
+    warm();
+    R.timer = setInterval(() => R.show((R.idx + 1) % R.frames.length), R.frames[R.idx]?.future ? 220 : 380);
   }
   R.jump = (ms) => {
     if (!R.frames.length) return;
@@ -339,30 +627,255 @@
   R.stop = () => stop();
   function stop() { clearInterval(R.timer); R.timer = null; const b = AP.$('#rPlay'); if (b) b.innerHTML = AP.ic('play', 18); }
 
-  // Gut lesbare Wetter-Pins für Bergregionen (heute)
-  const SPOTS = [
-    ['Säntis', 9.343, 47.249, 2502], ['Pilatus', 8.255, 46.979, 2128], ['Grindelwald', 8.034, 46.624, 1034],
-    ['Jungfraujoch', 7.985, 46.547, 3466], ['Zermatt', 7.749, 46.021, 1608], ['Saas-Fee', 7.927, 46.108, 1800],
-    ['Davos', 9.836, 46.802, 1560], ['St. Moritz', 9.838, 46.498, 1822], ['Engelberg', 8.406, 46.821, 1000],
-    ['Andermatt', 8.594, 46.636, 1447], ['Gstaad', 7.284, 46.475, 1050], ['Verbier', 7.228, 46.096, 1500],
-    ['Arosa', 9.679, 46.779, 1775], ['Lugano', 8.952, 46.004, 273], ['Chasseral', 7.059, 47.133, 1607], ['Glarus', 9.067, 47.04, 472]
+  // ---------- Neues Feature: Hochauflösende Wolken-Ebene (MeteoSchweiz ICON-CH, 48h Prognose) ----------
+  const CL = (AP.clouds = { on: false, frames: [], idx: 0, timer: null });
+  const cldUrls = {};
+  function addCloudLayer() {
+    const map = AP.map.gl;
+    if (!map || !map.getStyle?.()) return;
+    if (!map.getSource(CLD_ID)) {
+      map.addSource(CLD_ID, { type: 'image', url: 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=', coordinates: fcCoords() });
+      map.addLayer({ id: CLD_ID, type: 'raster', source: CLD_ID, paint: { 'raster-opacity': 0, 'raster-resampling': 'linear', 'raster-fade-duration': 0 } }, AP.map.underLabels());
+    }
+  }
+  AP.on('map:style', () => { if (CL.on) { addCloudLayer(); CL.show(CL.idx); } });
+  function cldStop() { clearInterval(CL.timer); CL.timer = null; const b = AP.$('#cPlay'); if (b) b.innerHTML = AP.ic('play', 18); }
+  CL.stop = () => cldStop();
+  AP.on('see', () => { const g = AP.map?.gl; if (CL.on && g?.getLayer(CLD_ID)) { g.setPaintProperty(CLD_ID, 'raster-opacity', AP.see.op); const b = AP.$('.cloud-bar [data-see]'); if (b) b.outerHTML = AP.see.btn(); } });
+  CL.show = (i) => {
+    const map = AP.map.gl;
+    CL.idx = i;
+    const f = CL.frames[i];
+    if (!f || !CL.grid) return;
+    if (map.getLayer(CLD_ID)) {
+      const useLocal = !!(localGrid?.c && localBounds);
+      const key = (useLocal ? 'L:' : 'G:') + f.ti;
+      const url = cldUrls[key] || (cldUrls[key] = renderGrid(CL.grid, f.ti, 'clouds'));
+      map.getSource(CLD_ID).updateImage({ url, coordinates: fcCoords() });
+      map.setPaintProperty(CLD_ID, 'raster-opacity', AP.see.op);
+    }
+    const t = AP.$('#cTime');
+    if (t) {
+      const d = new Date(f.time), today = new Date().toDateString() === d.toDateString();
+      t.innerHTML = `${today ? 'Heute ' : AP.fmtDay(d) + ' '}${AP.fmtTime(f.time)} <small class="tag">Wolken</small>`;
+    }
+    const s = AP.$('#cSlider'); if (s) s.value = i;
+  };
+  CL.jump = (ms) => {
+    if (!CL.frames.length) return;
+    let bi = 0, bd = 1e15;
+    CL.frames.forEach((f, i) => { const dd = Math.abs(f.time - ms); if (dd < bd) { bd = dd; bi = i; } });
+    cldStop(); CL.show(bi);
+  };
+  function renderCloudBar() {
+    const bar = AP.$('#cloudBar');
+    if (!bar) return;
+    bar.innerHTML = `
+      <div class="lg-bar-row">
+        <button class="lg-orb primary" id="cPlay" aria-label="Abspielen">${AP.ic('play', 18)}</button>
+        <div class="grow" style="min-width:0">
+          <div class="row" style="justify-content:space-between;align-items:center;gap:6px"><span class="rt num" id="cTime"></span><div class="row" style="gap:4px"><button type="button" class="lg-mini" data-cj="0">Jetzt</button><button type="button" class="lg-mini" data-cj="3">+3h</button><button type="button" class="lg-mini" data-cj="12">+12h</button></div></div>
+          <input type="range" class="lg-range" id="cSlider" min="0" max="${Math.max(0, CL.frames.length - 1)}" value="${CL.idx}">
+          <div class="row muted" style="justify-content:space-between;font-size:10.5px;margin-top:2px"><span>klar</span><span>aufgelockert</span><span>dicht</span>${AP.see.btn()}</div>
+        </div>
+        <button class="lg-orb" id="cClose" aria-label="Schliessen">${AP.ic('close', 17)}</button>
+      </div>`;
+    AP.$('#cSlider', bar).oninput = (e) => { cldStop(); CL.show(+e.target.value); };
+    AP.$('#cClose', bar).onclick = () => CL.toggle(false);
+    AP.$('#cPlay', bar).onclick = () => {
+      if (CL.timer) return cldStop();
+      AP.$('#cPlay', bar).innerHTML = AP.ic('pause', 18);
+      CL.timer = setInterval(() => CL.show((CL.idx + 1) % CL.frames.length), 240);
+    };
+    AP.$$('[data-cj]', bar).forEach((b) => (b.onclick = () => { AP.haptic(6); CL.jump(Date.now() + (+b.dataset.cj) * 36e5); }));
+  }
+  CL.toggle = async (on = !CL.on) => {
+    CL.on = on;
+    if (on && AP.radar?.on) AP.radar.toggle(false);
+    if (on && AP.fog?.on) AP.fog.toggle(false);
+    const map = AP.map.gl, bar = AP.$('#cloudBar');
+    if (!on) {
+      cldStop();
+      if (map?.getLayer?.(CLD_ID)) map.removeLayer(CLD_ID);
+      if (map?.getSource?.(CLD_ID)) map.removeSource(CLD_ID);
+      bar?.classList.add('hidden');
+      AP.emit('clouds', false);
+      return;
+    }
+    if (bar) { bar.classList.remove('hidden'); bar.innerHTML = `<span class="muted">Wolkenprognose (ICON-CH) wird geladen…</span>`; }
+    const grid = await loadGrid().catch(() => null);
+    if (!CL.on) return;
+    if (!grid?.c) {
+      CL.on = false; AP.emit('clouds', false);
+      if (bar) { bar.innerHTML = `<span>Wolkendaten gerade nicht erreichbar</span><button class="lg-orb" id="cClose">${AP.ic('close', 16)}</button>`; AP.$('#cClose', bar).onclick = () => CL.toggle(false); }
+      return;
+    }
+    CL.grid = grid;
+    Object.keys(cldUrls).forEach((k) => delete cldUrls[k]);
+    const now = Date.now();
+    CL.frames = grid.times.flatMap((t, i) => [0, 1].filter((k) => k === 0 || i < grid.times.length - 1).map((k) => ({ time: t + k * 30 * 60e3, ti: i + k * 0.5 }))).filter((f) => f.time >= now - 30 * 60e3 && f.time <= now + 48 * 36e5);
+    addCloudLayer();
+    if (!R._zoomBound && map && !AP.map.noGL) {
+      R._zoomBound = true;
+      map.on('moveend', () => {
+        if (!R.on && !CL.on) return;
+        clearTimeout(localZoomT);
+        localZoomT = setTimeout(() => {
+          if (map.getZoom() >= 7.8) loadLocalGrid();
+          else if (localGrid) {
+            localGrid = null; localBounds = null;
+            Object.keys(dataUrls).forEach((k) => delete dataUrls[k]);
+            Object.keys(cldUrls).forEach((k) => delete cldUrls[k]);
+            if (R.on && R.frames[R.idx]?.future) R.show(R.idx);
+            if (CL.on && CL.frames[CL.idx]) CL.show(CL.idx);
+          }
+        }, 400);
+      });
+    }
+    if (map?.getZoom?.() >= 7.8) loadLocalGrid();
+    CL.idx = 0;
+    renderCloudBar();
+    CL.show(0);
+    AP.emit('clouds', true);
+  };
+
+  // Zoom-adaptive Wetter-Pins: weit draussen grobe Hauptorte, beim Hineinzoomen immer mehr & feinere lokale Orte/Gipfel/Hütten!
+  const SPOTS_MAIN = [
+    ['Zürich', 8.542, 47.377, 408], ['Bern', 7.447, 46.948, 542], ['Basel', 7.589, 47.559, 260],
+    ['Genf', 6.143, 46.204, 375], ['Luzern', 8.309, 47.050, 436], ['St. Gallen', 9.376, 47.424, 675],
+    ['Chur', 9.532, 46.851, 593], ['Lugano', 8.951, 46.004, 273], ['Sion', 7.360, 46.233, 512],
+    ['Interlaken', 7.863, 46.686, 568], ['Zermatt', 7.749, 46.021, 1608], ['Davos', 9.836, 46.803, 1560],
+    ['St. Moritz', 9.838, 46.498, 1822], ['Säntis', 9.343, 47.249, 2502]
   ];
-  let pinEls = [];
+  const SPOTS_REG = [
+    ['Winterthur', 8.724, 47.500, 439], ['Schaffhausen', 8.635, 47.696, 403], ['Aarau', 8.044, 47.392, 384],
+    ['Baden', 8.308, 47.473, 381], ['Olten', 7.903, 47.350, 396], ['Solothurn', 7.537, 47.208, 432],
+    ['Frauenfeld', 8.898, 47.557, 417], ['Wil SG', 9.045, 47.461, 571], ['Uster', 8.720, 47.347, 464],
+    ['Wädenswil', 8.672, 47.230, 407], ['Rapperswil', 8.818, 47.227, 409], ['Ricken', 9.046, 47.226, 790],
+    ['Einsiedeln', 8.749, 47.128, 882], ['Zug', 8.517, 47.172, 425], ['Schwyz', 8.654, 47.021, 516],
+    ['Stoos', 8.663, 46.976, 1306], ['Altdorf', 8.644, 46.880, 458], ['Sarnen', 8.246, 46.896, 473],
+    ['Biel', 7.247, 47.137, 434], ['Fribourg', 7.162, 46.806, 610], ['Lausanne', 6.632, 46.519, 495],
+    ['Montreux', 6.911, 46.431, 390], ['Neuenburg', 6.929, 46.990, 430], ['Thun', 7.628, 46.758, 560],
+    ['Meiringen', 8.186, 46.728, 595], ['Grindelwald', 8.034, 46.624, 1034], ['Kandersteg', 7.672, 46.494, 1174],
+    ['Adelboden', 7.559, 46.493, 1353], ['Lenk', 7.444, 46.458, 1068], ['Gstaad', 7.284, 46.475, 1050],
+    ['Engelberg', 8.406, 46.821, 1000], ['Titlis', 8.438, 46.772, 3020], ['Andermatt', 8.594, 46.636, 1447],
+    ['Glarus', 9.067, 47.040, 472], ['Flumserberg', 9.286, 47.092, 1390], ['Appenzell', 9.409, 47.331, 780],
+    ['Brig', 7.988, 46.315, 691], ['Visp', 7.882, 46.294, 651], ['Sierre', 7.535, 46.292, 533],
+    ['Martigny', 7.072, 46.103, 471], ['Verbier', 7.228, 46.096, 1500], ['Saas-Fee', 7.927, 46.108, 1800],
+    ['Arosa', 9.679, 46.779, 1775], ['Lenzerheide', 9.557, 46.728, 1473], ['Flims', 9.283, 46.835, 1081],
+    ['Ilanz', 9.206, 46.774, 698], ['Disentis', 8.855, 46.705, 1130], ['Scuol', 10.298, 46.797, 1290],
+    ['Poschiavo', 10.058, 46.326, 1014], ['Locarno', 8.799, 46.171, 200], ['Ascona', 8.773, 46.156, 196],
+    ['Bellinzona', 9.024, 46.195, 238], ['Mendrisio', 8.986, 45.870, 354], ['Pilatus', 8.255, 46.979, 2128],
+    ['Rigi Kulm', 8.485, 47.057, 1798], ['Chasseral', 7.059, 47.133, 1607], ['Jungfraujoch', 7.985, 46.547, 3466]
+  ];
+  const pinMap = new Map(); // key -> Marker (Diffing statt Blinken!)
+  const pinWxCache = new Map(); // key -> { w, t }
+  const pinDx = new Map(); // key -> seitlicher Versatz in Pixeln
+  const pinMove = (k, m) => { const dx = pinDx.get(k) || 0; if (m._dx === dx || !m.setOffset) return; m._dx = dx; m.setOffset([dx, -7]); m.getElement().style.setProperty('--dx', -dx + 'px'); };
+  let pinTok = 0, pinMoveT = 0, pinBound = false, pinDate = null;
+  const spotKey = (s) => `${s[1].toFixed(2)},${s[2].toFixed(2)}`;
+  function pickWeatherSpots() {
+    const g = AP.map.gl;
+    const z = g && !AP.map.noGL ? g.getZoom() : 7.2;
+    const b = g && !AP.map.noGL && g.getBounds ? g.getBounds() : null;
+    const inB = (ll) => !b || b.contains(ll);
+    let cand = [...SPOTS_MAIN];
+    if (z >= 7.8) cand = cand.concat(SPOTS_REG);
+    if (z >= 9.2 && b) {
+      // Beim Reinzoomen automatisch lokale Orte, Gipfel, Seen, Hütten & Touren-Startorte dazunehmen!
+      const sights = (AP.data?.sights || []).filter((s) => s.ll && inB(s.ll)).slice(0, 24).map((s) => [s.name, s.ll[0], s.ll[1], null]);
+      const huts = (AP.data?.poi?.huts || []).filter((h) => inB([h[2], h[1]])).slice(0, 18).map((h) => [h[0], h[2], h[1], h[3] || null]);
+      const tStarts = (AP.data?.tours || []).filter((t) => t.s && t.from && inB(t.s)).slice(0, 20).map((t) => [t.from.split(',')[0].trim(), t.s[0], t.s[1], t.mn || null]);
+      cand = cand.concat(sights, huts, tStarts);
+    }
+    if (b && z >= 8.0) cand = cand.filter((s) => inB([s[1], s[2]]));
+    // Platz pro Symbol nach echter Breite (Name) rechnen. Stösst es nur knapp an ein anderes, an den Bildrand oder an die
+    // Kartenknöpfe, rückt es ein paar Pixel zur Seite, die Spitze zeigt weiter auf den Ort
+    const small = !AP.wide(), wOf = (n) => (small ? 38 : 45) + Math.min(82, Math.max(22, n.length * 5.7));
+    const W0 = g && !AP.map.noGL ? g.getContainer().clientWidth : innerWidth;
+    const ctl = AP.$('.map-ctrls')?.getBoundingClientRect(), MAX = 16, L0 = small ? 6 : (AP.$('#panel')?.getBoundingClientRect().right || 0) + 6;
+    // Unten nicht unter die Tagesleiste oder das Blatt
+    const barY = small ? Math.min(...['.wx-days-bar', '#panel'].map((q) => { const r = AP.$(q)?.getBoundingClientRect(); return r?.height ? r.top : 1e4; })) : 1e4;
+    const picked = [], pts = [], seen = new Set();
+    pinDx.clear();
+    for (const s of cand) {
+      const k = spotKey(s);
+      if (seen.has(k) || !s[0]) continue;
+      if (g && !AP.map.noGL && g.project) {
+        const p = g.project([s[1], s[2]]);
+        if (p.y > barY) continue;
+        const w = wOf(s[0]) / 2, near = pts.filter((q) => Math.abs(q.y - p.y) < 40);
+        let dx = 0;
+        if (p.x > L0 - 16 && p.x < W0 + 10) {
+          const right = ctl && small && p.y - 44 < ctl.bottom && p.y > ctl.top ? ctl.left - 4 : W0 - 6;
+          if (p.x - w < L0) dx = L0 + w - p.x; else if (p.x + w > right) dx = right - w - p.x;
+          if (Math.abs(dx) > 34) dx = 0;
+        }
+        for (const q of near) { const o = q.w + w + 3 - Math.abs(q.x - (p.x + dx)); if (o > 0) dx += (p.x >= q.x0 ? 1 : -1) * o; }
+        if (Math.abs(dx) > (near.length ? MAX : 34) || near.some((q) => q.w + w + 2 > Math.abs(q.x - (p.x + dx)))) continue;
+        pts.push({ x: p.x + dx, x0: p.x, y: p.y, w });
+        pinDx.set(k, Math.round(dx));
+      }
+      seen.add(k);
+      picked.push(s);
+      if (picked.length >= (AP.map.mobile ? 20 : 28)) break;
+    }
+    return picked;
+  }
+  function paintPin(s, w) {
+    const k = spotKey(s);
+    if (pinMap.has(k)) return pinMove(k, pinMap.get(k));
+    if (!w || w.code == null) return;
+    // Root-Element bleibt 100% frei von CSS-transform/animation (MapLibre positioniert es per transform!)
+    const wrap = document.createElement('div');
+    wrap.className = 'wx-pin-wrap';
+    wrap.innerHTML = `<button type="button" class="wx-pin">${AP.wxIcon(w.code)}<span><b>${Math.round(w.tmax)}°</b><small>${AP.esc(s[0])}</small></span></button>`;
+    wrap.querySelector('button').onclick = (e) => { e.stopPropagation(); AP.haptic(6); AP.app.go('weather', { ll: [s[1], s[2]], name: s[0], day: pinDate }); };
+    // Pin sitzt mit Spitze über dem Ort -> der Ortsname der Karte bleibt lesbar
+    pinMap.set(k, AP.map.addHtmlMarker(wrap, [s[1], s[2]], { anchor: 'bottom', offset: [0, -7] }));
+    pinMove(k, pinMap.get(k));
+  }
+  // Merkt sich, ob man die Wetter-Symbole auf der Karte sehen will
+  W.pinPref = (v) => { if (v !== undefined) AP.store.set('wxPins', !!v); return AP.store.get('wxPins', true) !== false; };
   W.pins = async (on, date) => {
-    pinEls.forEach((m) => m.remove()); pinEls = [];
+    const nextDate = date || pinDate || AP.isoDate(new Date());
+    if (nextDate !== pinDate) { pinWxCache.clear(); pinMap.forEach((m) => m.remove()); pinMap.clear(); }
+    pinDate = nextDate;
     W.pinsOn = on;
-    if (!on) return;
+    if (!on) {
+      pinTok++;
+      pinMap.forEach((m) => m.remove()); pinMap.clear();
+      return;
+    }
+    if (!pinBound && AP.map.gl && !AP.map.noGL) {
+      pinBound = true;
+      AP.map.gl.on('moveend', () => {
+        if (!W.pinsOn) return;
+        clearTimeout(pinMoveT);
+        pinMoveT = setTimeout(() => W.pinsOn && W.pins(true, pinDate), 240);
+      });
+    }
+    const tok = ++pinTok;
+    const spots = pickWeatherSpots();
+    const keep = new Set(spots.map(spotKey));
+    // Nur Pins entfernen, die nicht mehr im Ausschnitt/Declutter sind (kein Blinken!)
+    for (const [k, m] of pinMap) if (!keep.has(k)) { m.remove(); pinMap.delete(k); }
+    const now = Date.now(), need = [];
+    for (const s of spots) {
+      const c = pinWxCache.get(spotKey(s));
+      if (c && now - c.t < 20 * 60e3) paintPin(s, c.w);
+      else need.push(s);
+    }
+    if (!need.length) return;
     try {
-      const res = await W.daily(SPOTS.map((s) => ({ ll: [s[1], s[2]], ele: s[3] })), date || AP.isoDate(new Date()));
-      if (!W.pinsOn) return;
-      pinEls = SPOTS.map((s, i) => {
+      const res = await W.daily(need.map((s) => ({ ll: [s[1], s[2]], ele: s[3] })), pinDate);
+      if (!W.pinsOn || tok !== pinTok) return;
+      need.forEach((s, i) => {
         const w = res[i];
-        if (!w || w.code == null) return null;
-        const el = document.createElement('div');
-        el.className = 'wx-pin';
-        el.innerHTML = `${AP.wxIcon(w.code)}<span>${Math.round(w.tmax)}°<small>${AP.esc(s[0])}</small></span>`;
-        return AP.map.addHtmlMarker(el, [s[1], s[2]]);
-      }).filter(Boolean);
-    } catch {}
+        if (!w || w.code == null) return;
+        pinWxCache.set(spotKey(s), { w, t: Date.now() });
+        paintPin(s, w);
+      });
+    } catch { if (!pinMap.size && AP.app.view === 'weather' && Date.now() - (W._pinMsg || 0) > 20e3) { W._pinMsg = Date.now(); AP.toast(navigator.onLine === false ? 'Kein Internet: Wetterkarte nicht verfügbar' : 'Wetterkarte gerade nicht erreichbar'); } }
   };
 })();

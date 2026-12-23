@@ -8,9 +8,39 @@
   let pin = null;
 
   const CLS = { wilderness_hut: 'Unterstand / Biwak', alpine_hut: 'Hütte', inn: 'Gasthaus / Hotel', waterfall: 'Wasserfall', camp_site: 'Camping', caravan_site: 'Camping', observatory: 'Sehenswürdigkeit', viewpoint: 'Aussichtspunkt', main_hill: 'Hügel', hill: 'Hügel', saddle: 'Pass / Sattel' };
-  const TYPE = { mountain_peak: 'Gipfel', place: 'Ort', water_name: 'Gewässer', poi: 'Ort', park: 'Schutzgebiet', area_name: 'Gebiet', aerodrome_label: 'Flugplatz', hut: 'Hütte' };
-  const CAT = { aussicht: 'Aussicht', wasser: 'Wasserfall', schlucht: 'Schlucht', see: 'See', kultur: 'Kultur', dorf: 'Dorf', natur: 'Natur' };
+  const TYPE = { mountain_peak: 'Gipfel', place: 'Ort', water_name: 'Gewässer', poi: 'Ort', park: 'Schutzgebiet', area_name: 'Gebiet', aerodrome_label: 'Flugplatz', hut: 'Hütte', ski: 'Skigebiet' };
+  const CAT = { speziell: 'Speziell', aussicht: 'Aussicht', wasser: 'Wasserfall', schlucht: 'Schlucht', see: 'See', kultur: 'Kultur', dorf: 'Dorf', natur: 'Natur' };
   P.CAT = CAT;
+  const SKI_SHOPS = {
+    'flumserberg': 'https://shop.flumserberg.ch/',
+    'pizol': 'https://www.pizol.com/tickets',
+    'chaeserrugg': 'https://www.chaeserrugg.ch/de/tickets',
+    'hoch-ybrig': 'https://www.hoch-ybrig.ch/winter/tickets/',
+    'stoos': 'https://www.stoos.ch/de/tickets',
+    'mythenregion': 'https://www.mythenregion.ch/winter/tickets/',
+    'titlis': 'https://www.titlis.ch/de/tickets',
+    'andermatt-sedrun-disentis': 'https://www.andermatt-sedrun-disentis.ch/de/tickets',
+    'jungfrau': 'https://www.jungfrau.ch/de-ch/jungfrau-ski-region/skipaesse/',
+    'adelboden-lenk': 'https://www.adelboden-lenk.ch/de/Tickets',
+    'flimslaax': 'https://www.flimslaax.com/tickets',
+    'arosalenzerheide': 'https://arosalenzerheide.swiss/de/Skigebiet/Tickets',
+    'davos': 'https://www.davos.ch/erleben/berge/tickets-tarife',
+    'engadin': 'https://www.engadin.ch/de/skipaesse/',
+    'matterhornparadise': 'https://www.matterhornparadise.ch/de/buchen/skipass',
+    'saas-fee': 'https://www.saas-fee.ch/de/skipass',
+    'aletscharena': 'https://www.aletscharena.ch/tickets',
+    'verbier': 'https://www.verbier.ch/winter/prepare/skipass/',
+    'crans-montana': 'https://www.crans-montana.ch/de/skipaesse/'
+  };
+  P.skiTicketUrl = (name, url) => {
+    const u = AP.safeUrl(url);
+    if (u) {
+      const hit = Object.entries(SKI_SHOPS).find(([k]) => u.toLowerCase().includes(k));
+      if (hit) return hit[1];
+      return u;
+    }
+    return `https://www.google.com/search?q=${encodeURIComponent((name || 'Skigebiet') + ' Skipass Ticket kaufen Schweiz')}`;
+  };
 
   P.setPin = (ll) => {
     if (pin) pin.remove();
@@ -55,7 +85,7 @@
   const gearth = (ll, ele) => `https://earth.google.com/web/@${ll[1].toFixed(5)},${ll[0].toFixed(5)},${(ele || 1000)}a,2500d,35y,0h,65t,0r`;
   P.streetHtml = (s, ll) => `
     <div class="card street">
-      ${s?.thumb ? `<a class="street-img" href="https://api.panoramax.xyz/#focus=pic&pic=${encodeURIComponent(s.id)}" target="_blank" rel="noopener" onclick="if(window.AP&&AP.street){event.preventDefault();AP.street.openId('${AP.esc(String(s.id).replace(/[^a-zA-Z0-9-]/g, ''))}')}"><img src="${AP.esc(s.thumb)}" alt="" loading="lazy" onerror="this.parentNode.style.display='none'"><span>${AP.ic('camera', 15)} Panoramax · ${Math.round(s.d)} m entfernt${s.date ? ' · ' + new Date(s.date).getFullYear() : ''}</span></a>` : `<p class="muted" style="margin:0 0 8px">Hier gibt es noch kein freies Strassenbild.</p>`}
+      ${s?.thumb ? `<a class="street-img" href="https://api.panoramax.xyz/#focus=pic&pic=${encodeURIComponent(s.id)}" target="_blank" rel="noopener" data-pmx="${AP.esc(String(s.id).replace(/[^a-zA-Z0-9-]/g, ''))}"><img src="${AP.esc(s.thumb)}" alt="" loading="lazy" data-err="hidep"><span>${AP.ic('camera', 15)} Panoramax · ${Math.round(s.d)} m entfernt${s.date ? ' · ' + new Date(s.date).getFullYear() : ''}</span></a>` : `<p class="muted" style="margin:0 0 8px">Hier gibt es noch kein freies Strassenbild.</p>`}
       <div class="row" style="gap:8px;margin-top:8px;flex-wrap:wrap">
         <a class="btn sm ghost" href="${gmaps(ll)}" target="_blank" rel="noopener">${AP.ic('external', 16)} Google Street View</a>
         <a class="btn sm ghost" href="${gearth(ll)}" target="_blank" rel="noopener">${AP.ic('globe', 16)} Google Earth</a>
@@ -64,7 +94,7 @@
 
   // Kurzes Wetter für einen Ort: jetzt + 3 Tage
   P.wxHtml = async (ll, ele) => {
-    const q = new URLSearchParams({ latitude: ll[1].toFixed(3), longitude: ll[0].toFixed(3), current: 'temperature_2m,weather_code,wind_gusts_10m,snow_depth', daily: 'weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max', timezone: 'Europe/Zurich', forecast_days: 4, models: 'meteoswiss_icon_seamless' });
+    const q = new URLSearchParams({ latitude: ll[1].toFixed(3), longitude: ll[0].toFixed(3), current: 'temperature_2m,weather_code,wind_gusts_10m,snow_depth,is_day', daily: 'weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max', timezone: 'Europe/Zurich', forecast_days: 4, models: 'meteoswiss_icon_seamless' });
     if (Number.isFinite(ele)) q.set('elevation', ele);
     let d;
     try { d = await AP.fetchJSON(`https://api.open-meteo.com/v1/forecast?${q}`, { ttl: 20 * 60e3 }); }
@@ -72,15 +102,53 @@
     const c = d.current, dd = d.daily;
     if (c?.temperature_2m == null) throw new Error('kein Wetter');
     return `<button class="card wx-mini" data-wx>
-      <div class="wx-now">${AP.wxIcon(c.weather_code, 'wxi lg')}<div><b class="num">${Math.round(c.temperature_2m)}°</b><small>${AP.esc(AP.wxText(c.weather_code))}${c.wind_gusts_10m >= 40 ? ` · Böen ${Math.round(c.wind_gusts_10m)} km/h` : ''}${c.snow_depth > 0.02 ? ` · Schnee ca. ${Math.round(c.snow_depth * 100)} cm (Modell)` : ''}</small></div></div>
+      <div class="wx-now">${AP.wxIcon(c.weather_code, 'wxi lg' + (c.is_day === 0 ? ' night' : ''))}<div><b class="num">${Math.round(c.temperature_2m)}°</b><small>${AP.esc(AP.wxText(c.weather_code, c.is_day === 0))}${c.wind_gusts_10m >= 40 ? ` · Böen ${Math.round(c.wind_gusts_10m)} km/h` : ''}${c.snow_depth > 0.02 ? ` · Schnee ca. ${Math.round(c.snow_depth * 100)} cm (Modell)` : ''}</small></div></div>
       <div class="wx-days">${dd.time.slice(0, 4).map((t, i) => `<div><small>${i ? AP.fmtDay(t).split(',')[0] : 'Heute'}</small>${AP.wxIcon(dd.weather_code[i])}<span class="num">${Math.round(dd.temperature_2m_max[i])}° <i>${Math.round(dd.temperature_2m_min[i])}°</i></span></div>`).join('')}</div>
     </button>`;
   };
 
   P.stationRow = (s) => `<button class="list-item" data-st="${AP.esc(s.id)}" data-name="${AP.esc(s.name)}" data-ll="${s.ll.join(',')}">
       <div class="li-ic oev">${AP.map.oevSvg(iconKind(s.icon), 26)}</div>
-      <div class="grow"><b>${AP.esc(s.name)}</b><small>${s.d < 1000 ? Math.round(s.d / 10) * 10 + ' m' : (s.d / 1000).toFixed(1) + ' km'} · ${Math.max(1, Math.round(s.d / 75))} min zu Fuss</small></div>${AP.ic('next', 18)}</button>`;
+      <div class="grow"><b>${AP.esc(s.name)}</b><small>${s.d < 1000 ? Math.round(s.d / 10) * 10 + ' m' : (s.d / 1000).toFixed(1) + ' km'} Luftlinie${s.d < 1200 ? ` · ca. ${Math.max(1, Math.round(s.d / 75))} min zu Fuss` : ''}</small></div>${AP.ic('next', 18)}</button>`;
   const iconKind = P.iconKind = (icon) => ({ train: 'train', bus: 'bus', tram: 'tram', ship: 'boat', cableway: 'cable', funicular: 'funi' }[icon] || 'bus');
+
+  // 3.64: Touren, die an diesem Punkt vorbeiführen oder in der Nähe starten (aktuelle Saison)
+  P.toursNear = async (ll, { startM = 2500, passM = 350 } = {}) => {
+    await AP.data.ready;
+    const winter = AP.settings.season === 'winter';
+    if (winter) await AP.data.load('ski').catch(() => {});
+    const out = [];
+    for (const t of AP.data.tours) {
+      if (!!t.winter !== winter) continue;
+      const ds = AP.dist(ll, t.s);
+      if (ds > 25e3) continue;
+      let pass = Infinity;
+      const g = t.g || [];
+      for (let i = 0; i < g.length; i++) { const d = AP.dist(ll, g[i]); if (d < pass) pass = d; }
+      const goal = Array.isArray(t.top) && AP.dist(ll, t.top) < passM;
+      if (goal || pass <= passM || ds <= startM) out.push({ t, ds, pass, goal });
+    }
+    const pop = (o) => (o.t.l === 'kl' ? -2 : 0);
+    const rank = (o) => (o.goal ? 0 : o.ds < 600 ? 1 : o.pass <= passM ? 2 : 3) + pop(o);
+    return out.sort((a, b) => rank(a) - rank(b) || a.ds - b.ds);
+  };
+  P.toursHtml = (list, name, max = 5) => {
+    if (!list.length) return '';
+    // gleiche Namen (verschiedene Startorte) nicht wiederholen
+    const seen = new Set(), top = [];
+    for (const o of list) { const k = String(o.t.name).split(' ab ')[0]; if (seen.has(k)) continue; seen.add(k); top.push(o); if (top.length >= max) break; }
+    const COL = AP.map.TOUR_COL || [];
+    const where = (o) => (o.ds < 400 ? 'startet hier' : o.goal ? 'Ziel dieser Tour' : o.pass <= 350 ? 'führt hier vorbei' : `Start ${(o.ds / 1000).toFixed(1)} km entfernt`);
+    return `<div class="label">Touren hier <span class="muted" style="font-weight:600">${AP.fmtNum(list.length)}</span></div>
+      <div class="tl-list">${top.map((o) => `<button type="button" class="tl-row" data-tour="${AP.esc(o.t.key)}"><i style="background:${COL[o.t.effort] || '#0891B2'}"></i><span class="grow"><b>${AP.esc(o.t.name)}</b><small>${AP.fmtKm(o.t.km)} · ↑ ${AP.fmtNum(o.t.up)} m · ${AP.fmtMin(AP.data.time(o.t))} · ${where(o)}</small></span>${AP.ic('next', 16)}</button>`).join('')}</div>
+      ${list.length > top.length ? `<button type="button" class="btn sm ghost" data-around style="margin-top:8px">${AP.ic('route', 16)} Alle Touren rund um ${AP.esc(name || 'diesen Ort')}</button>` : ''}`;
+  };
+  const fillTours = (el, sel, ll, name, live) => P.toursNear(ll).then((list) => {
+    const b = AP.$(sel, el); if (!b || !live()) return;
+    b.innerHTML = P.toursHtml(list, name);
+    AP.$$('[data-tour]', b).forEach((x) => (x.onclick = () => AP.tour.open(x.dataset.tour)));
+    const all = AP.$('[data-around]', b); if (all) all.onclick = () => AP.discover.around(ll, name);
+  }).catch(() => {});
 
   function bindCommon(el, ll) {
     AP.$$('[data-st]', el).forEach((b) => (b.onclick = () => AP.app.go('station', { id: b.dataset.st, name: b.dataset.name, ll: b.dataset.ll.split(',').map(Number) })));
@@ -91,15 +159,26 @@
 
   // ---------- Ortsansicht ----------
   P.render = async (el, p) => {
+    const myTok = (P.tok = (P.tok || 0) + 1);
+    const live = () => AP.app.view === 'place' && P.tok === myTok;
     await AP.data.ready;
     const sight = p.sight ? AP.data.sightById.get(p.sight) : null;
+    const ski = p.type === 'ski' ? (AP.map.skiList || []).find((r) => r[0] === p.name) : null;
+    // Hütte über den Namen oder die Lage erkennen, auch wenn sie als Gebäude oder Punkt geöffnet wurde
+    const hutRec = !p.sight && p.ll && p.type !== 'ski' ? (AP.data.poi?.huts || []).find((x) => (p.type === 'hut' && x[0] === p.name) || AP.dist(p.ll, [x[2], x[1]]) < (p.type === 'hut' ? 200 : 40)) || null : null;
+    if (hutRec && p.type !== 'hut') p = { ...p, type: 'hut', name: p.name || hutRec[0] };
     const ll = sight ? sight.ll : p.ll;
     if (!ll) return AP.app.go('map');
     P.setPin(ll);
     const zoomTo = sight ? 13.5 : Math.max(AP.map.gl.getZoom(), 12.5);
     if (!p.noFly) AP.map.flyTo(ll, zoomTo);
     let name = sight?.name || p.name || '';
-    const typ = sight ? (CAT[sight.cat] || 'Sehenswert') : p.type === 'hut' ? ['Hütte (bewartet)', 'Biwak', 'Gasthaus'][p.typ] || 'Hütte' : (CLS[p.cls] || TYPE[p.type] || '');
+    const hutTyp = ['Bewartete Berghütte', 'Biwak / Unterstand', 'Berggasthaus / Beizli'][hutRec ? hutRec[4] : p.typ] || 'Berghütte';
+    const hutEle = hutRec?.[3] || p.ele || null;
+    const hutUrl = AP.safeUrl(hutRec?.[5] || p.url || '');
+    const typ = sight ? (CAT[sight.cat] || 'Sehenswert') : p.type === 'hut' ? hutTyp : (CLS[p.cls] || TYPE[p.type] || '');
+    const hutZone = hutEle ? (hutEle >= 2500 ? 'Hochalpin · Gletscher-/Alpin-Ausrüstung prüfen' : hutEle >= 1800 ? 'Alpine Bergstufe · meist Sommer-Saison (Juni–Okt)' : 'Voralpen / Bergstufe · oft lange Saison') : '';
+    const sacSearch = `https://www.sac-cas.ch/de/huetten-und-touren/sac-tourenportal/?q=${encodeURIComponent(name)}`;
     el.dataset.name = name;
     el.innerHTML = `
       <button class="back" data-back>${AP.ic('back', 18)} Zurück</button>
@@ -114,13 +193,33 @@
         <button data-act="orbit">${AP.ic('globe')}<span>3D-Rundflug</span></button>
         <button data-act="share">${AP.ic('share')}<span>Teilen</span></button>
       </div>
+      ${p.type === 'hut' ? `<div class="card hut-data">
+        <div class="row" style="gap:10px;align-items:center;margin-bottom:8px">
+          <div class="li-ic" style="background:#FEF3C7;color:#B45309">${AP.ic('home', 20)}</div>
+          <div class="grow"><b>${AP.esc(hutTyp)}</b><small class="muted" style="display:block">${hutEle ? AP.fmtNum(hutEle) + ' m ü. M. · ' : ''}${AP.esc(hutZone)}</small></div>
+        </div>
+        <div id="plHutWiki" class="muted" style="font-size:13px;line-height:1.48;margin-bottom:10px">Lade Hütten-Infos …</div>
+        <div class="row" style="gap:8px;flex-wrap:wrap">
+          ${hutUrl ? AP.extA(hutUrl, `${AP.ic('external', 15)} Hütten-Webseite & Reservation`, 'btn sm primary grow') : ''}
+          ${AP.extA(sacSearch, `${AP.ic('info', 15)} SAC-Portal`, 'btn sm ghost')}
+        </div>
+      </div>` : ''}
       ${sight ? `<div class="card"><p style="margin:0;line-height:1.55">${AP.esc(sight.desc)}</p>${sight.season !== 'alle' ? `<div class="tags" style="margin-top:8px"><span class="tag ${sight.season === 'sommer' ? 'green' : 'blue'}">${sight.season === 'sommer' ? 'vor allem Sommer' : 'Winter'}</span></div>` : ''}</div>` : ''}
+      ${ski ? (() => {
+        const buyUrl = AP.place.skiTicketUrl ? AP.place.skiTicketUrl(ski[0], ski[8]) : (ski[8] || `https://www.google.com/search?q=${encodeURIComponent(ski[0] + ' Skipass kaufen')}`);
+        return `<div class="card ski-card"><div class="row" style="gap:12px"><div class="li-ic" style="background:#E0F2FE;color:#0369A1">${AP.ic('ski')}</div><div class="grow"><b>${ski[5] ? `${AP.fmtNum(ski[4])} bis ${AP.fmtNum(ski[5])} m ü. M.` : `Skigebiet auf ca. ${AP.fmtNum(ski[4])} m ü. M.`}</b><small class="muted" style="display:block">${ski[6] ? ski[6] + ' km Pisten · ' : ''}${AP.esc(ski[1])} · Bahn ab ${AP.esc(ski[7])}</small></div></div>
+        <div class="row" style="gap:8px;margin-top:10px;flex-wrap:wrap">${AP.extA(buyUrl, `${AP.ic('external', 16)} Ticket kaufen`, 'btn sm primary grow')}${ski[8] ? AP.extA(ski[8], `${AP.ic('ski', 16)} Pisten & Lifte`, 'btn sm grow') : ''}<button class="btn sm grow" id="plSnow">${AP.ic('snow', 16)} Schnee</button></div><div id="plSnowNear" style="margin-top:8px"></div></div>`;
+      })() : ''}
       <div id="plWx"><div class="skeleton sk-card" style="height:96px"></div></div>
-      <div class="label">ÖV in der Nähe</div><div class="card" id="plOev"><div class="skeleton sk-line"></div></div>
+      <div id="plTours"></div>
+      <div id="plStops"></div>
       <div class="label">Strassenansicht</div><div id="plStreet"><div class="skeleton sk-card" style="height:120px"></div></div>
-      <div id="plTours"></div><div id="plSights"></div><div id="plHuts"></div><div id="plCams"></div>
       <p class="muted coords" id="plCoords"></p>`;
-    AP.$('[data-back]', el).onclick = () => history.back();
+    AP.$('[data-back]', el).onclick = () => AP.back();
+    if (ski) {
+      AP.$('#plSnow', el).onclick = () => { AP.panel.set('peek'); if (!AP.snow.on) AP.snow.toggle(true); AP.map.flyTo(ll, 10.5); };
+      AP.snow?.near(ll, 3, 25).then((ns) => { const b = AP.$('#plSnowNear', el); if (b && ns.length) b.innerHTML = '<small class="muted">Schnee gemessen: ' + ns.map((n) => `<b>${Math.round(n.cm)} cm</b> ${AP.esc(n.name)} (${AP.fmtNum(n.ele)} m)`).join(' · ') + '</small>'; }).catch(() => {});
+    }
     const [E, N] = AP.toLV95(ll[0], ll[1]);
     AP.$('#plCoords', el).innerHTML = `${ll[1].toFixed(5)}, ${ll[0].toFixed(5)} · LV95 ${AP.fmtNum(E)} / ${AP.fmtNum(N)}`;
     // Aktionen
@@ -129,53 +228,67 @@
       if (a === 'route') AP.plan.start({ to: ll, toName: name });
       if (a === 'orbit') { AP.panel.set('peek'); AP.map.orbit(ll); }
       if (a === 'share') {
-        const url = `${location.origin}${location.pathname}#place=${ll[0].toFixed(5)},${ll[1].toFixed(5)}`;
-        if (navigator.share) navigator.share({ title: name || 'Ort', url }).catch(() => {});
-        else { navigator.clipboard?.writeText(url); AP.toast('Link kopiert'); }
+        AP.share(name || 'Ort', `#place=${ll[0].toFixed(5)},${ll[1].toFixed(5)}${name ? ',' + encodeURIComponent(name) : ''}`);
       }
       if (a === 'oev') {
         const st = (await P.stations(ll, 1))[0];
+        if (!live()) return;
         if (st) AP.app.go('station', { id: st.id, name: st.name, ll: st.ll, connect: true });
         else AP.toast('Keine Haltestelle gefunden');
       }
     }));
+    fillTours(el, '#plTours', ll, name || 'diesem Punkt', live);
+    P.stations(ll, 8).then((ss) => {
+      const b = AP.$('#plStops', el); if (!b || !live()) return;
+      const near = ss.filter((s) => s.d < 6000).slice(0, 2);
+      b.innerHTML = near.length ? `<div class="label">Nächste Haltestellen</div><div class="card tight">${near.map(P.stationRow).join('')}</div>` : '';
+      bindCommon(b, ll);
+    }).catch(() => {});
     // Höhe, Gemeinde
     const [h, com] = await Promise.all([Number.isFinite(+p.ele) && +p.ele > 0 ? +p.ele : P.height(ll), P.commune(ll)]);
-    if (AP.app.view !== 'place') return;
+    if (!live()) return;
     if (!name) { name = com ? `Bei ${com.replace(/ [A-Z]{2}$/, '')}` : 'Ausgewählter Punkt'; AP.$('#plName', el).textContent = name; el.dataset.name = name; }
-    AP.$('#plSub', el).textContent = [typ, h ? AP.fmtNum(h) + ' m ü. M.' : '', com].filter(Boolean).join(' · ');
+    AP.$('#plSub', el).textContent = [typ, ski ? (ski[5] ? `${AP.fmtNum(ski[4])}–${AP.fmtNum(ski[5])} m ü. M.` : `bei ${AP.fmtNum(ski[4])} m ü. M.`) : h ? AP.fmtNum(h) + ' m ü. M.' : '', com].filter(Boolean).join(' · ');
     // Wetter
     AP.weather.forecast(ll, h).then((f) => {
-      const box = AP.$('#plWx', el); if (!box || AP.app.view !== 'place') return;
+      const box = AP.$('#plWx', el); if (!box || !live()) return;
       box.innerHTML = '<div id="plAt"></div><button class="btn sm ghost" data-wx style="margin-top:8px">' + AP.ic('cloud', 16) + ' Mehr Wetter</button>';
       AP.wxat.mount(AP.$('#plAt', box), f, h);
       bindCommon(el, ll);
-    }).catch(() => { AP.$('#plWx', el).innerHTML = `<div class="card muted">Wetter gerade nicht verfügbar.</div>`; });
-    // ÖV
-    P.stations(ll).then((st) => { AP.$('#plOev', el).innerHTML = st.length ? st.map(P.stationRow).join('') : `<p class="muted" style="margin:0">Keine Haltestelle in der Nähe gefunden.</p>`; bindCommon(el, ll); });
-    // Strassenansicht
-    AP.street?.fillStrip(AP.$('#plHero', el), ll, '', { hero: true });
-    P.street(ll).then((s) => { AP.$('#plStreet', el).innerHTML = P.streetHtml(s, ll); });
-    // Touren, die hier vorbeiführen oder starten
-    const winter = AP.settings.season === 'winter';
-    const tours = AP.data.tours.filter((t) => t.winter === winter).map((t) => ({ t, d: Math.min(...t.g.map((c) => AP.dist(ll, c))) })).filter((o) => o.d < 2500).sort((a, b) => (b.t.loop - a.t.loop) || a.d - b.d).slice(0, 5);
-    if (tours.length) AP.$('#plTours', el).innerHTML = `<div class="label">Touren hier</div><div class="card">${tours.map(({ t }) => AP.discover.rowHtml(t)).join('')}</div>`;
-    const sights = AP.data.near(ll, 15000, AP.data.sights).filter((o) => o.x !== sight).slice(0, 4);
-    if (sights.length) AP.$('#plSights', el).innerHTML = `<div class="label">Sehenswert in der Nähe</div><div class="card">${sights.map((o) => `<button class="list-item" data-sight="${o.x.id}"><div class="li-ic sight">${AP.ic('star')}</div><div class="grow"><b>${AP.esc(o.x.name)}</b><small>${CAT[o.x.cat] || ''} · ${(o.d / 1000).toFixed(1)} km</small></div>${AP.ic('next', 18)}</button>`).join('')}</div>`;
-    const huts = (AP.data.poi?.huts || []).map((x) => ({ x, d: AP.dist(ll, [x[2], x[1]]) })).filter((o) => o.d < 5000 && o.d > 30).sort((a, b) => a.d - b.d).slice(0, 3);
-    if (huts.length) AP.$('#plHuts', el).innerHTML = `<div class="label">Hütten und Beizli</div><div class="card">${huts.map((o) => `<div class="list-item"><div class="li-ic" style="background:#FFEDD5;color:#C2410C">${AP.ic('hut')}</div><div class="grow"><b>${AP.esc(o.x[0])}</b><small>${o.x[3] ? AP.fmtNum(o.x[3]) + ' m · ' : ''}${(o.d / 1000).toFixed(1)} km Luftlinie</small></div>${o.x[5] ? `<a href="${AP.esc(o.x[5])}" target="_blank" rel="noopener" class="btn sm ghost">${AP.ic('external', 16)}</a>` : ''}</div>`).join('')}</div>`;
-    AP.webcams.nearby(ll, 20).then((cams) => { if (cams.length && AP.app.view === 'place') AP.$('#plCams', el).innerHTML = `<div class="label">Webcams</div><div class="card">${cams.map(AP.webcams.rowHtml).join('')}</div>`; });
+    }).catch(() => { if (live() && AP.$('#plWx', el)) AP.$('#plWx', el).innerHTML = `<div class="card muted">Wetter gerade nicht verfügbar. Später nochmals öffnen.</div>`; });
+    // Strassenansicht & Fotos
+    AP.street?.fillStrip(AP.$('#plHero', el), ll, el.dataset.name || p.name || sight?.name || 'Fotos hier', { hero: true });
+    P.street(ll).then((s) => { const b = AP.$('#plStreet', el); if (b) b.innerHTML = P.streetHtml(s, ll); });
+    // Für Hütten: echte Fakten (Schlafplätze, Sektion, Zustieg) direkt aus Wikipedia nachladen
+    if (p.type === 'hut' && name) {
+      const lang = ll[0] < 7.2 && ll[1] < 47 ? 'fr' : ll[1] < 46.45 && ll[0] > 8.4 && ll[0] < 9.3 ? 'it' : 'de';
+      const wu = `https://${lang}.wikipedia.org/w/api.php?` + new URLSearchParams({ action: 'query', format: 'json', formatversion: '2', origin: '*', generator: 'search', gsrsearch: name + ' Hütte Schweiz', gsrlimit: '2', prop: 'extracts', exintro: '1', explaintext: '1', exsentences: '4' });
+      AP.fetchJSON(wu, { ttl: 864e5, timeout: 5500 }).then((d) => {
+        const wb = AP.$('#plHutWiki', el);
+        if (!wb || !live()) return;
+        // nur ein Artikel, der wirklich diese Hütte beschreibt (nicht der nächstbeste Treffer)
+        const core = name.replace(/\b(SAC|CAS|CAAI|Hütte|Cabane|Capanna|Berggasthaus|Biwak|Refuge|Rifugio)\b/gi, '').trim() || name;
+        const txt = (d?.query?.pages || []).filter((x) => AP.search.score(core, x.title || '') >= 0.6 || AP.search.score(x.title || '', name) >= 0.6).sort((a, b) => (a.index || 9) - (b.index || 9))[0]?.extract?.trim();
+        wb.innerHTML = txt ? `${AP.esc(txt)} <span style="opacity:.75">(Wikipedia)</span>` : 'Öffnungszeiten, Schlafplätze und Reservation vor dem Start über den Link unten prüfen.';
+      }).catch(() => { const wb = AP.$('#plHutWiki', el); if (wb) wb.textContent = 'Öffnungszeiten & Reservation über den Link unten prüfen.'; });
+    }
     bindCommon(el, ll);
   };
 
   // ---------- Haltestelle: Abfahrten ----------
   P.station = async (el, p) => {
     P.setPin(null);
+    const myTok = (P.stTok = (P.stTok || 0) + 1);
+    const live = () => AP.app.view === 'station' && P.stTok === myTok && el.isConnected;
     if (p.ll) AP.map.flyTo(p.ll, Math.max(AP.map.gl.getZoom(), 15));
-    const origin = AP.settings.origin;
+    let origin = AP.home();
+    // Man steht schon hier (Startort = diese Haltestelle): dann nach dem Abfahrtsort fragen
+    if (origin && p.ll && origin.ll && AP.dist(origin.ll, p.ll) < 700) origin = null;
+    const sameHome = !origin && !!AP.home();
+    const kind = p.kind || AP.map.stopKind?.(p.id) || AP.map.guessStop?.(p.name) || 'train';
     el.innerHTML = `
       <button class="back" data-back>${AP.ic('back', 18)} Zurück</button>
-      <div class="row" style="gap:12px;align-items:center">${AP.map.oevSvg(p.kind || 'train', 40)}<div><h1 style="margin:0">${AP.esc(p.name)}</h1><p class="sub" style="margin:2px 0 0">Haltestelle</p></div></div>
+      <div class="row" style="gap:12px;align-items:center">${AP.map.oevSvg(kind, 40)}<div><h1 style="margin:0">${AP.esc(p.name)}</h1><p class="sub" style="margin:2px 0 0">Haltestelle</p></div></div>
       <div class="actions" style="margin-top:12px">
         <button data-act="to">${AP.ic('train')}<span>Verbindung hierhin</span></button>
         <button data-act="from">${AP.ic('route')}<span>Von hier nach …</span></button>
@@ -184,31 +297,42 @@
       </div>
       <div id="stConn"></div>
       <div class="label">Nächste Abfahrten</div>
-      <div class="card" id="stBoard"><div class="skeleton sk-line"></div><div class="skeleton sk-line"></div><div class="skeleton sk-line"></div></div>`;
-    AP.$('[data-back]', el).onclick = () => history.back();
+      <div class="card" id="stBoard"><div class="skeleton sk-line"></div><div class="skeleton sk-line"></div><div class="skeleton sk-line"></div></div>
+      <div id="stTours"></div>`;
+    if (p.ll) fillTours(el, '#stTours', p.ll, p.name, live);
+    AP.$('[data-back]', el).onclick = () => AP.back();
     const showConn = async (from, to, title) => {
       const box = AP.$('#stConn', el);
+      if (!box) return;
       box.innerHTML = `<div class="label">${AP.esc(title)}</div><div class="card"><div class="skeleton sk-line"></div></div>`;
       try {
-        const cs = await AP.transit.connections(from, to, { limit: 4 });
+        from = from.id ? from : (await AP.transit.originStop(from)) || from;
+        const cs = await AP.transit.connections(from.id || from.name, to.id || to.name, { limit: 4 });
+        if (!live()) return;
         box.innerHTML = `<div class="label">${AP.esc(title)}</div><div class="card">${cs.map(AP.transit.connHtml).join('') || '<p class="muted">Keine Verbindung gefunden.</p>'}<a class="btn sm ghost" style="margin-top:8px" href="${AP.transit.sbbLink(from, to)}" target="_blank" rel="noopener">${AP.ic('external', 16)} Im SBB-Fahrplan öffnen</a></div>`;
       } catch { box.innerHTML = `<div class="card muted">Fahrplan gerade nicht erreichbar.</div>`; }
     };
-    AP.$('[data-act="to"]', el).onclick = () => origin ? showConn(origin.name, p.name, `Von ${origin.name} hierhin`) : AP.discover.pickOrigin(() => AP.app.go('station', p, { replace: true }));
-    AP.$('[data-act="from"]', el).onclick = () => AP.search.pick('Wohin?', (r) => showConn(p.name, r.name, `Nach ${r.name}`), { stationsOnly: true });
+    AP.$('[data-act="to"]', el).onclick = () => origin ? showConn(origin, p, `Von ${origin.name} hierhin`) : sameHome ? AP.search.pick('Von wo?', (r) => showConn(r, p, `Von ${r.name} hierhin`), { stationsOnly: true }) : AP.discover.pickOrigin(() => { if (live() && AP.home()) AP.app.go('station', { ...p, connect: true }, { replace: true }); });
+    AP.$('[data-act="from"]', el).onclick = () => AP.search.pick('Wohin?', (r) => showConn(p, r, `Nach ${r.name}`), { stationsOnly: true });
     AP.$('[data-act="place"]', el).onclick = () => AP.app.go('place', { ll: p.ll, name: p.name, type: 'poi' });
-    if (p.connect && origin) showConn(origin.name, p.name, `Von ${origin.name} hierhin`);
-    try {
-      const d = await AP.fetchJSON(`${TP}/stationboard?id=${encodeURIComponent(p.id)}&limit=16`, { ttl: 60e3, timeout: 15000 });
-      const list = d.stationboard || [];
+    if (p.connect && origin) showConn(origin, p, `Von ${origin.name} hierhin`);
+    const inMin = (dep, delay) => { const m = Math.round((new Date(dep) - Date.now()) / 60000) + (+delay || 0); return m < 0 ? '' : m === 0 ? 'jetzt' : m < 60 ? `in ${m} min` : ''; };
+    const board = async (again) => { try {
+      const d = await AP.fetchJSON(`${TP}/stationboard?id=${encodeURIComponent(p.id)}&limit=16`, { ttl: 45e3, timeout: 15000 });
+      if (!live()) return;
+      const list = (d.stationboard || []).filter((j) => !j.stop?.departure || new Date(j.stop.departure).getTime() + (+j.stop.delay || 0) * 60000 > Date.now() - 60000);
       AP.$('#stBoard', el).innerHTML = list.length ? list.map((j) => {
         const dep = j.stop?.departure, delay = j.stop?.delay;
         const cat = (j.category || '').toUpperCase();
-        const kind = /^(B|BUS|NFB|EXB|KB|BN|BP|NB)$/.test(cat) ? 'bus' : /^(T|TRAM|NFT)$/.test(cat) ? 'tram' : /^(PB|GB|SL|FUN|CC|LB|SB|ASC|SL)$/.test(cat) ? 'cab' : /^(BAT|FAE|BAV)$/.test(cat) ? 'cab' : 'train';
+        const kind = AP.transit.kind(cat);
         const line = (j.category || '') + (j.number && !/^\d{4,}$/.test(j.number) ? ' ' + j.number : '');
-        return `<div class="dep"><span class="num dep-t">${AP.fmtTime(dep)}${delay ? `<small class="late">+${delay}</small>` : ''}</span><span class="line-badge ${kind}">${AP.esc(line.trim() || '?')}</span><span class="grow dep-to">${AP.esc(j.to || '')}</span>${j.stop?.platform ? `<span class="muted num">Gl. ${AP.esc(j.stop.platform)}</span>` : ''}</div>`;
+        return `<div class="dep"><span class="num dep-t">${AP.fmtTime(dep)}${delay ? `<small class="late">+${delay}</small>` : ''}</span><span class="line-badge ${kind}">${AP.esc(line.trim() || '?')}</span><span class="grow dep-to">${AP.esc(j.to || '')}<small class="dep-in">${inMin(dep, delay)}</small></span>${j.stop?.platform ? `<span class="muted num">Gl. ${AP.esc(j.stop.platform)}</span>` : ''}</div>`;
       }).join('') : `<p class="muted" style="margin:0">Keine Abfahrten in nächster Zeit.</p>`;
-    } catch { AP.$('#stBoard', el).innerHTML = `<p class="muted" style="margin:0">Abfahrten gerade nicht erreichbar.</p>`; }
+    } catch { const sb = AP.$('#stBoard', el); if (sb && live() && !again) { sb.innerHTML = `<p class="muted" style="margin:0 0 8px">Abfahrten gerade nicht erreichbar.</p><button class="btn sm" id="stAgain">Nochmals versuchen</button>`; AP.$('#stAgain', sb).onclick = () => { sb.innerHTML = '<div class="skeleton sk-line"></div>'; board(); }; } } };
+    await board();
+    // Tafel aktuell halten, solange die Haltestelle offen ist
+    clearInterval(P._stTm);
+    P._stTm = setInterval(() => { if (!live()) return clearInterval(P._stTm); if (!document.hidden) board(true); }, 60e3);
   };
   AP.on('view', (v) => { if (v !== 'place') P.setPin(null); });
 })();

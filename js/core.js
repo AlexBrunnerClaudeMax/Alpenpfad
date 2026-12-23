@@ -1,13 +1,18 @@
-/* AlpenPfad 2.0 – Grundbausteine */
+/* All in Alps – Grundbausteine */
 (function () {
   'use strict';
   const AP = (window.AP = window.AP || {});
-  AP.isApk = location.host === 'appassets.androidplatform.net';
-  AP.VERSION = '3.8.0';
+  // 3.59: Capacitor-App (https://localhost) zählt auch als App: dort gibt es keinen Service Worker
+  AP.isNative = !!(window.Capacitor && typeof window.Capacitor.isNativePlatform === 'function' && window.Capacitor.isNativePlatform());
+  AP.isApk = AP.isNative || location.host === 'appassets.androidplatform.net';
+  AP.VERSION = '3.71.0';
 
   AP.$ = (sel, root = document) => root.querySelector(sel);
   AP.$$ = (sel, root = document) => Array.from(root.querySelectorAll(sel));
   AP.esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  // Nur echte Web-Adressen als Link zulassen (kein javascript:, data: usw.)
+  AP.safeUrl = (u) => { const s = String(u || '').trim(); return /^https?:\/\/[^\s"'<>]+$/i.test(s) ? s : ''; };
+  AP.extA = (u, html, cls = '') => { const s = AP.safeUrl(u); return s ? `<a${cls ? ` class="${cls}"` : ''} href="${AP.esc(s)}" target="_blank" rel="noopener noreferrer">${html}</a>` : ''; };
 
   // ---------- Formatierung ----------
   AP.fmtMin = (min) => {
@@ -30,6 +35,16 @@
   AP.isoDate = (d) => {
     const x = new Date(d);
     return `${x.getFullYear()}-${String(x.getMonth() + 1).padStart(2, '0')}-${String(x.getDate()).padStart(2, '0')}`;
+  };
+
+  // Schweizer Ortszeit, unabhängig von der Zeitzone des Geräts: { date: 'JJJJ-MM-TT', hr, iso: 'JJJJ-MM-TTTHH:MM' }
+  const zrhFmt = typeof Intl !== 'undefined' ? new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Zurich', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }) : null;
+  AP.zrh = (d = new Date()) => {
+    const x = new Date(d);
+    if (!zrhFmt) return { date: AP.isoDate(x), hr: x.getHours(), iso: `${AP.isoDate(x)}T${String(x.getHours()).padStart(2, '0')}:${String(x.getMinutes()).padStart(2, '0')}` };
+    const p = Object.fromEntries(zrhFmt.formatToParts(x).map((o) => [o.type, o.value]));
+    const hr = +p.hour % 24;
+    return { date: `${p.year}-${p.month}-${p.day}`, hr, iso: `${p.year}-${p.month}-${p.day}T${String(hr).padStart(2, '0')}:${p.minute}` };
   };
 
   // ---------- Geo ----------
@@ -58,12 +73,22 @@
     get(k, def) {
       try { const v = localStorage.getItem('ap2_' + k); return v == null ? def : JSON.parse(v); } catch { return def; }
     },
-    set(k, v) { try { localStorage.setItem('ap2_' + k, JSON.stringify(v)); } catch {} }
+    // true = gespeichert, false = Speicher voll oder gesperrt
+    set(k, v) { try { localStorage.setItem('ap2_' + k, JSON.stringify(v)); return true; } catch { return false; } }
   };
 
   // ---------- Netzwerk mit Cache ----------
-  const mem = new Map();
-  AP.fetchJSON = async (url, { ttl = 0, timeout = 15000, init } = {}) => {
+  const mem = new Map(), pend = new Map();
+  // Open-Meteo: höchstens 2 Anfragen gleichzeitig, nach HTTP 429 eine Minute Pause (statt die Fehlerflut weiter anzuheizen)
+  // Wikipedia/Commons: höchstens 3 gleichzeitig (sonst drosselt Wikimedia mit 429 und keine Fotos laden), Fehler werden kurz danach wiederholt
+  // 3.61: Commons und Wikipedia getrennt (je eigene Warteschlange), damit Vorschaubilder der Listen die Fotoleiste nicht blockieren
+  const lanes = { meteo: { max: 2, run: 0, q: [], gap: 120, last: 0, block: 0 }, wiki: { max: 3, run: 0, q: [], gap: 80, last: 0, block: 0, retry: true }, cms: { max: 3, run: 0, q: [], gap: 80, last: 0, block: 0, retry: true } };
+  const laneOf = (url) => (/^https:\/\/[a-z-]*api\.open-meteo\.com\//.test(url) ? lanes.meteo : /^https:\/\/commons\.wikimedia\.org\/w\/api\.php/.test(url) ? lanes.cms : /^https:\/\/[a-z-]+\.(wikipedia|wikimedia)\.org\/w\/api\.php/.test(url) ? lanes.wiki : null);
+  // prio: Anfrage kommt vorne in die Warteschlange (Fotos der gerade geöffneten Ortsansicht vor Listen-Vorschaubildern)
+  const slot = (L, prio) => new Promise((res) => { const go = () => { if (L.run < L.max) { L.run++; const w = Math.max(0, L.last + L.gap - Date.now()); L.last = Date.now() + w; setTimeout(res, w); } else if (prio) L.q.unshift(go); else L.q.push(go); }; go(); });
+  const free = (L) => { L.run--; const n = L.q.shift(); if (n) n(); };
+  AP.fetchStats = { meteo: 0, meteo429: 0 };
+  AP.fetchJSON = async (url, { ttl = 0, timeout = 15000, init, prio = false } = {}) => {
     const key = url + (init?.body ? '|' + init.body : '');
     if (ttl) {
       const m = mem.get(key);
@@ -73,19 +98,52 @@
         if (raw) { const o = JSON.parse(raw); if (Date.now() - o.t < ttl) { mem.set(key, o); return o.v; } }
       } catch {}
     }
-    const ctl = new AbortController();
-    const to = setTimeout(() => ctl.abort(), timeout);
-    try {
-      const r = await fetch(url, { ...(init || {}), signal: ctl.signal });
-      if (!r.ok) throw new Error('HTTP ' + r.status);
-      const v = await r.json();
-      if (ttl) {
-        const o = { t: Date.now(), v };
-        mem.set(key, o);
-        try { sessionStorage.setItem('c_' + key, JSON.stringify(o)); } catch {}
+    // Gleiche Anfrage läuft schon: auf deren Antwort warten statt doppelt laden
+    if (pend.has(key)) return pend.get(key);
+    const job = (async () => {
+      const L = laneOf(url);
+      if (L && L.retry) {
+        // Wikimedia: bis zu 3 Versuche mit Pause (gedrosselte Antworten kommen ohne CORS und sehen wie Netzfehler aus)
+        for (let a = 0; ; a++) {
+          await slot(L, prio);
+          const ctl = new AbortController(), to = setTimeout(() => ctl.abort(), timeout);
+          try {
+            const r = await fetch(url, { ...(init || {}), signal: ctl.signal });
+            if (!r.ok) throw Object.assign(new Error('HTTP ' + r.status), { status: r.status });
+            const v = await r.json();
+            L.gap = Math.max(80, L.gap - 40); // nach einer Drosselung wieder schneller werden
+            if (ttl) { const o = { t: Date.now(), v }; mem.set(key, o); try { sessionStorage.setItem('c_' + key, JSON.stringify(o)); } catch {} }
+            return v;
+          } catch (e) {
+            if (a >= 2 || (e.status && e.status < 429 && e.status !== 408)) throw e;
+            L.gap = Math.min(600, L.gap + 120);
+          } finally { clearTimeout(to); free(L); }
+          await new Promise((r) => setTimeout(r, 1200 * (a + 1) + Math.random() * 600));
+        }
       }
-      return v;
-    } finally { clearTimeout(to); }
+      if (L) {
+        if (Date.now() < L.block) throw Object.assign(new Error('HTTP 429'), { status: 429 });
+        await slot(L);
+        if (Date.now() < L.block) { free(L); throw Object.assign(new Error('HTTP 429'), { status: 429 }); }
+      }
+      const ctl = new AbortController();
+      const to = setTimeout(() => ctl.abort(), timeout);
+      try {
+        if (L) AP.fetchStats.meteo++;
+        const r = await fetch(url, { ...(init || {}), signal: ctl.signal });
+        if (r.status === 429 && L) { AP.fetchStats.meteo429++; L.block = Date.now() + 60e3; }
+        if (!r.ok) throw Object.assign(new Error('HTTP ' + r.status), { status: r.status });
+        const v = await r.json();
+        if (ttl) {
+          const o = { t: Date.now(), v };
+          mem.set(key, o);
+          try { sessionStorage.setItem('c_' + key, JSON.stringify(o)); } catch {}
+        }
+        return v;
+      } finally { clearTimeout(to); if (L) free(L); }
+    })();
+    pend.set(key, job);
+    try { return await job; } finally { pend.delete(key); }
   };
 
   // ---------- Ereignisse ----------
@@ -97,28 +155,87 @@
 
   // ---------- Toast & Modal ----------
   let toastT;
-  AP.toast = (msg, ms = 2600) => {
+  // onTap nur für genau diesen Hinweis; jeder neue Hinweis und das Ausblenden setzen den Klick zurück
+  AP.toast = (msg, ms = 2600, onTap) => {
     const t = AP.$('#toast');
     t.textContent = msg;
+    t.onclick = onTap ? () => { t.onclick = null; t.classList.add('hidden'); onTap(); } : null;
+    t.classList.toggle('tappable', !!onTap);
     t.classList.remove('hidden');
     clearTimeout(toastT);
-    toastT = setTimeout(() => t.classList.add('hidden'), ms);
+    toastT = setTimeout(() => { t.classList.add('hidden'); t.onclick = null; t.classList.remove('tappable'); }, ms);
   };
+  /* Fenster-Ebenen im Browser-Verlauf: Zurück schliesst das Fenster statt die Seite zu wechseln */
+  const layers = [];
+  let skipPop = 0, afterPop = [], popTimer = 0;
+  const pushLayerState = () => { try { history.pushState({ ...(history.state || {}), layer: layers.length }, '', location.href); } catch {} };
+  AP.layerPush = (closeFn) => { layers.push(closeFn); if (skipPop) afterPop.push(pushLayerState); else pushLayerState(); };
+  const flushPop = () => { clearTimeout(popTimer); const q = afterPop; afterPop = []; q.forEach((f) => f()); };
+  AP.layerDone = (closeFn) => { const i = layers.indexOf(closeFn); if (i < 0) return; layers.splice(i, 1); if (history.state?.layer) { skipPop++; history.back(); clearTimeout(popTimer); popTimer = setTimeout(() => { skipPop = 0; flushPop(); }, 600); } };
+  AP.layerPop = () => { if (skipPop) { skipPop--; if (!skipPop) flushPop(); return true; } const f = layers.pop(); if (!f) return false; f(true); return true; };
+  // Navigation erst nach dem Zurück-Schritt eines geschlossenen Fensters ausführen
+  AP.whenSettled = (fn) => (skipPop ? (afterPop.push(fn), true) : false);
+  // Zurück geht immer exakt zur vorherigen Ansicht (echter App-Verlauf statt Sprung zu Entdecken)
+  AP.back = () => (AP.app?.back ? AP.app.back() : history.state?.n > 0 ? history.back() : AP.app.go('discover', {}, { replace: true }));
+  let modalClose = null;
+  AP.closeModal = (noBack) => modalClose && modalClose(noBack);
   AP.modal = (html, onMount) => {
     const m = AP.$('#modal'), c = AP.$('#modalCard');
+    if (modalClose) { const prev = modalClose; modalClose = null; prev.keep = true; prev(); }
     c.innerHTML = html;
     m.classList.remove('hidden');
     const esc = (e) => { if (e.key === 'Escape') close(); };
-    const close = () => { m.classList.add('hidden'); c.innerHTML = ''; document.removeEventListener('keydown', esc); };
+    const close = (fromPop) => {
+      if (modalClose === close) modalClose = null;
+      m.classList.add('hidden'); c.innerHTML = ''; document.removeEventListener('keydown', esc);
+      if (close.keep) { const i = layers.indexOf(close); if (i >= 0) layers.splice(i, 1, null); return; }
+      if (fromPop !== true) AP.layerDone(close); else { const i = layers.indexOf(close); if (i >= 0) layers.splice(i, 1); }
+    };
+    modalClose = close;
+    const slot = layers.indexOf(null);
+    if (slot >= 0) layers[slot] = close; else AP.layerPush(close);
     document.addEventListener('keydown', esc);
     m.onclick = (e) => { if (e.target === m) close(); };
-    AP.$$('[data-close]', c).forEach((b) => (b.onclick = close));
+    AP.$$('[data-close]', c).forEach((b) => { b.onclick = close; if (!b.getAttribute('aria-label') && !b.textContent.trim()) b.setAttribute('aria-label', 'Schliessen'); });
     onMount && onMount(c, close);
     return close;
   };
+  // Teilen: Link auf die App (aus der Einzeldatei: auf die Online-Version)
+  // Gewählter Startort als echter Ort («Ganze Schweiz» ist kein Startort für Fahrplan, Auto oder Wetter)
+  AP.home = () => { const o = AP.settings.origin; return o && !o.allCh ? o : null; };
+  AP.appUrl = () => (/^https?:$/.test(location.protocol) && !AP.isApk ? location.origin + location.pathname : 'https://alpenpfad-schweiz.netlify.app/');
+  AP.share = (title, hash) => {
+    const url = AP.appUrl() + hash;
+    if (navigator.share) return navigator.share({ title: title || 'All in Alps', url }).catch(() => {});
+    (navigator.clipboard?.writeText(url) || Promise.reject()).then(() => AP.toast('Link kopiert'), () => AP.toast(url, 6000));
+  };
   AP.haptic = (ms = 8) => { try { navigator.vibrate && navigator.vibrate(ms); } catch {} };
+  // Chip-Leisten: dezenter Verlauf rechts, solange es seitlich weitergeht
+  const chipMore = (c) => c.classList.toggle('more', c.scrollWidth > c.clientWidth + 4 && c.scrollLeft + c.clientWidth < c.scrollWidth - 4);
+  AP.chipHints = () => document.querySelectorAll('.chips, .kind-chips').forEach(chipMore);
+  // Bilder ohne Inline-Handler (CSP script-src 'self'): data-err="hide|rmp|hidep"
+  document.addEventListener('error', (e) => {
+    const im = e.target; if (!(im instanceof HTMLImageElement) || !im.dataset.err) return;
+    const k = im.dataset.err;
+    if (k === 'hide') im.style.visibility = 'hidden'; else if (k === 'rmp') im.parentNode?.remove(); else if (k === 'hidep' && im.parentNode) im.parentNode.style.display = 'none';
+  }, true);
+  // Panoramax-Bild im eigenen Betrachter öffnen (statt Inline-onclick)
+  document.addEventListener('click', (e) => { const a = e.target.closest?.('[data-pmx]'); if (a && AP.street?.openId) { e.preventDefault(); AP.street.openId(a.dataset.pmx); } });
+  // Am Computer: Mausrad scrollt Chip-Leisten seitlich
+  document.addEventListener('wheel', (e) => {
+    const c = e.target.closest?.('.chips, .kind-chips');
+    if (!c || Math.abs(e.deltaX) > Math.abs(e.deltaY) || c.scrollWidth <= c.clientWidth + 4) return;
+    c.scrollLeft += e.deltaY; e.preventDefault();
+  }, { passive: false });
+  document.addEventListener('scroll', (e) => { if (e.target?.classList?.contains('chips') || e.target?.classList?.contains('kind-chips')) chipMore(e.target); }, true);
+  let chipRaf = 0;
+  const chipObs = () => { if (!chipRaf) chipRaf = requestAnimationFrame(() => { chipRaf = 0; AP.chipHints(); }); };
+  if (typeof MutationObserver !== 'undefined') document.addEventListener('DOMContentLoaded', () => { const ps = document.getElementById('panelScroll'); if (ps) new MutationObserver(chipObs).observe(ps, { childList: true, subtree: true }); });
+  addEventListener('resize', chipObs);
 
   // ---------- Panel (Blatt) ----------
+  // Seitenleiste statt Blatt: am Computer und am Handy im Querformat (gleiche Regel wie in app.css)
+  AP.wide = () => matchMedia('(min-width: 900px), (min-width: 640px) and (max-height: 520px)').matches;
   AP.panel = {
     el: null,
     set(snap) {
@@ -146,27 +263,57 @@
         if (!dragging) return;
         dragging = false;
         if (raf) { cancelAnimationFrame(raf); raf = 0; }
-        const F = PH(), h = baseH - (y - startY), v = (y - startY) / Math.max(1, performance.now() - startT);
+        const F = PH(), h = baseH - (y - startY), dt = performance.now() - startT, v = (y - startY) / Math.max(1, dt);
         let snap;
+        // Antippen ohne Ziehen: halb <-> klein, gross -> halb
+        if (Math.abs(y - startY) < 6 && dt < 400) { p.classList.remove('dragging'); p.style.transform = ''; const cur = p.dataset.snap; AP.panel.set(cur === 'full' ? 'half' : cur === 'half' ? 'peek' : 'half'); return; }
         if (v < -0.5) snap = baseH > F * 0.7 ? 'full' : baseH > 200 ? 'full' : 'half';
         else if (v > 0.5) snap = baseH > F * 0.7 ? 'half' : 'peek';
-        else snap = [['full', F], ['half', F * 0.55], ['peek', 128]].reduce((a, b) => (Math.abs(b[1] - h) < Math.abs(a[1] - h) ? b : a))[0];
+        else snap = [['full', F], ['half', F * 0.55], ['peek', /^(plan|radar)$/.test(document.body.dataset.view || '') ? 182 : 72]].reduce((a, b) => (Math.abs(b[1] - h) < Math.abs(a[1] - h) ? b : a))[0];
         p.classList.remove('dragging');
         p.style.transform = '';
         AP.panel.set(snap);
       };
+      // Kleine Leiste (eingeklappt): zeigt, was offen ist; antippen oder hochziehen öffnet wieder
+      const peek = AP.$('#panelPeek');
+      if (peek) {
+        const NAMES = { discover: 'Touren', tour: 'Tour', mytour: 'Meine', map: 'Karte', more: 'Meine', avalanche: 'Lawinen', webcams: 'Webcams', place: 'Ort', station: 'Haltestelle', weather: 'Wetter', radar: 'Regenradar', plan: 'Route planen', ai: 'Assistent' };
+        const label = () => {
+          const v = document.body.dataset.view || '';
+          const h = AP.$('#view h1, #view h2, #view .h1');
+          let t = (h && h.textContent || '').replace(/\s+/g, ' ').trim();
+          if (!t || t.length > 46) t = NAMES[v] || 'Details';
+          const n = v === 'discover' ? AP.$$('#tlist .tcard[data-key]').length : 0;
+          AP.$('#panelPeekT').textContent = t;
+          AP.$('#panelPeekS').textContent = n ? `${n} Vorschläge · antippen für Liste` : 'antippen für Details';
+        };
+        AP.on('panel', (sn) => { if (sn === 'peek') label(); });
+        AP.on('view', () => setTimeout(() => AP.panel.get() === 'peek' && label(), 60));
+        peek.addEventListener('click', () => AP.panel.set('half'));
+        peek.addEventListener('touchstart', (e) => { startY = e.touches[0].clientY; }, { passive: true });
+        peek.addEventListener('touchmove', (e) => { const y = e.touches[0].clientY; if (!dragging && startY - y > 8) begin(startY); if (dragging) { e.preventDefault(); move(y); } }, { passive: false });
+        peek.addEventListener('touchend', (e) => { if (dragging) { e.preventDefault(); end(e.changedTouches[0].clientY); } });
+      }
       grip.addEventListener('pointerdown', (e) => { grip.setPointerCapture(e.pointerId); begin(e.clientY); });
       grip.addEventListener('pointermove', (e) => move(e.clientY));
       grip.addEventListener('pointerup', (e) => end(e.clientY));
       grip.addEventListener('pointercancel', (e) => end(e.clientY));
+      // Tastatur: Enter/Leertaste wechselt die Grösse, Pfeile hoch/runter
+      grip.addEventListener('keydown', (e) => {
+        const order = ['peek', 'half', 'full'], i = order.indexOf(p.dataset.snap);
+        if (e.key === 'ArrowUp') { e.preventDefault(); AP.panel.set(order[Math.min(2, i + 1)]); }
+        else if (e.key === 'ArrowDown') { e.preventDefault(); AP.panel.set(order[Math.max(0, i - 1)]); }
+        else if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); AP.panel.set(order[(i + 1) % 3]); }
+      });
       // Am Inhalt ziehen: nach oben vergrössern, ganz oben nach unten verkleinern
-      scroll.addEventListener('touchstart', (e) => { fromScroll = window.innerWidth < 900; startY = e.touches[0].clientY; }, { passive: true });
+      scroll.addEventListener('touchstart', (e) => { fromScroll = !AP.wide(); startY = e.touches[0].clientY; }, { passive: true });
       scroll.addEventListener('touchmove', (e) => {
         if (!fromScroll) return;
         const y = e.touches[0].clientY;
         if (!dragging) {
           if (y - startY > 8 && scroll.scrollTop <= 0) begin(startY);
-          else if (startY - y > 8 && p.dataset.snap !== 'full') begin(startY);
+          // Nur aus der kleinen Leiste vergrössert das Wischen das Blatt. Im halben Blatt scrollt die Liste selbst -> die Karte bleibt oben sichtbar.
+          else if (startY - y > 8 && p.dataset.snap === 'peek') begin(startY);
           else if (Math.abs(y - startY) > 8) fromScroll = false;
         }
         if (dragging) { e.preventDefault(); move(y); }

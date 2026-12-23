@@ -3,7 +3,14 @@
 const tLon = (x, z) => (x / 2 ** z) * 360 - 180;
 const tLat = (y, z) => { const n = Math.PI - (2 * Math.PI * y) / 2 ** z; return (180 / Math.PI) * Math.atan(Math.sinh(n)); };
 const smooth = (a, b, v) => { const t = Math.max(0, Math.min(1, (v - a) / (b - a))); return t * t * (3 - 2 * t); };
-const regionW = (lat, lon) => (lon > 8.35 && lat < 46.42 ? smooth(46.22, 46.42, lat) : 1) * (lon > 9.7 && lat < 46.6 ? 0 : 1) * (lon < 7.4 && lat < 46.4 ? smooth(46.15, 46.4, lat) : 1);
+const regionW = (lat, lon) => {
+  const west = smooth(5.82, 6.28, lon);
+  const east = smooth(10.58, 10.05, lon);
+  const north = smooth(47.88, 47.46, lat);
+  const crest = 46.18 + smooth(7.2, 9.8, lon) * 0.42;
+  const south = smooth(crest - 0.24, crest + 0.22, lat);
+  return west * east * north * south;
+};
 const demCache = new Map();
 function dem(z, x, y) {
   const k = z + '/' + x + '/' + y;
@@ -48,24 +55,38 @@ async function fog(z, x, y, top, S) {
   const na = smooth(900, 150, pxM), nb = smooth(300, 60, pxM);
   const lats = new Float32Array(S); for (let py = 0; py < S; py++) lats[py] = tLat(y + (py + 0.5) / S, z);
   for (let py = 0; py < S; py++) {
-    const lat = lats[py], sy = Math.min(w - 1, Math.floor(oy0 + ((py + 0.5) / S) * sub));
+    const lat = lats[py], fy = Math.min(w - 1.001, Math.max(0, oy0 + ((py + 0.5) / S) * sub - 0.5)), sy = Math.floor(fy), ty = fy - sy, sy1 = Math.min(w - 1, sy + 1);
     for (let px = 0; px < S; px++) {
       const lon = tLon(x + (px + 0.5) / S, z);
       const rw = regionW(lat, lon);
       if (rw <= 0) continue;
-      const sx = Math.min(w - 1, Math.floor(ox0 + ((px + 0.5) / S) * sub));
-      const h = e[sy * w + sx];
+      // Höhe weich (bilinear) statt blockig aus der Höhenkachel
+      const fx = Math.min(w - 1.001, Math.max(0, ox0 + ((px + 0.5) / S) * sub - 0.5)), sx = Math.floor(fx), tx = fx - sx, sx1 = Math.min(w - 1, sx + 1);
+      const h = (e[sy * w + sx] * (1 - tx) + e[sy * w + sx1] * tx) * (1 - ty) + (e[sy1 * w + sx] * (1 - tx) + e[sy1 * w + sx1] * tx) * ty;
       const wx = (x + px / S) * size, wy = (y + py / S) * size;
       const n = 0.5 + na * 0.25 * Math.sin(wx * 0.00071 + wy * 0.00043) * Math.cos(wy * 0.00057 - wx * 0.00019) + nb * 0.12 * Math.sin(wx * 0.0021 - wy * 0.0016 + 1.3);
-      const edge = top + (n - 0.5) * 90;
-      const a = smooth(edge + 40, edge - 110, h) * rw;
+      const edge = top + (n - 0.5) * 80;
+      const a = smooth(edge + 35, edge - 130, h) * rw;
       if (a <= 0.01) continue;
-      const o = (py * S + px) * 4, depth = Math.min(1, Math.max(0, (edge - h) / 600));
-      const c = 246 - depth * 14 + (n - 0.5) * 10;
-      D[o] = c; D[o + 1] = c + 2; D[o + 2] = c + 6; D[o + 3] = Math.round(a * (205 + n * 40));
+      const o = (py * S + px) * 4, depth = Math.min(1, Math.max(0, (edge - h) / 320));
+      const c = 248 - depth * 18 + (n - 0.5) * 10;
+      // Nach realer Nebeldicke: am Rand leicht durchscheinend, im tiefen Nebelmeer komplett blickdicht (255)!
+      const thick = depth > 0.45 ? 255 : Math.round(165 + depth * 200);
+      D[o] = c; D[o + 1] = c + 2; D[o + 2] = c + 5; D[o + 3] = Math.min(255, Math.round(a * thick));
     }
   }
   return img;
+}
+// Schneehöhe (cm) aus Grundwert d0 + Höhe: d = d0 + GR * h, eingefärbt wie die Messpunkte
+const GR = 0.08;
+const RAMP = [[0, 219, 234, 254, 0], [4, 219, 234, 254, 0.42], [30, 165, 205, 252, 0.52], [60, 96, 165, 250, 0.58], [100, 59, 130, 246, 0.62], [160, 109, 64, 230, 0.64], [260, 76, 29, 149, 0.68]];
+function ramp(d) {
+  if (d >= RAMP[RAMP.length - 1][0]) return RAMP[RAMP.length - 1];
+  for (let i = 1; i < RAMP.length; i++) if (d < RAMP[i][0]) {
+    const a = RAMP[i - 1], b = RAMP[i], t = (d - a[0]) / (b[0] - a[0]);
+    return [d, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t, a[3] + (b[3] - a[3]) * t, a[4] + (b[4] - a[4]) * t];
+  }
+  return RAMP[0];
 }
 async function snow(z, x, y, S) {
   const { e, w, sub, ox0, oy0, zz } = await base(z, x, y);
@@ -79,16 +100,19 @@ async function snow(z, x, y, S) {
     const v = py / S, fy = v * (N - 1), j0 = Math.min(N - 2, Math.floor(fy)), ty = fy - j0, sy = Math.floor(oy0 + v * sub);
     for (let px = 0; px < S; px++) {
       const u = px / S, fx = u * (N - 1), i0 = Math.min(N - 2, Math.floor(fx)), tx = fx - i0;
-      const line = (lg[j0 * N + i0] * (1 - tx) + lg[j0 * N + i0 + 1] * tx) * (1 - ty) + (lg[(j0 + 1) * N + i0] * (1 - tx) + lg[(j0 + 1) * N + i0 + 1] * tx) * ty;
+      const d0 = (lg[j0 * N + i0] * (1 - tx) + lg[j0 * N + i0 + 1] * tx) * (1 - ty) + (lg[(j0 + 1) * N + i0] * (1 - tx) + lg[(j0 + 1) * N + i0 + 1] * tx) * ty;
       const sx = Math.floor(ox0 + u * sub), h = E(sx, sy);
-      if (h < line - 150) continue;
+      if (h < 0 || d0 + GR * h < -10) continue;
       const dzdx = (E(sx + st, sy) - E(sx - st, sy)) / (2 * st * pxM), dzdy = (E(sx, sy - st) - E(sx, sy + st)) / (2 * st * pxM);
       const slope = Math.hypot(dzdx, dzdy), north = -dzdy / (slope + 1e-6);
-      const a = smooth(-60, 90, h - (line - north * 80)) * (1 - smooth(0.75, 1.2, slope));
+      const d = Math.min(400, d0 + GR * h + north * Math.min(1, slope * 3) * 8);
+      if (d < 1) continue;
+      const c = ramp(d), rock = 1 - smooth(0.8, 1.3, slope);
+      const a = c[4] * rock;
       if (a <= 0.02) continue;
-      const inv = 1 / Math.sqrt(dzdx * dzdx + dzdy * dzdy + 1), light = Math.max(0, (-dzdx * 0.45 + dzdy * 0.55 + 0.7) * inv);
-      const o = (py * S + px) * 4, c = 205 + 50 * Math.min(1, light);
-      D[o] = c - 6; D[o + 1] = c - 2; D[o + 2] = Math.min(255, c + 8); D[o + 3] = Math.round(a * 225);
+      const inv = 1 / Math.sqrt(dzdx * dzdx + dzdy * dzdy + 1), light = 0.78 + 0.32 * Math.min(1, Math.max(0, (-dzdx * 0.45 + dzdy * 0.55 + 0.7) * inv));
+      const o = (py * S + px) * 4;
+      D[o] = Math.min(255, c[1] * light); D[o + 1] = Math.min(255, c[2] * light); D[o + 2] = Math.min(255, c[3] * light); D[o + 3] = Math.round(a * 255);
     }
   }
   return img;

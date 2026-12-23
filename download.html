@@ -1,0 +1,86 @@
+<!DOCTYPE html>
+<html lang="de-CH">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="theme-color" content="#102A1F" />
+  <title>All in Alps – App installieren</title>
+  <link rel="manifest" href="./manifest.webmanifest" />
+  <link rel="icon" type="image/png" sizes="192x192" href="./icons/icon-192.png" />
+  <link rel="apple-touch-icon" sizes="180x180" href="./icons/apple-touch-icon.png" />
+  <style>
+    :root { --bg: #0C1713; --card: #15251E; --border: rgba(148, 190, 170, 0.18); --green: #10B981; --text: #F2F8F5; --muted: #9CB4A8; }
+    * { box-sizing: border-box; }
+    body { margin: 0; min-height: 100dvh; font-family: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif; background: radial-gradient(120% 55% at 50% 0%, #1B4332 0%, var(--bg) 68%); color: var(--text); padding: 20px 16px 40px; display: flex; justify-content: center; }
+    main { width: 100%; max-width: 520px; background: var(--card); border: 1px solid var(--border); border-radius: 26px; padding: 24px 20px; box-shadow: 0 20px 50px rgba(0, 0, 0, 0.55); align-self: flex-start; }
+    header { display: flex; gap: 16px; align-items: center; margin-bottom: 18px; }
+    header img { width: 76px; height: 76px; border-radius: 20px; flex: none; }
+    h1 { margin: 0 0 4px; font-size: 23px; }
+    .meta { color: var(--muted); font-size: 13.5px; }
+    .stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin: 0 0 18px; }
+    .stats div { background: rgba(255,255,255,0.04); border: 1px solid var(--border); border-radius: 14px; padding: 10px; text-align: center; }
+    .stats b { display: block; font-size: 17px; }
+    .stats span { color: var(--muted); font-size: 12px; }
+    .btn { display: flex; align-items: center; justify-content: center; gap: 8px; width: 100%; min-height: 52px; border-radius: 15px; font-weight: 750; font-size: 16px; text-decoration: none; border: 0; cursor: pointer; margin-bottom: 10px; }
+    .btn.primary { background: var(--green); color: #04130C; }
+    .btn.ghost { background: transparent; color: var(--text); border: 1px solid var(--border); }
+    .hint { background: rgba(16,185,129,0.12); border: 1px solid rgba(52,211,153,0.35); border-radius: 14px; padding: 12px 14px; font-size: 14px; line-height: 1.5; margin-bottom: 12px; }
+    .hidden { display: none; }
+    h2 { font-size: 15px; margin: 18px 0 8px; }
+    ul { margin: 0; padding-left: 18px; color: #D5E5DD; font-size: 14px; line-height: 1.65; }
+    .ios-only { display: none; }
+    html.ios .ios-only { display: block; }
+    html.ios .android-only { display: none !important; }
+    .steps { counter-reset: s; list-style: none; padding: 0; margin: 0 0 12px; }
+    .steps li { counter-increment: s; display: flex; gap: 12px; align-items: flex-start; background: rgba(255,255,255,0.04); border: 1px solid var(--border); border-radius: 14px; padding: 11px 12px; margin-bottom: 8px; font-size: 14.5px; line-height: 1.45; color: var(--text); }
+    .steps li::before { content: counter(s); flex: none; width: 26px; height: 26px; border-radius: 50%; background: var(--green); color: #04130C; font-weight: 800; display: grid; place-items: center; font-size: 14px; }
+    .share { display: inline-block; vertical-align: -4px; width: 18px; height: 18px; }
+    p.small { color: var(--muted); font-size: 12.5px; line-height: 1.5; }
+  </style>
+</head>
+<body>
+  <main>
+    <header>
+      <img src="./icons/icon-192.png" alt="" />
+      <div>
+        <h1>All in Alps</h1>
+        <div class="meta">Schweizer All-in-One: Karte, Touren, Wetter & KI · Version 3.71.0</div>
+      </div>
+    </header>
+    <div class="stats">
+      <div><b>8'300+</b><span>Touren aller Saisons</span></div>
+      <div><b>419</b><span>Live-Webcams</span></div>
+      <div><b>Offline</b><span>Karten und Touren</span></div>
+    </div>
+
+    <div class="ios-only">
+      <a class="btn primary" href="./index.html">All in Alps auf dem iPhone öffnen</a>
+      <ol class="steps">
+        <li><span>Diese Seite in <strong>Safari</strong> geöffnet lassen (der QR-Code öffnet sie automatisch in Safari).</span></li>
+        <li><span>Unten auf <strong>«Teilen»</strong> <svg class="share" viewBox="0 0 24 24" fill="none" stroke="#34D399" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12M8 7l4-4 4 4"/><path d="M5 11v8a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-8"/></svg> tippen.</span></li>
+        <li><span><strong>«Zum Home-Bildschirm»</strong> wählen und «Hinzufügen» tippen. Fertig: All in Alps startet wie eine App, im Vollbild.</span></li>
+      </ol>
+      <div class="hint" id="iosHint">Tipp: Am besten zuerst oben auf «öffnen» tippen und erst dann «Zum Home-Bildschirm», dann startet die App direkt mit der Karte.</div>
+    </div>
+    <a id="apkBtn" class="btn primary android-only" href="./All-in-Alps.apk" download="All-in-Alps.apk">Android-APK 3.63.0 herunterladen</a>
+    <div id="apkHint" class="hint android-only">Die APK ist noch Version 3.63.0. Die neuste Version 3.71.0 bekommst du unten im Browser oder als Web-App.<br /><br /><strong>So installierst du die APK auf Android:</strong> Datei herunterladen → antippen → «Installieren». Falls Android fragt, einmal «Aus dieser Quelle zulassen» aktivieren.</div>
+    <button id="installBtn" class="btn ghost android-only" type="button">Als Web-App installieren (PWA)</button>
+    <div id="hint" class="hint hidden"></div>
+    <a class="btn ghost android-only" href="./index.html">App direkt im Browser öffnen</a>
+
+    <h2>Das kann die App</h2>
+    <ul>
+      <li>3'964 Sommertouren (Wanderwege, Gipfel, Hütten, 84 beliebte Klassiker), 1'476 Winterwanderungen und Schneeschuhtouren, 2'922 SAC-Skitouren</li>
+      <li>swisstopo-Landeskarte, Luftbild und moderne Karte mit Relief und 3D, Wanderwege, steile Hänge, Wildruhezonen (BAFU)</li>
+      <li>Bergwetter von MeteoSchweiz (ICON-CH) mit Gipfelböen, Höhenwind und Gewitterrisiko, Regenradar mit Prognose</li>
+      <li>SLF-Lawinenbulletin passend zu den Höhen der Tour, Schneehöhen der Messstationen, 85 Skigebiete</li>
+      <li>ÖV-Anreise mit Fahrplan, Route planen auf Wanderwegen, GPX-Export und GPX-Import</li>
+      <li>Tour und Kartenausschnitt offline speichern, Unterwegs-Modus mit Spur, Abseits-Warnung und Display wachhalten</li>
+      <li>Fotos, 360°-Panoramen und Drohnenbilder von Wikimedia Commons, Strassenbilder von Panoramax</li>
+      <li>Planungs-KI, Packliste, Merkliste, Notruf mit Koordinaten (LV95 und WGS84) auch ohne GPS</li>
+    </ul>
+    <p class="small">Die App sammelt keine Daten über dich. Alles Persönliche (Startort, Touren, Spur) bleibt auf deinem Gerät. Routen, Wetter und Lawineninfos sind Planungshilfen und ersetzen nicht die eigene Beurteilung. Im Notfall: Rega 1414 oder 112.</p>
+  </main>
+  <script src="js/download-page.js"></script>
+</body>
+</html>

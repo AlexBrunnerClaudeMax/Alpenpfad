@@ -1,1 +1,1588 @@
-[{"id":"truemmelbach","name":"Trümmelbachfälle","cat":"wasser","region":"Berner Oberland","ll":[7.912,46.57252],"season":"sommer","desc":"Zehn Gletscherwasserfälle im Inneren des Berges, mit Lift und Stollen erschlossen. Bis 20'000 Liter pro Sekunde. Offen etwa April bis November.","rank":1},{"id":"staubbach","name":"Staubbachfall","cat":"wasser","region":"Berner Oberland","ll":[7.90534,46.58963],"season":"alle","desc":"Fast 300 m freier Fall mitten in Lauterbrunnen. Ein kurzer Weg führt hinter den Wasserfall (Sommer).","rank":1},{"id":"aareschlucht","name":"Aareschlucht","cat":"schlucht","region":"Berner Oberland","ll":[8.19858,46.72124],"season":"sommer","desc":"1,4 km lange, bis 200 m tiefe Kalkschlucht zwischen Meiringen und Innertkirchen, auf Stegen begehbar. Eigene Haltestelle der Meiringen-Innertkirchen-Bahn.","rank":1},{"id":"reichenbach","name":"Reichenbachfall","cat":"wasser","region":"Berner Oberland","ll":[8.18299,46.71462],"season":"sommer","desc":"Mächtiger Wasserfall bei Meiringen, bekannt aus Sherlock Holmes. Mit der historischen Standseilbahn erreichbar.","rank":2},{"id":"rosenlaui","name":"Gletscherschlucht Rosenlaui","cat":"schlucht","region":"Berner Oberland","ll":[8.1547,46.67865],"season":"sommer","desc":"Wilde, enge Schlucht am Fuss des Rosenlauigletschers. Postauto ab Meiringen.","rank":2},{"id":"oeschinensee","name":"Oeschinensee","cat":"see","region":"Berner Oberland","ll":[7.72667,46.49836],"season":"alle","desc":"Türkisblauer Bergsee unter Blüemlisalp, UNESCO-Welterbe. Gondel ab Kandersteg, dann 25 min zu Fuss. Im Winter zugefroren.","rank":1},{"id":"blausee","name":"Blausee","cat":"see","region":"Berner Oberland","ll":[7.67418,46.52845],"season":"alle","desc":"Kleiner, glasklarer See im Wald bei Kandergrund. Eintritt, Bus ab Frutigen oder Kandersteg.","rank":2},{"id":"bachalpsee","name":"Bachalpsee","cat":"see","region":"Berner Oberland","ll":[8.0233,46.6696],"season":"sommer","desc":"Bergsee mit Spiegelbild von Schreckhorn und Finsteraarhorn, 1 h ab First. Einer der schönsten Fotospots der Schweiz.","rank":1},{"id":"first","name":"First Cliff Walk","cat":"aussicht","region":"Berner Oberland","ll":[8.05321,46.65911],"season":"alle","desc":"Steg an der Felswand über Grindelwald, Gondel ab Grindelwald. Im Sommer Flieger und Trottibike, im Winter Schlitteln.","rank":1},{"id":"gletscherschlucht","name":"Gletscherschlucht Grindelwald","cat":"schlucht","region":"Berner Oberland","ll":[8.05192,46.60622],"season":"sommer","desc":"Schlucht des Unteren Grindelwaldgletschers mit Spinnennetz über dem Wasser. Bus ab Grindelwald.","rank":2},{"id":"jungfraujoch","name":"Jungfraujoch","cat":"aussicht","region":"Berner Oberland","ll":[7.98359,46.54689],"season":"alle","desc":"Höchster Bahnhof Europas (3454 m) mit Blick auf den Aletschgletscher. Teuer, früh am Morgen ist es am ruhigsten. Bei Nebel lohnt es sich nicht.","rank":1},{"id":"schilthorn","name":"Schilthorn Piz Gloria","cat":"aussicht","region":"Berner Oberland","ll":[7.83617,46.55747],"season":"alle","desc":"Drehrestaurant auf 2970 m, James-Bond-Kulisse. Unterwegs der Skyline Walk am Birg.","rank":2},{"id":"muerren","name":"Mürren","cat":"dorf","region":"Berner Oberland","ll":[7.89175,46.55962],"season":"alle","desc":"Autofreies Dorf auf einer Terrasse über dem Lauterbrunnental mit Blick auf Eiger, Mönch und Jungfrau.","rank":1},{"id":"schynige","name":"Schynige Platte","cat":"aussicht","region":"Berner Oberland","ll":[7.91171,46.65277],"season":"sommer","desc":"Zahnradbahn von 1893, Alpengarten und Panoramaweg mit Blick auf Brienzersee und Viertausender. Juni bis Oktober.","rank":1},{"id":"harder","name":"Harder Kulm","cat":"aussicht","region":"Berner Oberland","ll":[7.85166,46.6973],"season":"sommer","desc":"Hausberg von Interlaken mit Aussichtsplattform über beide Seen. Standseilbahn 10 min.","rank":2},{"id":"niesen","name":"Niesen","cat":"aussicht","region":"Berner Oberland","ll":[7.65238,46.64622],"season":"sommer","desc":"Pyramide am Thunersee mit Standseilbahn und der längsten Treppe der Welt (11'674 Stufen, nur am Treppenlauf offen).","rank":2},{"id":"stockhorn","name":"Stockhorn","cat":"aussicht","region":"Berner Oberland","ll":[7.53901,46.6937],"season":"alle","desc":"Aussichtsberg über dem Thunersee mit Bergseen Hinterstock und Oberstock. Luftseilbahn ab Erlenbach.","rank":2},{"id":"thun","name":"Schloss Thun","cat":"kultur","region":"Berner Oberland","ll":[7.63008,46.75982],"season":"alle","desc":"Burg aus dem 12. Jahrhundert über der Altstadt von Thun mit Museum und Blick auf die Alpen.","rank":2},{"id":"spiez","name":"Schloss Spiez","cat":"kultur","region":"Berner Oberland","ll":[7.68329,46.68985],"season":"alle","desc":"Schloss in der Bucht von Spiez, umgeben von Reben. Schöner Seeuferweg.","rank":2},{"id":"oberhofen","name":"Schloss Oberhofen","cat":"kultur","region":"Berner Oberland","ll":[7.66823,46.73012],"season":"sommer","desc":"Märchenschloss direkt am Thunersee mit Park. Gut mit dem Schiff erreichbar.","rank":2},{"id":"beatus","name":"St. Beatus-Höhlen","cat":"schlucht","region":"Berner Oberland","ll":[7.78195,46.68473],"season":"sommer","desc":"Tropfsteinhöhlen über dem Thunersee mit Wasserfällen. Bus oder Schiff ab Interlaken.","rank":2},{"id":"giessbach","name":"Giessbachfälle","cat":"wasser","region":"Berner Oberland","ll":[8.02067,46.73513],"season":"sommer","desc":"14 Stufen Wasserfall über dem Brienzersee, mit der ältesten Standseilbahn Europas ab der Schiffstation.","rank":1},{"id":"iseltwald","name":"Iseltwald","cat":"dorf","region":"Berner Oberland","ll":[7.96272,46.70919],"season":"alle","desc":"Fischerdorf auf einer Halbinsel am Brienzersee. Uferweg nach Giessbach (2 h).","rank":2},{"id":"brienzrothorn","name":"Brienzer Rothorn","cat":"aussicht","region":"Berner Oberland","ll":[8.04697,46.78713],"season":"sommer","desc":"Dampf-Zahnradbahn ab Brienz auf 2244 m. Steinböcke am Gipfelgrat. Juni bis Oktober.","rank":2},{"id":"ballenberg","name":"Freilichtmuseum Ballenberg","cat":"kultur","region":"Berner Oberland","ll":[8.08865,46.74869],"season":"sommer","desc":"Über 100 historische Häuser aus der ganzen Schweiz, mit Tieren und Handwerk. April bis Oktober.","rank":2},{"id":"grimsel","name":"Grimselpass und Stauseen","cat":"aussicht","region":"Berner Oberland","ll":[8.33615,46.56128],"season":"sommer","desc":"Hochgebirgslandschaft mit Stauseen und Granit. Postauto nur im Sommer.","rank":2},{"id":"engstligen","name":"Engstligenfälle","cat":"wasser","region":"Berner Oberland","ll":[7.5639,46.437],"season":"sommer","desc":"Einer der höchsten Wasserfälle der Schweiz bei Adelboden. Seilbahn auf die Engstligenalp.","rank":2},{"id":"lauterbrunnen","name":"Lauterbrunnental","cat":"dorf","region":"Berner Oberland","ll":[7.90959,46.5925],"season":"alle","desc":"Trogtal mit 72 Wasserfällen zwischen senkrechten Felswänden. Flacher Talweg bis Stechelberg.","rank":2},{"id":"kleinescheidegg","name":"Kleine Scheidegg","cat":"aussicht","region":"Berner Oberland","ll":[7.96131,46.585],"season":"alle","desc":"Pass unter der Eiger-Nordwand. Eiger Trail (Sommer) und Schlittelweg nach Wengen.","rank":2},{"id":"maennlichen","name":"Männlichen","cat":"aussicht","region":"Berner Oberland","ll":[7.94194,46.61206],"season":"alle","desc":"Aussichtsberg zwischen Grindelwald und Wengen. Der Royal Walk ist kurz und familientauglich.","rank":2},{"id":"gstaad","name":"Glacier 3000 Peak Walk","cat":"aussicht","region":"Berner Oberland","ll":[7.203,46.329],"season":"alle","desc":"Hängebrücke zwischen zwei Gipfeln auf 3000 m. Bus ab Gstaad oder Les Diablerets zum Col du Pillon.","rank":2},{"id":"aeschi","name":"Aeschi und Suldtal","cat":"dorf","region":"Berner Oberland","ll":[7.70015,46.66156],"season":"alle","desc":"Sonnenterrasse über dem Thunersee, ruhige Wanderungen ins Suldtal.","rank":2},{"id":"pilatus","name":"Pilatus","cat":"aussicht","region":"Zentralschweiz","ll":[8.25362,46.97952],"season":"alle","desc":"Steilste Zahnradbahn der Welt ab Alpnachstad (Mai–Nov), Gondel ab Kriens ganzjährig. Rundreise mit Schiff möglich.","rank":1},{"id":"rigi","name":"Rigi Kulm","cat":"aussicht","region":"Zentralschweiz","ll":[8.48529,47.05678],"season":"alle","desc":"Königin der Berge mit Blick auf 13 Seen. Zahnradbahnen ab Vitznau und Arth-Goldau. Im Winter Schneeschuhwege.","rank":1},{"id":"stoos","name":"Stoos Fronalpstock","cat":"aussicht","region":"Zentralschweiz","ll":[8.64649,46.97324],"season":"alle","desc":"Steilste Standseilbahn der Welt zum autofreien Stoos. Gratwanderung Klingenstock–Fronalpstock.","rank":2},{"id":"titlis","name":"Titlis Cliff Walk","cat":"aussicht","region":"Zentralschweiz","ll":[8.43781,46.77203],"season":"alle","desc":"Gletscher und höchste Hängebrücke Europas auf 3000 m ab Engelberg.","rank":2},{"id":"kapellbruecke","name":"Kapellbrücke Luzern","cat":"kultur","region":"Zentralschweiz","ll":[8.30746,47.05157],"season":"alle","desc":"Älteste Holzbrücke Europas mit Wasserturm. Altstadt und Museggmauer gleich nebenan.","rank":2},{"id":"klausen","name":"Klausenpass","cat":"aussicht","region":"Zentralschweiz","ll":[8.85602,46.86895],"season":"sommer","desc":"Passhöhe zwischen Uri und Glarus mit Blick auf den Urnerboden, Postauto im Sommer.","rank":2},{"id":"aescher","name":"Berggasthaus Aescher","cat":"aussicht","region":"Ostschweiz","ll":[9.41429,47.28336],"season":"sommer","desc":"Gasthaus unter einer Felswand im Alpstein, mit Wildkirchli-Höhlen. Seilbahn Ebenalp ab Wasserauen.","rank":2},{"id":"seealpsee","name":"Seealpsee","cat":"see","region":"Ostschweiz","ll":[9.4021,47.2697],"season":"alle","desc":"Bergsee im Alpstein, 1 h ab Wasserauen. Ideal für Familien, im Winter ruhig.","rank":1},{"id":"saentis","name":"Säntis","cat":"aussicht","region":"Ostschweiz","ll":[9.3433,47.2494],"season":"alle","desc":"Höchster Berg der Ostschweiz mit Sicht auf sechs Länder. Schwebebahn ab Schwägalp.","rank":1},{"id":"rheinfall","name":"Rheinfall","cat":"wasser","region":"Ostschweiz","ll":[8.6157,47.67772],"season":"alle","desc":"Grösster Wasserfall Europas nach Wassermenge. Bahnhof Schloss Laufen direkt am Fall, Boot zum Felsen.","rank":1},{"id":"walensee","name":"Walensee und Seerenbachfälle","cat":"wasser","region":"Ostschweiz","ll":[9.16861,47.13986],"season":"sommer","desc":"Höchster Wasserfall der Schweiz (585 m in drei Stufen) am Walensee. Schiff ab Weesen oder Murg.","rank":2},{"id":"creux","name":"Creux du Van","cat":"aussicht","region":"Jura","ll":[6.72755,46.93681],"season":"sommer","desc":"Natürliches Felsamphitheater, 160 m senkrecht. Steinböcke. Rundweg ab Noiraigue (3,5 h).","rank":1},{"id":"chasseral","name":"Chasseral","cat":"aussicht","region":"Jura","ll":[7.05938,47.13307],"season":"alle","desc":"Höchster Gipfel im Berner Jura mit Alpenpanorama von Säntis bis Mont Blanc.","rank":2},{"id":"doubs","name":"Saut du Doubs","cat":"wasser","region":"Jura","ll":[6.70911,47.08424],"season":"alle","desc":"27 m Wasserfall am Grenzfluss Doubs, Schiff ab Les Brenets durch die Schlucht.","rank":2},{"id":"aletsch","name":"Aletschgletscher Eggishorn","cat":"aussicht","region":"Wallis","ll":[8.09406,46.42723],"season":"alle","desc":"Grösster Gletscher der Alpen. Beste Sicht vom Eggishorn, Moosfluh oder Bettmerhorn. Autofreie Aletsch Arena.","rank":1},{"id":"gornergrat","name":"Gornergrat","cat":"aussicht","region":"Wallis","ll":[7.78463,45.98332],"season":"alle","desc":"Zahnradbahn ab Zermatt auf 3089 m, Blick auf Matterhorn und 29 Viertausender. Riffelsee mit Spiegelbild.","rank":1},{"id":"matterhorn","name":"Matterhorn Glacier Paradise","cat":"aussicht","region":"Wallis","ll":[7.72923,45.93883],"season":"alle","desc":"Höchste Bergstation Europas (3883 m) mit Gletscherpalast. Bei klarer Sicht bis zum Mont Blanc.","rank":2},{"id":"leukerbad","name":"Gemmipass","cat":"aussicht","region":"Wallis","ll":[7.61561,46.39772],"season":"alle","desc":"Passhöhe über Leukerbad, Rundweg um den Daubensee. Im Sommer Übergang nach Kandersteg.","rank":2},{"id":"lac_bleu","name":"Lac Bleu Arolla","cat":"see","region":"Wallis","ll":[7.48981,46.05348],"season":"sommer","desc":"Kleiner, intensiv blauer Bergsee über Les Haudères, Postauto bis La Gouille.","rank":2},{"id":"illgraben","name":"Pfynwald","cat":"natur","region":"Wallis","ll":[7.60357,46.2971],"season":"alle","desc":"Grösster Föhrenwald der Alpen am Rhone, flache Wanderwege und Tümpel.","rank":2},{"id":"verzasca","name":"Verzascatal Ponte dei Salti","cat":"wasser","region":"Tessin","ll":[8.83882,46.25935],"season":"alle","desc":"Doppelbogen-Steinbrücke über smaragdgrünes Wasser bei Lavertezzo. Postauto ab Tenero.","rank":1},{"id":"monte_bre","name":"Monte Brè","cat":"aussicht","region":"Tessin","ll":[8.98426,46.00825],"season":"alle","desc":"Sonnigster Berg der Schweiz über Lugano, Standseilbahn ab Cassarate.","rank":2},{"id":"generoso","name":"Monte Generoso Fiore di Pietra","cat":"aussicht","region":"Tessin","ll":[9.01986,45.93126],"season":"sommer","desc":"Zahnradbahn ab Capolago zur Steinblume von Mario Botta mit Blick über die Seen bis Mailand.","rank":2},{"id":"bellinzona","name":"Burgen von Bellinzona","cat":"kultur","region":"Tessin","ll":[9.0207,46.1934],"season":"alle","desc":"Drei Burgen und Stadtmauer, UNESCO-Welterbe. Gut zu Fuss ab dem Bahnhof.","rank":2},{"id":"cardada","name":"Cardada Cimetta","cat":"aussicht","region":"Tessin","ll":[8.78761,46.20082],"season":"alle","desc":"Von Locarno aus mit Standseilbahn und Seilbahn, Aussichtssteg von Mario Botta.","rank":2},{"id":"lavaux","name":"Lavaux Weinberge","cat":"aussicht","region":"Westschweiz","ll":[6.77924,46.4822],"season":"alle","desc":"Terrassen-Weinberge über dem Genfersee, UNESCO-Welterbe. Weinwanderweg von Lutry bis St-Saphorin.","rank":2},{"id":"chillon","name":"Schloss Chillon","cat":"kultur","region":"Westschweiz","ll":[6.92744,46.41454],"season":"alle","desc":"Wasserschloss im Genfersee bei Montreux, eines der meistbesuchten Baudenkmäler der Schweiz.","rank":1},{"id":"rochers","name":"Rochers-de-Naye","cat":"aussicht","region":"Westschweiz","ll":[6.97925,46.4328],"season":"alle","desc":"Zahnradbahn ab Montreux, Murmeltierpark und Blick über den Genfersee.","rank":2},{"id":"gruyeres","name":"Gruyères","cat":"dorf","region":"Westschweiz","ll":[7.08266,46.58081],"season":"alle","desc":"Mittelalterliches Städtchen mit Schloss und Schaukäserei. Moléson als Hausberg.","rank":2},{"id":"taminaschlucht","name":"Taminaschlucht Bad Pfäfers","cat":"schlucht","region":"Ostschweiz","ll":[9.48838,46.98131],"season":"sommer","desc":"Schlucht mit Thermalquelle, Steg zur Quellgrotte. Bus ab Bad Ragaz.","rank":2},{"id":"viamala","name":"Viamala-Schlucht","cat":"schlucht","region":"Graubünden","ll":[9.448,46.66793],"season":"sommer","desc":"321 Treppenstufen hinab in die enge Schlucht des Hinterrheins. Postauto ab Thusis.","rank":2},{"id":"rheinschlucht","name":"Rheinschlucht Ruinaulta","cat":"aussicht","region":"Graubünden","ll":[9.3198,46.81264],"season":"alle","desc":"Grand Canyon der Schweiz. Aussichtsplattform Il Spir bei Conn, ab Flims zu Fuss oder mit Pferdekutsche.","rank":2},{"id":"caumasee","name":"Caumasee","cat":"see","region":"Graubünden","ll":[9.29588,46.82154],"season":"sommer","desc":"Türkiser Waldsee bei Flims, im Sommer Badesee. Lift ab dem Waldhaus.","rank":2},{"id":"landwasser","name":"Landwasserviadukt","cat":"kultur","region":"Graubünden","ll":[9.67355,46.68064],"season":"alle","desc":"65 m hoher Viadukt der Rhätischen Bahn, UNESCO-Welterbe. Aussichtsplattform ab Filisur (30 min).","rank":1},{"id":"diavolezza","name":"Diavolezza","cat":"aussicht","region":"Graubünden","ll":[9.96492,46.41177],"season":"alle","desc":"Blick auf Piz Palü und den Morteratschgletscher, Seilbahn ab der Station Bernina Diavolezza.","rank":2},{"id":"morteratsch","name":"Morteratschgletscher","cat":"natur","region":"Graubünden","ll":[9.94035,46.45183],"season":"alle","desc":"Gletscherlehrpfad ab dem Bahnhof Morteratsch mit Tafeln zum Gletscherschwund.","rank":2},{"id":"nationalpark","name":"Schweizerischer Nationalpark","cat":"natur","region":"Graubünden","ll":[10.20375,46.66451],"season":"sommer","desc":"Ältester Nationalpark der Alpen. Hirsche, Gämsen, Bartgeier. Wege nicht verlassen.","rank":2},{"id":"lagalb","name":"Lago Bianco Bernina","cat":"see","region":"Graubünden","ll":[10.01987,46.40878],"season":"alle","desc":"Gletschersee am Berninapass, flacher Weg zur Alp Grüm mit Blick ins Puschlav.","rank":2},{"id":"soglio","name":"Soglio Bergell","cat":"dorf","region":"Graubünden","ll":[9.53813,46.34113],"season":"alle","desc":"Steinernes Dorf mit Blick auf die Sciora-Gipfel. Kastanienweg nach Castasegna im Herbst.","rank":2},{"id":"oberalp","name":"Oberalpsee und Rheinquelle","cat":"see","region":"Zentralschweiz","ll":[8.67121,46.65868],"season":"sommer","desc":"Leuchtturm am Pass und Weg zum Tomasee, der Quelle des Rheins (1,5 h).","rank":2},{"id":"bern","name":"Berner Altstadt und Rosengarten","cat":"kultur","region":"Mittelland","ll":[7.46038,46.95187],"season":"alle","desc":"UNESCO-Altstadt mit Lauben, Zytglogge und Bärenpark. Bester Blick vom Rosengarten.","rank":2},{"id":"zytglogge","name":"Uetliberg","cat":"aussicht","region":"Mittelland","ll":[8.49136,47.34953],"season":"alle","desc":"Zürichs Hausberg, Aussichtsturm und Planetenweg zur Felsenegg.","rank":2},{"id":"aarau","name":"Aareschlucht Brugg und Wasserschloss","cat":"natur","region":"Mittelland","ll":[8.228,47.5],"season":"alle","desc":"Zusammenfluss von Aare, Reuss und Limmat in einer Auenlandschaft.","rank":2},{"id":"hallwil","name":"Schloss Hallwyl","cat":"kultur","region":"Mittelland","ll":[8.19593,47.32386],"season":"alle","desc":"Wasserschloss am Hallwilersee, Uferweg rund um den See.","rank":2}]
+[
+  {
+    "id": "truemmelbach",
+    "name": "Trümmelbachfälle",
+    "cat": "wasser",
+    "region": "Berner Oberland",
+    "ll": [
+      7.912,
+      46.57252
+    ],
+    "season": "sommer",
+    "desc": "Zehn Gletscherwasserfälle im Inneren des Berges, mit Lift und Stollen erschlossen. Bis 20'000 Liter pro Sekunde. Offen etwa April bis November.",
+    "rank": 1
+  },
+  {
+    "id": "staubbach",
+    "name": "Staubbachfall",
+    "cat": "wasser",
+    "region": "Berner Oberland",
+    "ll": [
+      7.90534,
+      46.58963
+    ],
+    "season": "alle",
+    "desc": "Fast 300 m freier Fall mitten in Lauterbrunnen. Ein kurzer Weg führt hinter den Wasserfall (Sommer).",
+    "rank": 1
+  },
+  {
+    "id": "aareschlucht",
+    "name": "Aareschlucht",
+    "cat": "schlucht",
+    "region": "Berner Oberland",
+    "ll": [
+      8.19858,
+      46.72124
+    ],
+    "season": "sommer",
+    "desc": "1,4 km lange, bis 200 m tiefe Kalkschlucht zwischen Meiringen und Innertkirchen, auf Stegen begehbar. Eigene Haltestelle der Meiringen-Innertkirchen-Bahn.",
+    "rank": 1
+  },
+  {
+    "id": "reichenbach",
+    "name": "Reichenbachfall",
+    "cat": "wasser",
+    "region": "Berner Oberland",
+    "ll": [
+      8.18299,
+      46.71462
+    ],
+    "season": "sommer",
+    "desc": "Mächtiger Wasserfall bei Meiringen, bekannt aus Sherlock Holmes. Mit der historischen Standseilbahn erreichbar.",
+    "rank": 2
+  },
+  {
+    "id": "rosenlaui",
+    "name": "Gletscherschlucht Rosenlaui",
+    "cat": "schlucht",
+    "region": "Berner Oberland",
+    "ll": [
+      8.1547,
+      46.67865
+    ],
+    "season": "sommer",
+    "desc": "Wilde, enge Schlucht am Fuss des Rosenlauigletschers. Postauto ab Meiringen.",
+    "rank": 2
+  },
+  {
+    "id": "oeschinensee",
+    "name": "Oeschinensee",
+    "cat": "see",
+    "region": "Berner Oberland",
+    "ll": [
+      7.72667,
+      46.49836
+    ],
+    "season": "alle",
+    "desc": "Türkisblauer Bergsee unter Blüemlisalp, UNESCO-Welterbe. Gondel ab Kandersteg, dann 25 min zu Fuss. Im Winter zugefroren.",
+    "rank": 1
+  },
+  {
+    "id": "blausee",
+    "name": "Blausee",
+    "cat": "see",
+    "region": "Berner Oberland",
+    "ll": [
+      7.67418,
+      46.52845
+    ],
+    "season": "alle",
+    "desc": "Kleiner, glasklarer See im Wald bei Kandergrund. Eintritt, Bus ab Frutigen oder Kandersteg.",
+    "rank": 2
+  },
+  {
+    "id": "bachalpsee",
+    "name": "Bachalpsee",
+    "cat": "see",
+    "region": "Berner Oberland",
+    "ll": [
+      8.0233,
+      46.6696
+    ],
+    "season": "sommer",
+    "desc": "Bergsee mit Spiegelbild von Schreckhorn und Finsteraarhorn, 1 h ab First. Einer der schönsten Fotospots der Schweiz.",
+    "rank": 1
+  },
+  {
+    "id": "first",
+    "name": "First Cliff Walk",
+    "cat": "aussicht",
+    "region": "Berner Oberland",
+    "ll": [
+      8.05321,
+      46.65911
+    ],
+    "season": "alle",
+    "desc": "Steg an der Felswand über Grindelwald, Gondel ab Grindelwald. Im Sommer Flieger und Trottibike, im Winter Schlitteln.",
+    "rank": 1
+  },
+  {
+    "id": "gletscherschlucht",
+    "name": "Gletscherschlucht Grindelwald",
+    "cat": "schlucht",
+    "region": "Berner Oberland",
+    "ll": [
+      8.05192,
+      46.60622
+    ],
+    "season": "sommer",
+    "desc": "Schlucht des Unteren Grindelwaldgletschers mit Spinnennetz über dem Wasser. Bus ab Grindelwald.",
+    "rank": 2
+  },
+  {
+    "id": "jungfraujoch",
+    "name": "Jungfraujoch",
+    "cat": "aussicht",
+    "region": "Berner Oberland",
+    "ll": [
+      7.98359,
+      46.54689
+    ],
+    "season": "alle",
+    "desc": "Höchster Bahnhof Europas (3454 m) mit Blick auf den Aletschgletscher. Teuer, früh am Morgen ist es am ruhigsten. Bei Nebel lohnt es sich nicht.",
+    "rank": 1
+  },
+  {
+    "id": "schilthorn",
+    "name": "Schilthorn Piz Gloria",
+    "cat": "aussicht",
+    "region": "Berner Oberland",
+    "ll": [
+      7.83617,
+      46.55747
+    ],
+    "season": "alle",
+    "desc": "Drehrestaurant auf 2970 m, James-Bond-Kulisse. Unterwegs der Skyline Walk am Birg.",
+    "rank": 2
+  },
+  {
+    "id": "muerren",
+    "name": "Mürren",
+    "cat": "dorf",
+    "region": "Berner Oberland",
+    "ll": [
+      7.89175,
+      46.55962
+    ],
+    "season": "alle",
+    "desc": "Autofreies Dorf auf einer Terrasse über dem Lauterbrunnental mit Blick auf Eiger, Mönch und Jungfrau.",
+    "rank": 1
+  },
+  {
+    "id": "schynige",
+    "name": "Schynige Platte",
+    "cat": "aussicht",
+    "region": "Berner Oberland",
+    "ll": [
+      7.91171,
+      46.65277
+    ],
+    "season": "sommer",
+    "desc": "Zahnradbahn von 1893, Alpengarten und Panoramaweg mit Blick auf Brienzersee und Viertausender. Juni bis Oktober.",
+    "rank": 1
+  },
+  {
+    "id": "harder",
+    "name": "Harder Kulm",
+    "cat": "aussicht",
+    "region": "Berner Oberland",
+    "ll": [
+      7.85166,
+      46.6973
+    ],
+    "season": "sommer",
+    "desc": "Hausberg von Interlaken mit Aussichtsplattform über beide Seen. Standseilbahn 10 min.",
+    "rank": 2
+  },
+  {
+    "id": "niesen",
+    "name": "Niesen",
+    "cat": "aussicht",
+    "region": "Berner Oberland",
+    "ll": [
+      7.65238,
+      46.64622
+    ],
+    "season": "sommer",
+    "desc": "Pyramide am Thunersee mit Standseilbahn und der längsten Treppe der Welt (11'674 Stufen, nur am Treppenlauf offen).",
+    "rank": 2
+  },
+  {
+    "id": "stockhorn",
+    "name": "Stockhorn",
+    "cat": "aussicht",
+    "region": "Berner Oberland",
+    "ll": [
+      7.53901,
+      46.6937
+    ],
+    "season": "alle",
+    "desc": "Aussichtsberg über dem Thunersee mit Bergseen Hinterstock und Oberstock. Luftseilbahn ab Erlenbach.",
+    "rank": 2
+  },
+  {
+    "id": "thun",
+    "name": "Schloss Thun",
+    "cat": "kultur",
+    "region": "Berner Oberland",
+    "ll": [
+      7.63008,
+      46.75982
+    ],
+    "season": "alle",
+    "desc": "Burg aus dem 12. Jahrhundert über der Altstadt von Thun mit Museum und Blick auf die Alpen.",
+    "rank": 2
+  },
+  {
+    "id": "spiez",
+    "name": "Schloss Spiez",
+    "cat": "kultur",
+    "region": "Berner Oberland",
+    "ll": [
+      7.68329,
+      46.68985
+    ],
+    "season": "alle",
+    "desc": "Schloss in der Bucht von Spiez, umgeben von Reben. Schöner Seeuferweg.",
+    "rank": 2
+  },
+  {
+    "id": "oberhofen",
+    "name": "Schloss Oberhofen",
+    "cat": "kultur",
+    "region": "Berner Oberland",
+    "ll": [
+      7.66823,
+      46.73012
+    ],
+    "season": "sommer",
+    "desc": "Märchenschloss direkt am Thunersee mit Park. Gut mit dem Schiff erreichbar.",
+    "rank": 2
+  },
+  {
+    "id": "beatus",
+    "name": "St. Beatus-Höhlen",
+    "cat": "schlucht",
+    "region": "Berner Oberland",
+    "ll": [
+      7.78195,
+      46.68473
+    ],
+    "season": "sommer",
+    "desc": "Tropfsteinhöhlen über dem Thunersee mit Wasserfällen. Bus oder Schiff ab Interlaken.",
+    "rank": 2
+  },
+  {
+    "id": "giessbach",
+    "name": "Giessbachfälle",
+    "cat": "wasser",
+    "region": "Berner Oberland",
+    "ll": [
+      8.02067,
+      46.73513
+    ],
+    "season": "sommer",
+    "desc": "14 Stufen Wasserfall über dem Brienzersee, mit der ältesten Standseilbahn Europas ab der Schiffstation.",
+    "rank": 1
+  },
+  {
+    "id": "iseltwald",
+    "name": "Iseltwald",
+    "cat": "dorf",
+    "region": "Berner Oberland",
+    "ll": [
+      7.96272,
+      46.70919
+    ],
+    "season": "alle",
+    "desc": "Fischerdorf auf einer Halbinsel am Brienzersee. Uferweg nach Giessbach (2 h).",
+    "rank": 2
+  },
+  {
+    "id": "brienzrothorn",
+    "name": "Brienzer Rothorn",
+    "cat": "aussicht",
+    "region": "Berner Oberland",
+    "ll": [
+      8.04697,
+      46.78713
+    ],
+    "season": "sommer",
+    "desc": "Dampf-Zahnradbahn ab Brienz auf 2244 m. Steinböcke am Gipfelgrat. Juni bis Oktober.",
+    "rank": 2
+  },
+  {
+    "id": "ballenberg",
+    "name": "Freilichtmuseum Ballenberg",
+    "cat": "kultur",
+    "region": "Berner Oberland",
+    "ll": [
+      8.08865,
+      46.74869
+    ],
+    "season": "sommer",
+    "desc": "Über 100 historische Häuser aus der ganzen Schweiz, mit Tieren und Handwerk. April bis Oktober.",
+    "rank": 2
+  },
+  {
+    "id": "grimsel",
+    "name": "Grimselpass und Stauseen",
+    "cat": "aussicht",
+    "region": "Berner Oberland",
+    "ll": [
+      8.33615,
+      46.56128
+    ],
+    "season": "sommer",
+    "desc": "Hochgebirgslandschaft mit Stauseen und Granit. Postauto nur im Sommer.",
+    "rank": 2
+  },
+  {
+    "id": "engstligen",
+    "name": "Engstligenfälle",
+    "cat": "wasser",
+    "region": "Berner Oberland",
+    "ll": [
+      7.5639,
+      46.437
+    ],
+    "season": "sommer",
+    "desc": "Einer der höchsten Wasserfälle der Schweiz bei Adelboden. Seilbahn auf die Engstligenalp.",
+    "rank": 2
+  },
+  {
+    "id": "lauterbrunnen",
+    "name": "Lauterbrunnental",
+    "cat": "dorf",
+    "region": "Berner Oberland",
+    "ll": [
+      7.90959,
+      46.5925
+    ],
+    "season": "alle",
+    "desc": "Trogtal mit 72 Wasserfällen zwischen senkrechten Felswänden. Flacher Talweg bis Stechelberg.",
+    "rank": 2
+  },
+  {
+    "id": "kleinescheidegg",
+    "name": "Kleine Scheidegg",
+    "cat": "aussicht",
+    "region": "Berner Oberland",
+    "ll": [
+      7.96131,
+      46.585
+    ],
+    "season": "alle",
+    "desc": "Pass unter der Eiger-Nordwand. Eiger Trail (Sommer) und Schlittelweg nach Wengen.",
+    "rank": 2
+  },
+  {
+    "id": "maennlichen",
+    "name": "Männlichen",
+    "cat": "aussicht",
+    "region": "Berner Oberland",
+    "ll": [
+      7.94194,
+      46.61206
+    ],
+    "season": "alle",
+    "desc": "Aussichtsberg zwischen Grindelwald und Wengen. Der Royal Walk ist kurz und familientauglich.",
+    "rank": 2
+  },
+  {
+    "id": "gstaad",
+    "name": "Glacier 3000 Peak Walk",
+    "cat": "aussicht",
+    "region": "Berner Oberland",
+    "ll": [
+      7.203,
+      46.329
+    ],
+    "season": "alle",
+    "desc": "Hängebrücke zwischen zwei Gipfeln auf 3000 m. Bus ab Gstaad oder Les Diablerets zum Col du Pillon.",
+    "rank": 2
+  },
+  {
+    "id": "aeschi",
+    "name": "Aeschi und Suldtal",
+    "cat": "dorf",
+    "region": "Berner Oberland",
+    "ll": [
+      7.70015,
+      46.66156
+    ],
+    "season": "alle",
+    "desc": "Sonnenterrasse über dem Thunersee, ruhige Wanderungen ins Suldtal.",
+    "rank": 2
+  },
+  {
+    "id": "pilatus",
+    "name": "Pilatus",
+    "cat": "aussicht",
+    "region": "Zentralschweiz",
+    "ll": [
+      8.25362,
+      46.97952
+    ],
+    "season": "alle",
+    "desc": "Steilste Zahnradbahn der Welt ab Alpnachstad (Mai–Nov), Gondel ab Kriens ganzjährig. Rundreise mit Schiff möglich.",
+    "rank": 1
+  },
+  {
+    "id": "rigi",
+    "name": "Rigi Kulm",
+    "cat": "aussicht",
+    "region": "Zentralschweiz",
+    "ll": [
+      8.48529,
+      47.05678
+    ],
+    "season": "alle",
+    "desc": "Königin der Berge mit Blick auf 13 Seen. Zahnradbahnen ab Vitznau und Arth-Goldau. Im Winter Schneeschuhwege.",
+    "rank": 1
+  },
+  {
+    "id": "stoos",
+    "name": "Stoos Fronalpstock",
+    "cat": "aussicht",
+    "region": "Zentralschweiz",
+    "ll": [
+      8.64649,
+      46.97324
+    ],
+    "season": "alle",
+    "desc": "Steilste Standseilbahn der Welt zum autofreien Stoos. Gratwanderung Klingenstock–Fronalpstock.",
+    "rank": 2
+  },
+  {
+    "id": "titlis",
+    "name": "Titlis Cliff Walk",
+    "cat": "aussicht",
+    "region": "Zentralschweiz",
+    "ll": [
+      8.43781,
+      46.77203
+    ],
+    "season": "alle",
+    "desc": "Gletscher und höchste Hängebrücke Europas auf 3000 m ab Engelberg.",
+    "rank": 2
+  },
+  {
+    "id": "kapellbruecke",
+    "name": "Kapellbrücke Luzern",
+    "cat": "kultur",
+    "region": "Zentralschweiz",
+    "ll": [
+      8.30746,
+      47.05157
+    ],
+    "season": "alle",
+    "desc": "Älteste Holzbrücke Europas mit Wasserturm. Altstadt und Museggmauer gleich nebenan.",
+    "rank": 2
+  },
+  {
+    "id": "klausen",
+    "name": "Klausenpass",
+    "cat": "aussicht",
+    "region": "Zentralschweiz",
+    "ll": [
+      8.85602,
+      46.86895
+    ],
+    "season": "sommer",
+    "desc": "Passhöhe zwischen Uri und Glarus mit Blick auf den Urnerboden, Postauto im Sommer.",
+    "rank": 2
+  },
+  {
+    "id": "aescher",
+    "name": "Berggasthaus Aescher",
+    "cat": "aussicht",
+    "region": "Ostschweiz",
+    "ll": [
+      9.41429,
+      47.28336
+    ],
+    "season": "sommer",
+    "desc": "Gasthaus unter einer Felswand im Alpstein, mit Wildkirchli-Höhlen. Seilbahn Ebenalp ab Wasserauen.",
+    "rank": 2
+  },
+  {
+    "id": "seealpsee",
+    "name": "Seealpsee",
+    "cat": "see",
+    "region": "Ostschweiz",
+    "ll": [
+      9.4021,
+      47.2697
+    ],
+    "season": "alle",
+    "desc": "Bergsee im Alpstein, 1 h ab Wasserauen. Ideal für Familien, im Winter ruhig.",
+    "rank": 1
+  },
+  {
+    "id": "saentis",
+    "name": "Säntis",
+    "cat": "aussicht",
+    "region": "Ostschweiz",
+    "ll": [
+      9.3433,
+      47.2494
+    ],
+    "season": "alle",
+    "desc": "Höchster Berg der Ostschweiz mit Sicht auf sechs Länder. Schwebebahn ab Schwägalp.",
+    "rank": 1
+  },
+  {
+    "id": "rheinfall",
+    "name": "Rheinfall",
+    "cat": "wasser",
+    "region": "Ostschweiz",
+    "ll": [
+      8.6157,
+      47.67772
+    ],
+    "season": "alle",
+    "desc": "Grösster Wasserfall Europas nach Wassermenge. Bahnhof Schloss Laufen direkt am Fall, Boot zum Felsen.",
+    "rank": 1
+  },
+  {
+    "id": "walensee",
+    "name": "Walensee und Seerenbachfälle",
+    "cat": "wasser",
+    "region": "Ostschweiz",
+    "ll": [
+      9.16861,
+      47.13986
+    ],
+    "season": "sommer",
+    "desc": "Höchster Wasserfall der Schweiz (585 m in drei Stufen) am Walensee. Schiff ab Weesen oder Murg.",
+    "rank": 2
+  },
+  {
+    "id": "creux",
+    "name": "Creux du Van",
+    "cat": "aussicht",
+    "region": "Jura",
+    "ll": [
+      6.72755,
+      46.93681
+    ],
+    "season": "sommer",
+    "desc": "Natürliches Felsamphitheater, 160 m senkrecht. Steinböcke. Rundweg ab Noiraigue (3,5 h).",
+    "rank": 1
+  },
+  {
+    "id": "chasseral",
+    "name": "Chasseral",
+    "cat": "aussicht",
+    "region": "Jura",
+    "ll": [
+      7.05938,
+      47.13307
+    ],
+    "season": "alle",
+    "desc": "Höchster Gipfel im Berner Jura mit Alpenpanorama von Säntis bis Mont Blanc.",
+    "rank": 2
+  },
+  {
+    "id": "doubs",
+    "name": "Saut du Doubs",
+    "cat": "wasser",
+    "region": "Jura",
+    "ll": [
+      6.70911,
+      47.08424
+    ],
+    "season": "alle",
+    "desc": "27 m Wasserfall am Grenzfluss Doubs, Schiff ab Les Brenets durch die Schlucht.",
+    "rank": 2
+  },
+  {
+    "id": "aletsch",
+    "name": "Aletschgletscher Eggishorn",
+    "cat": "aussicht",
+    "region": "Wallis",
+    "ll": [
+      8.09406,
+      46.42723
+    ],
+    "season": "alle",
+    "desc": "Grösster Gletscher der Alpen. Beste Sicht vom Eggishorn, Moosfluh oder Bettmerhorn. Autofreie Aletsch Arena.",
+    "rank": 1
+  },
+  {
+    "id": "gornergrat",
+    "name": "Gornergrat",
+    "cat": "aussicht",
+    "region": "Wallis",
+    "ll": [
+      7.78463,
+      45.98332
+    ],
+    "season": "alle",
+    "desc": "Zahnradbahn ab Zermatt auf 3089 m, Blick auf Matterhorn und 29 Viertausender. Riffelsee mit Spiegelbild.",
+    "rank": 1
+  },
+  {
+    "id": "matterhorn",
+    "name": "Matterhorn Glacier Paradise",
+    "cat": "aussicht",
+    "region": "Wallis",
+    "ll": [
+      7.72923,
+      45.93883
+    ],
+    "season": "alle",
+    "desc": "Höchste Bergstation Europas (3883 m) mit Gletscherpalast. Bei klarer Sicht bis zum Mont Blanc.",
+    "rank": 2
+  },
+  {
+    "id": "leukerbad",
+    "name": "Gemmipass",
+    "cat": "aussicht",
+    "region": "Wallis",
+    "ll": [
+      7.61561,
+      46.39772
+    ],
+    "season": "alle",
+    "desc": "Passhöhe über Leukerbad, Rundweg um den Daubensee. Im Sommer Übergang nach Kandersteg.",
+    "rank": 2
+  },
+  {
+    "id": "lac_bleu",
+    "name": "Lac Bleu Arolla",
+    "cat": "see",
+    "region": "Wallis",
+    "ll": [
+      7.48981,
+      46.05348
+    ],
+    "season": "sommer",
+    "desc": "Kleiner, intensiv blauer Bergsee über Les Haudères, Postauto bis La Gouille.",
+    "rank": 2
+  },
+  {
+    "id": "illgraben",
+    "name": "Pfynwald",
+    "cat": "natur",
+    "region": "Wallis",
+    "ll": [
+      7.60357,
+      46.2971
+    ],
+    "season": "alle",
+    "desc": "Grösster Föhrenwald der Alpen am Rhone, flache Wanderwege und Tümpel.",
+    "rank": 2
+  },
+  {
+    "id": "verzasca",
+    "name": "Verzascatal Ponte dei Salti",
+    "cat": "wasser",
+    "region": "Tessin",
+    "ll": [
+      8.83882,
+      46.25935
+    ],
+    "season": "alle",
+    "desc": "Doppelbogen-Steinbrücke über smaragdgrünes Wasser bei Lavertezzo. Postauto ab Tenero.",
+    "rank": 1
+  },
+  {
+    "id": "monte_bre",
+    "name": "Monte Brè",
+    "cat": "aussicht",
+    "region": "Tessin",
+    "ll": [
+      8.98426,
+      46.00825
+    ],
+    "season": "alle",
+    "desc": "Sonnigster Berg der Schweiz über Lugano, Standseilbahn ab Cassarate.",
+    "rank": 2
+  },
+  {
+    "id": "generoso",
+    "name": "Monte Generoso Fiore di Pietra",
+    "cat": "aussicht",
+    "region": "Tessin",
+    "ll": [
+      9.01986,
+      45.93126
+    ],
+    "season": "sommer",
+    "desc": "Zahnradbahn ab Capolago zur Steinblume von Mario Botta mit Blick über die Seen bis Mailand.",
+    "rank": 2
+  },
+  {
+    "id": "bellinzona",
+    "name": "Burgen von Bellinzona",
+    "cat": "kultur",
+    "region": "Tessin",
+    "ll": [
+      9.0207,
+      46.1934
+    ],
+    "season": "alle",
+    "desc": "Drei Burgen und Stadtmauer, UNESCO-Welterbe. Gut zu Fuss ab dem Bahnhof.",
+    "rank": 2
+  },
+  {
+    "id": "cardada",
+    "name": "Cardada Cimetta",
+    "cat": "aussicht",
+    "region": "Tessin",
+    "ll": [
+      8.78761,
+      46.20082
+    ],
+    "season": "alle",
+    "desc": "Von Locarno aus mit Standseilbahn und Seilbahn, Aussichtssteg von Mario Botta.",
+    "rank": 2
+  },
+  {
+    "id": "lavaux",
+    "name": "Lavaux Weinberge",
+    "cat": "aussicht",
+    "region": "Westschweiz",
+    "ll": [
+      6.77924,
+      46.4822
+    ],
+    "season": "alle",
+    "desc": "Terrassen-Weinberge über dem Genfersee, UNESCO-Welterbe. Weinwanderweg von Lutry bis St-Saphorin.",
+    "rank": 2
+  },
+  {
+    "id": "chillon",
+    "name": "Schloss Chillon",
+    "cat": "kultur",
+    "region": "Westschweiz",
+    "ll": [
+      6.92744,
+      46.41454
+    ],
+    "season": "alle",
+    "desc": "Wasserschloss im Genfersee bei Montreux, eines der meistbesuchten Baudenkmäler der Schweiz.",
+    "rank": 1
+  },
+  {
+    "id": "rochers",
+    "name": "Rochers-de-Naye",
+    "cat": "aussicht",
+    "region": "Westschweiz",
+    "ll": [
+      6.97925,
+      46.4328
+    ],
+    "season": "alle",
+    "desc": "Zahnradbahn ab Montreux, Murmeltierpark und Blick über den Genfersee.",
+    "rank": 2
+  },
+  {
+    "id": "gruyeres",
+    "name": "Gruyères",
+    "cat": "dorf",
+    "region": "Westschweiz",
+    "ll": [
+      7.08266,
+      46.58081
+    ],
+    "season": "alle",
+    "desc": "Mittelalterliches Städtchen mit Schloss und Schaukäserei. Moléson als Hausberg.",
+    "rank": 2
+  },
+  {
+    "id": "taminaschlucht",
+    "name": "Taminaschlucht Bad Pfäfers",
+    "cat": "schlucht",
+    "region": "Ostschweiz",
+    "ll": [
+      9.48838,
+      46.98131
+    ],
+    "season": "sommer",
+    "desc": "Schlucht mit Thermalquelle, Steg zur Quellgrotte. Bus ab Bad Ragaz.",
+    "rank": 2
+  },
+  {
+    "id": "viamala",
+    "name": "Viamala-Schlucht",
+    "cat": "schlucht",
+    "region": "Graubünden",
+    "ll": [
+      9.448,
+      46.66793
+    ],
+    "season": "sommer",
+    "desc": "321 Treppenstufen hinab in die enge Schlucht des Hinterrheins. Postauto ab Thusis.",
+    "rank": 2
+  },
+  {
+    "id": "rheinschlucht",
+    "name": "Rheinschlucht Ruinaulta",
+    "cat": "aussicht",
+    "region": "Graubünden",
+    "ll": [
+      9.3198,
+      46.81264
+    ],
+    "season": "alle",
+    "desc": "Grand Canyon der Schweiz. Aussichtsplattform Il Spir bei Conn, ab Flims zu Fuss oder mit Pferdekutsche.",
+    "rank": 2
+  },
+  {
+    "id": "caumasee",
+    "name": "Caumasee",
+    "cat": "see",
+    "region": "Graubünden",
+    "ll": [
+      9.29588,
+      46.82154
+    ],
+    "season": "sommer",
+    "desc": "Türkiser Waldsee bei Flims, im Sommer Badesee. Lift ab dem Waldhaus.",
+    "rank": 2
+  },
+  {
+    "id": "landwasser",
+    "name": "Landwasserviadukt",
+    "cat": "kultur",
+    "region": "Graubünden",
+    "ll": [
+      9.67355,
+      46.68064
+    ],
+    "season": "alle",
+    "desc": "65 m hoher Viadukt der Rhätischen Bahn, UNESCO-Welterbe. Aussichtsplattform ab Filisur (30 min).",
+    "rank": 1
+  },
+  {
+    "id": "diavolezza",
+    "name": "Diavolezza",
+    "cat": "aussicht",
+    "region": "Graubünden",
+    "ll": [
+      9.96492,
+      46.41177
+    ],
+    "season": "alle",
+    "desc": "Blick auf Piz Palü und den Morteratschgletscher, Seilbahn ab der Station Bernina Diavolezza.",
+    "rank": 2
+  },
+  {
+    "id": "morteratsch",
+    "name": "Morteratschgletscher",
+    "cat": "natur",
+    "region": "Graubünden",
+    "ll": [
+      9.94035,
+      46.45183
+    ],
+    "season": "alle",
+    "desc": "Gletscherlehrpfad ab dem Bahnhof Morteratsch mit Tafeln zum Gletscherschwund.",
+    "rank": 2
+  },
+  {
+    "id": "nationalpark",
+    "name": "Schweizerischer Nationalpark",
+    "cat": "natur",
+    "region": "Graubünden",
+    "ll": [
+      10.20375,
+      46.66451
+    ],
+    "season": "sommer",
+    "desc": "Ältester Nationalpark der Alpen. Hirsche, Gämsen, Bartgeier. Wege nicht verlassen.",
+    "rank": 2
+  },
+  {
+    "id": "lagalb",
+    "name": "Lago Bianco Bernina",
+    "cat": "see",
+    "region": "Graubünden",
+    "ll": [
+      10.01987,
+      46.40878
+    ],
+    "season": "alle",
+    "desc": "Gletschersee am Berninapass, flacher Weg zur Alp Grüm mit Blick ins Puschlav.",
+    "rank": 2
+  },
+  {
+    "id": "soglio",
+    "name": "Soglio Bergell",
+    "cat": "dorf",
+    "region": "Graubünden",
+    "ll": [
+      9.53813,
+      46.34113
+    ],
+    "season": "alle",
+    "desc": "Steinernes Dorf mit Blick auf die Sciora-Gipfel. Kastanienweg nach Castasegna im Herbst.",
+    "rank": 2
+  },
+  {
+    "id": "oberalp",
+    "name": "Oberalpsee und Rheinquelle",
+    "cat": "see",
+    "region": "Zentralschweiz",
+    "ll": [
+      8.67121,
+      46.65868
+    ],
+    "season": "sommer",
+    "desc": "Leuchtturm am Pass und Weg zum Tomasee, der Quelle des Rheins (1,5 h).",
+    "rank": 2
+  },
+  {
+    "id": "bern",
+    "name": "Berner Altstadt und Rosengarten",
+    "cat": "kultur",
+    "region": "Mittelland",
+    "ll": [
+      7.46038,
+      46.95187
+    ],
+    "season": "alle",
+    "desc": "UNESCO-Altstadt mit Lauben, Zytglogge und Bärenpark. Bester Blick vom Rosengarten.",
+    "rank": 2
+  },
+  {
+    "id": "zytglogge",
+    "name": "Uetliberg",
+    "cat": "aussicht",
+    "region": "Mittelland",
+    "ll": [
+      8.49136,
+      47.34953
+    ],
+    "season": "alle",
+    "desc": "Zürichs Hausberg, Aussichtsturm und Planetenweg zur Felsenegg.",
+    "rank": 2
+  },
+  {
+    "id": "aarau",
+    "name": "Aareschlucht Brugg und Wasserschloss",
+    "cat": "natur",
+    "region": "Mittelland",
+    "ll": [
+      8.228,
+      47.5
+    ],
+    "season": "alle",
+    "desc": "Zusammenfluss von Aare, Reuss und Limmat in einer Auenlandschaft.",
+    "rank": 2
+  },
+  {
+    "id": "hallwil",
+    "name": "Schloss Hallwyl",
+    "cat": "kultur",
+    "region": "Mittelland",
+    "ll": [
+      8.19593,
+      47.32386
+    ],
+    "season": "alle",
+    "desc": "Wasserschloss am Hallwilersee, Uferweg rund um den See.",
+    "rank": 2
+  },
+  {
+    "id": "triftbruecke",
+    "name": "Triftbrücke",
+    "cat": "speziell",
+    "region": "Berner Oberland",
+    "ll": [
+      8.3574,
+      46.6939
+    ],
+    "season": "sommer",
+    "desc": "Eine der längsten und höchsten Fussgänger-Hängebrücken der Alpen (170 m lang, 100 m hoch) über dem Triftsee und Gletscher.",
+    "rank": 1
+  },
+  {
+    "id": "kuonenbruecke",
+    "name": "Charles Kuonen Hängebrücke",
+    "cat": "speziell",
+    "region": "Wallis",
+    "ll": [
+      7.8017,
+      46.0987
+    ],
+    "season": "sommer",
+    "desc": "494 m lange Hängebrücke ob Randa auf dem Europaweg mit Blick auf Weisshorn und Matterhorn.",
+    "rank": 1
+  },
+  {
+    "id": "gelmerbahn",
+    "name": "Gelmerbahn & Gelmersee",
+    "cat": "speziell",
+    "region": "Berner Oberland",
+    "ll": [
+      8.3292,
+      46.6152
+    ],
+    "season": "sommer",
+    "desc": "Steilste offene Standseilbahn Europas (106 % Steigung) hinauf zum türkisblauen Gelmersee im Haslital.",
+    "rank": 1
+  },
+  {
+    "id": "stoosbahn",
+    "name": "Stoosbahn (steilste Standseilbahn)",
+    "cat": "speziell",
+    "region": "Zentralschweiz",
+    "ll": [
+      8.6596,
+      46.9791
+    ],
+    "season": "alle",
+    "desc": "Die steilste Standseilbahn der Welt (110 % Steigung) mit sich drehenden Kabinen ins autofreie Bergdorf Stoos.",
+    "rank": 1
+  },
+  {
+    "id": "hammetschwand",
+    "name": "Bürgenstock & Hammetschwand-Lift",
+    "cat": "speziell",
+    "region": "Zentralschweiz",
+    "ll": [
+      8.3961,
+      47.0014
+    ],
+    "season": "sommer",
+    "desc": "Spektakulärer Felsenweg hoch über dem Vierwaldstättersee und höchster Freiluft-Aufzug Europas (152 m).",
+    "rank": 1
+  },
+  {
+    "id": "stanserhorn",
+    "name": "Stanserhorn CabriO-Bahn",
+    "cat": "speziell",
+    "region": "Zentralschweiz",
+    "ll": [
+      8.3403,
+      46.9297
+    ],
+    "season": "sommer",
+    "desc": "Weltweit erste Luftseilbahn mit offenem Oberdeck (CabriO) und 360°-Drehrestaurant über 10 Seen.",
+    "rank": 1
+  },
+  {
+    "id": "thrillwalk",
+    "name": "Birg Thrill Walk & Skyline Walk",
+    "cat": "speziell",
+    "region": "Berner Oberland",
+    "ll": [
+      7.8576,
+      46.5608
+    ],
+    "season": "alle",
+    "desc": "200 m langer Felsensteg aus Glas, Gitter und Drahtseil direkt an der steilen Felswand unter dem Schilthorn.",
+    "rank": 1
+  },
+  {
+    "id": "oberalpleuchtturm",
+    "name": "Leuchtturm am Oberalppass",
+    "cat": "speziell",
+    "region": "Graubünden",
+    "ll": [
+      8.6714,
+      46.6587
+    ],
+    "season": "sommer",
+    "desc": "Der höchstgelegene Leuchtturm der Welt auf 2'046 m an der Rheinquelle – Nachbau aus Rotterdam.",
+    "rank": 2
+  },
+  {
+    "id": "rhonegletscher",
+    "name": "Furkapass & Rhonegletscher",
+    "cat": "speziell",
+    "region": "Wallis",
+    "ll": [
+      8.3814,
+      46.5762
+    ],
+    "season": "sommer",
+    "desc": "Legendäre Passstrasse beim Hotel Belvédère mit Eisgrotte direkt im Rhonegletscher.",
+    "rank": 1
+  },
+  {
+    "id": "tremola",
+    "name": "Gotthardpass & Alte Tremola",
+    "cat": "speziell",
+    "region": "Tessin",
+    "ll": [
+      8.5678,
+      46.5567
+    ],
+    "season": "sommer",
+    "desc": "Historische Kopfsteinpflaster-Passstrasse mit 24 engen Kehren – längstes Strassenbaudenkmal der Schweiz.",
+    "rank": 1
+  },
+  {
+    "id": "sustenpass",
+    "name": "Sustenpass & Steingletscher",
+    "cat": "speziell",
+    "region": "Berner Oberland",
+    "ll": [
+      8.4481,
+      46.7294
+    ],
+    "season": "sommer",
+    "desc": "Eine der schönsten Alpenpassstrassen der Schweiz mit Gletschersee direkt an der Passhöhe.",
+    "rank": 2
+  },
+  {
+    "id": "hoellgrotten",
+    "name": "Höllgrotten Baar",
+    "cat": "speziell",
+    "region": "Zentralschweiz",
+    "ll": [
+      8.5553,
+      47.1869
+    ],
+    "season": "sommer",
+    "desc": "Weltweit einzigartige Tropfsteinhöhlen im Lorzentobel mit beleuchteten Seen und bizarren Sinterformen.",
+    "rank": 2
+  },
+  {
+    "id": "stellisee",
+    "name": "Stellisee (Matterhorn-Spiegelung)",
+    "cat": "see",
+    "region": "Wallis",
+    "ll": [
+      7.7875,
+      46.0138
+    ],
+    "season": "sommer",
+    "desc": "Berühmter Bergsee auf dem 5-Seenweg ob Zermatt, in dem sich das Matterhorn perfekt spiegelt.",
+    "rank": 1
+  },
+  {
+    "id": "crestasee",
+    "name": "Crestasee",
+    "cat": "see",
+    "region": "Graubünden",
+    "ll": [
+      9.3199,
+      46.8266
+    ],
+    "season": "sommer",
+    "desc": "Kristallklarer, smaragdgrüner Waldsee zwischen Flims und Trin – ruhig und märchenhaft.",
+    "rank": 1
+  },
+  {
+    "id": "palpuognasee",
+    "name": "Palpuognasee (Albulapass)",
+    "cat": "see",
+    "region": "Graubünden",
+    "ll": [
+      9.7789,
+      46.5784
+    ],
+    "season": "sommer",
+    "desc": "Oft als schönster Flecken der Schweiz gewählt: glasklarer Bergsee umgeben von Lärchenwäldern.",
+    "rank": 1
+  },
+  {
+    "id": "kloentalersee",
+    "name": "Klöntalersee",
+    "cat": "see",
+    "region": "Ostschweiz",
+    "ll": [
+      8.9838,
+      47.0282
+    ],
+    "season": "alle",
+    "desc": "Fjordartiger Bergsee im Glarnerland mit steilen Felswänden des Glärnisch und ruhigen Uferwegen.",
+    "rank": 1
+  },
+  {
+    "id": "lacdemoiry",
+    "name": "Lac de Moiry & Gletscher",
+    "cat": "see",
+    "region": "Wallis",
+    "ll": [
+      7.5718,
+      46.1328
+    ],
+    "season": "sommer",
+    "desc": "Leuchtend türkisfarbener Stausee im Val d'Anniviers direkt vor der beeindruckenden Zunge des Moiry-Gletschers.",
+    "rank": 1
+  },
+  {
+    "id": "grandedixence",
+    "name": "Grande Dixence Staumauer",
+    "cat": "speziell",
+    "region": "Wallis",
+    "ll": [
+      7.4036,
+      46.0807
+    ],
+    "season": "sommer",
+    "desc": "Mit 285 m die höchste Gewichtsstaumauer der Welt – begehbare Mauerkrone und Führungen im Inneren.",
+    "rank": 1
+  },
+  {
+    "id": "emosson",
+    "name": "Stausee Émosson & Dino-Spuren",
+    "cat": "speziell",
+    "region": "Wallis",
+    "ll": [
+      6.9313,
+      46.0665
+    ],
+    "season": "sommer",
+    "desc": "Hochalpiner Stausee gegenüber dem Mont Blanc, erreichbar mit der steilen Verticalp-Bahn.",
+    "rank": 2
+  },
+  {
+    "id": "seealpsee_faehlen",
+    "name": "Fählensee & Bollenwees",
+    "cat": "see",
+    "region": "Ostschweiz",
+    "ll": [
+      9.4241,
+      47.2512
+    ],
+    "season": "sommer",
+    "desc": "Tiefgrüner, fjordartiger Bergsee tief im Alpstein zwischen schroffen Kalkwänden.",
+    "rank": 2
+  },
+  {
+    "id": "riffelsee",
+    "name": "Riffelsee am Gornergrat",
+    "cat": "see",
+    "region": "Wallis",
+    "ll": [
+      7.7615,
+      45.9831
+    ],
+    "season": "sommer",
+    "desc": "Auf 2'757 m gelegener See direkt unter dem Gornergrat mit weltberühmter Matterhorn-Spiegelung.",
+    "rank": 1
+  },
+  {
+    "id": "lago_ritom",
+    "name": "Lago Ritom & Piora-Tal",
+    "cat": "see",
+    "region": "Tessin",
+    "ll": [
+      8.6869,
+      46.5396
+    ],
+    "season": "sommer",
+    "desc": "Hochtal voller Bergseen im Tessin, erreichbar mit einer der steilsten Standseilbahnen der Welt.",
+    "rank": 2
+  },
+  {
+    "id": "foroglio",
+    "name": "Foroglio Wasserfall (Bavonatal)",
+    "cat": "wasser",
+    "region": "Tessin",
+    "ll": [
+      8.5432,
+      46.3736
+    ],
+    "season": "sommer",
+    "desc": "110 m hoher Wasserfall direkt hinter einem autofreien Steinhäuser-Dorf im wilden Bavonatal.",
+    "rank": 1
+  },
+  {
+    "id": "gorges_areuse",
+    "name": "Areuse-Schlucht (Gorges de l'Areuse)",
+    "cat": "schlucht",
+    "region": "Jura",
+    "ll": [
+      6.7745,
+      46.9602
+    ],
+    "season": "alle",
+    "desc": "Märchenhafte Felsschlucht im Neuenburger Jura mit alter Steinbrücke (Saut de Brot) und tosendem Fluss.",
+    "rank": 1
+  },
+  {
+    "id": "gorges_trient",
+    "name": "Trient-Schlucht (Gorges du Trient)",
+    "cat": "schlucht",
+    "region": "Wallis",
+    "ll": [
+      7.0439,
+      46.1292
+    ],
+    "season": "sommer",
+    "desc": "Bis zu 200 m tiefe, schmale Schlucht bei Martigny mit Holzstegen und Wasserfall Pissevache.",
+    "rank": 2
+  },
+  {
+    "id": "verenaschlucht",
+    "name": "Verenaschlucht Solothurn",
+    "cat": "schlucht",
+    "region": "Jura",
+    "ll": [
+      7.5356,
+      47.2248
+    ],
+    "season": "alle",
+    "desc": "Ruhige, moosbewachsene Schlucht mit historischer Einsiedelei und Kapellen direkt bei Solothurn.",
+    "rank": 2
+  },
+  {
+    "id": "twannbach",
+    "name": "Twannbachschlucht",
+    "cat": "schlucht",
+    "region": "Jura",
+    "ll": [
+      7.1524,
+      47.0954
+    ],
+    "season": "sommer",
+    "desc": "Wilde Jura-Schlucht oberhalb des Bielersees mit Brücken, Wasserfällen und Rebbergen am Ausgang.",
+    "rank": 2
+  },
+  {
+    "id": "morcote",
+    "name": "Morcote am Luganersee",
+    "cat": "dorf",
+    "region": "Tessin",
+    "ll": [
+      8.9144,
+      45.9235
+    ],
+    "season": "alle",
+    "desc": "Eines der schönsten Dörfer der Schweiz: Arkaden direkt am Wasser, Scherrer-Park und Kirche Santa Maria del Sasso.",
+    "rank": 1
+  },
+  {
+    "id": "gandria",
+    "name": "Gandria & Olivenweg",
+    "cat": "dorf",
+    "region": "Tessin",
+    "ll": [
+      9.0005,
+      46.0061
+    ],
+    "season": "alle",
+    "desc": "Autofreies Fischerdorf am Hang über dem Luganersee, verbunden mit Lugano durch den sonnigen Olivenweg.",
+    "rank": 1
+  },
+  {
+    "id": "guarda",
+    "name": "Guarda (Schellen-Ursli-Dorf)",
+    "cat": "dorf",
+    "region": "Graubünden",
+    "ll": [
+      10.1538,
+      46.7759
+    ],
+    "season": "alle",
+    "desc": "Bilderbuch-Engadinerdorf auf einer Sonnenterrasse mit reich bemalten Sgraffito-Häusern.",
+    "rank": 1
+  },
+  {
+    "id": "steinamrhein",
+    "name": "Stein am Rhein",
+    "cat": "dorf",
+    "region": "Ostschweiz",
+    "ll": [
+      8.8592,
+      47.6594
+    ],
+    "season": "alle",
+    "desc": "Mittelalterliche Altstadt am Ausfluss des Bodensees mit weltberühmten bemalten Fassaden und Burg Hohenklingen.",
+    "rank": 1
+  },
+  {
+    "id": "appenzell_dorf",
+    "name": "Appenzell & Landsgemeindeplatz",
+    "cat": "dorf",
+    "region": "Ostschweiz",
+    "ll": [
+      9.4092,
+      47.3308
+    ],
+    "season": "alle",
+    "desc": "Farbenfrohe Holzhäuser, lebendige Tradition und perfekter Ausgangspunkt für den gesamten Alpstein.",
+    "rank": 2
+  },
+  {
+    "id": "quinten",
+    "name": "Quinten (autofrei am Walensee)",
+    "cat": "dorf",
+    "region": "Ostschweiz",
+    "ll": [
+      9.2165,
+      47.1301
+    ],
+    "season": "alle",
+    "desc": "Sonniges, nur per Schiff oder zu Fuss erreichbares Dorf am Walensee mit mediterranem Klima, Feigen und Wein.",
+    "rank": 1
+  },
+  {
+    "id": "wengen",
+    "name": "Wengen (autofrei)",
+    "cat": "dorf",
+    "region": "Berner Oberland",
+    "ll": [
+      7.9219,
+      46.6054
+    ],
+    "season": "alle",
+    "desc": "Sonnenterrasse 400 m über dem Lauterbrunnental mit direktem Blick auf Jungfrau und Eiger.",
+    "rank": 2
+  },
+  {
+    "id": "zermatt_dorf",
+    "name": "Zermatt & Hinterdorf",
+    "cat": "dorf",
+    "region": "Wallis",
+    "ll": [
+      7.7491,
+      46.0207
+    ],
+    "season": "alle",
+    "desc": "Autofreies Matterhorndorf mit über 500 Jahre alten Walliser Holzstadeln im historischen Hinterdorf.",
+    "rank": 1
+  },
+  {
+    "id": "chaeserrugg",
+    "name": "Chäserrugg (Toggenburg)",
+    "cat": "aussicht",
+    "region": "Ostschweiz",
+    "ll": [
+      9.3125,
+      47.1558
+    ],
+    "season": "alle",
+    "desc": "2'262 m hoher Aussichtsberg mit Holzbau von Herzog & de Meuron und Tiefblick auf den Walensee.",
+    "rank": 1
+  },
+  {
+    "id": "hoherkasten",
+    "name": "Hoher Kasten (Drehrestaurant)",
+    "cat": "aussicht",
+    "region": "Ostschweiz",
+    "ll": [
+      9.4852,
+      47.2838
+    ],
+    "season": "alle",
+    "desc": "360°-Drehrestaurant und Alpengarten hoch über dem Rheintal und dem Alpstein.",
+    "rank": 2
+  },
+  {
+    "id": "moosfluh",
+    "name": "Moosfluh & Aletschwald",
+    "cat": "aussicht",
+    "region": "Wallis",
+    "ll": [
+      8.0273,
+      46.3917
+    ],
+    "season": "alle",
+    "desc": "Beeindruckender Aussichtspunkt direkt an der grossen Kurve des Grossen Aletschgletschers.",
+    "rank": 1
+  },
+  {
+    "id": "muottasmuragl",
+    "name": "Muottas Muragl (Engadin)",
+    "cat": "aussicht",
+    "region": "Graubünden",
+    "ll": [
+      9.9022,
+      46.5218
+    ],
+    "season": "alle",
+    "desc": "Berühmtester Sonnenuntergangs-Balkon des Engadins mit Blick auf die gesamte Oberengadiner Seenplatte.",
+    "rank": 1
+  },
+  {
+    "id": "san_salvatore",
+    "name": "Monte San Salvatore",
+    "cat": "aussicht",
+    "region": "Tessin",
+    "ll": [
+      8.9472,
+      45.9772
+    ],
+    "season": "sommer",
+    "desc": "Der «Zuckerhut» von Lugano: steile Standseilbahn und Rundblick über Luganersee und Po-Ebene.",
+    "rank": 2
+  },
+  {
+    "id": "gastlosen",
+    "name": "Gastlosen (Dolomiten der Schweiz)",
+    "cat": "natur",
+    "region": "Freiburg",
+    "ll": [
+      7.2691,
+      46.5917
+    ],
+    "season": "sommer",
+    "desc": "Schroffe Kalkzacken-Kette im Greyerzerland mit grossartiger Rundtour und Felsloch Grossmutterloch.",
+    "rank": 2
+  },
+  {
+    "id": "bisse_du_ro",
+    "name": "Bisse du Ro (Suone am Fels)",
+    "cat": "speziell",
+    "region": "Wallis",
+    "ll": [
+      7.4601,
+      46.3292
+    ],
+    "season": "sommer",
+    "desc": "Spektakulärer historischer Wasserkanal mit 120 m langer Hängebrücke hoch über dem Rhonetal bei Crans-Montana.",
+    "rank": 2
+  },
+  {
+    "id": "einsiedeln",
+    "name": "Kloster Einsiedeln",
+    "cat": "kultur",
+    "region": "Zentralschweiz",
+    "ll": [
+      8.7524,
+      47.1269
+    ],
+    "season": "alle",
+    "desc": "Bedeutendster Barockbau der Schweiz und berühmter Wallfahrtsort mit eindrücklicher Stiftsbibliothek.",
+    "rank": 2
+  },
+  {
+    "id": "munot",
+    "name": "Munot & Altstadt Schaffhausen",
+    "cat": "kultur",
+    "region": "Ostschweiz",
+    "ll": [
+      8.6401,
+      47.6974
+    ],
+    "season": "alle",
+    "desc": "Ringfestung aus dem 16. Jahrhundert hoch über dem Rhein mit weitem Blick und historischer Erker-Altstadt.",
+    "rank": 2
+  },
+  {
+    "id": "st_ursanne",
+    "name": "St-Ursanne am Doubs",
+    "cat": "dorf",
+    "region": "Jura",
+    "ll": [
+      7.1538,
+      47.3644
+    ],
+    "season": "alle",
+    "desc": "Verträumtes mittelalterliches Städtchen am Fluss Doubs mit Stiftskirche, Kreuzgang und alter Steinbrücke.",
+    "rank": 2
+  },
+  {
+    "id": "val_fex",
+    "name": "Val Fex (autofrei, Pferdekutschen)",
+    "cat": "natur",
+    "region": "Graubünden",
+    "ll": [
+      9.7664,
+      46.4044
+    ],
+    "season": "alle",
+    "desc": "Idyllisches autofreies Hochtal ab Sils Maria mit weissen Gletschern, kleinen Weilern und Pferdekutschen.",
+    "rank": 1
+  }
+]

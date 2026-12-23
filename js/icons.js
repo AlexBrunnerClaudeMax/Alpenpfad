@@ -14,6 +14,7 @@
     pin: '<path d="M20 10c0 6-8 12-8 12s-8-6-8-12a8 8 0 0 1 16 0z"/><circle cx="12" cy="10" r="3"/>',
     clock: '<circle cx="12" cy="12" r="10"/><path d="M12 6v6l4 2"/>',
     up: '<path d="m3 17 6-6 4 4 8-8"/><path d="M14 7h7v7"/>',
+    dl: '<path d="M12 4v11"/><path d="m7.5 11 4.5 4.5 4.5-4.5"/><path d="M5 19.5h14"/>',
     down: '<path d="m3 7 6 6 4-4 8 8"/><path d="M14 17h7v-7"/>',
     ruler: '<path d="M21.3 15.3 8.7 2.7a1 1 0 0 0-1.4 0L2.7 7.3a1 1 0 0 0 0 1.4l12.6 12.6a1 1 0 0 0 1.4 0l4.6-4.6a1 1 0 0 0 0-1.4z"/><path d="m7.5 10.5 2 2M10.5 7.5l2 2M13.5 13.5l2 2M16.5 10.5l2 2"/>',
     heart: '<path d="M19 14c1.5-1.5 3-3.2 3-5.5A5.5 5.5 0 0 0 16.5 3c-1.8 0-3 .5-4.5 2-1.5-1.5-2.7-2-4.5-2A5.5 5.5 0 0 0 2 8.5c0 2.3 1.5 4 3 5.5l7 7z"/>',
@@ -56,8 +57,10 @@
     globe: '<circle cx="12" cy="12" r="10"/><path d="M2 12h20M12 2a15 15 0 0 1 0 20M12 2a15 15 0 0 0 0 20"/>',
     calendar: '<rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/>',
     filter: '<path d="M22 3H2l8 9.5V19l4 2v-8.5z"/>',
+    sliders: '<path d="M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12M20 18h0"/><circle cx="16" cy="6" r="2"/><circle cx="10" cy="12" r="2"/><circle cx="18" cy="18" r="2"/>',
     plus: '<path d="M12 5v14M5 12h14"/>',
     spark: '<path d="M12 3l1.9 5.6L19.5 10.5l-5.6 1.9L12 18l-1.9-5.6L4.5 10.5l5.6-1.9z"/><path d="M19 3v4M17 5h4M5 17v3M3.5 18.5h3"/>',
+    fog: '<path d="M4 14.5A4.5 4.5 0 0 1 6 6.2 6 6 0 0 1 17.4 8 4 4 0 0 1 19 15.2"/><path d="M5 18h11M8 21.5h11"/>',
     cloud: '<path d="M17.5 19H8a5 5 0 1 1 1.1-9.9A6 6 0 0 1 20.6 12 3.5 3.5 0 0 1 17.5 19z"/>',
     send: '<path d="M22 2 11 13"/><path d="m22 2-7 20-4-9-9-4z"/>',
     lock: '<rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/>'
@@ -88,8 +91,9 @@
     else body = cloud();
     return `<svg class="${cls}" viewBox="0 0 48 52" aria-hidden="true">${body}</svg>`;
   };
-  AP.wxText = (c) => {
+  AP.wxText = (c, night) => {
     c = Number(c);
+    if (night && c <= 1) return c === 0 ? 'Klar' : 'Meist klar';
     if (c === 0) return 'Sonnig';
     if (c === 1) return 'Meist sonnig';
     if (c === 2) return 'Teils bewölkt';

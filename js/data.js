@@ -36,13 +36,22 @@
   function enrich(r) {
     if (r.gc) { r.g = dec(r.gc, 4); delete r.gc; } else if (!r.g) r.g = [];
     if (r.es === 1) r.es = r.ss;
+    // «Stichroute» und Hin-und-zurück sind keine Rundwege
+    if (/Stichroute/i.test(String(r.t) + ' ' + String(r.desc || ''))) { r.loop = false; r.back = true; }
+    if (r.loop && r.back) r.loop = false;
+    // SAC hin und zurück: Linie endet am Gipfel -> Rückweg auf derselben Route anhängen, Rückreise ab Start-Haltestelle
+    if ((r.l === 'sk' || r.l === 'sx') && r.back && r.g?.length > 1 && AP.dist(r.g[0], r.g[r.g.length - 1]) > 300) {
+      r.g = r.g.concat(r.g.slice(0, -1).reverse());
+      if (Array.isArray(r.p) && r.p.length > 1) r.p = r.p.concat(r.p.slice(0, -1).reverse());
+      r.e = r.s; r.es = r.ss; r.retour = true;
+    }
     const sac = r.l === 'sk' || r.l === 'sx';
-    const gen = r.l === 'kl';
+    const gen = r.l === 'kl' || r.l === 'gp' || r.l === 'ht';
     const tt = sac || r.l === 'gw' || gen ? { name: r.t, from: '', to: '' } : parseTitle(r.t);
     const kind = r.l === 'w' || r.l === 'gw' || gen ? 'hike' : r.l === 'ww' ? 'winterhike' : r.l === 'sk' ? 'skitour' : 'snowshoe';
     let scope = '';
     if (r.l === 'w') scope = r.nr <= 7 ? 'National' : r.nr < 100 ? 'Regional' : 'Lokal';
-    const src = r.l === 'gw' ? 'Geoweg' : sac ? 'SAC' : gen ? (r.src === 'off' ? 'Beliebter Klassiker, Weg nach SchweizMobil' : 'Beliebter Klassiker, Weg OpenStreetMap') : 'SchweizMobil';
+    const src = r.l === 'gp' ? 'Gipfeltour, Weg nach OpenStreetMap' : r.l === 'ht' ? 'Hüttenwanderung, Weg nach OpenStreetMap' : r.l === 'gw' ? 'Geoweg' : sac ? 'SAC' : gen ? (r.src === 'off' ? 'Beliebter Klassiker, Weg nach SchweizMobil' : 'Beliebter Klassiker, Weg OpenStreetMap') : 'SchweizMobil';
     // Anstrengung als Leistungskilometer (km + 1 km je 100 Hm Aufstieg + 1 km je 150 Hm Abstieg)
     const lkm = r.km + r.up / 100 + r.dn / 150;
     const effort = lkm < 10 ? 1 : lkm < 18 ? 2 : lkm < 26 ? 3 : 4;
@@ -67,19 +76,27 @@
   // Touren in drei Dateien: Sommer, Winter, Skitouren (nur laden, was gebraucht wird)
   const FILES = { summer: 'data/tours.json', winter: 'data/tours-winter.json', ski: 'data/tours-ski.json' };
   const loaded = {};
-  const base = (async () => {
+  // 3.64: Klappt das Laden nicht (kurz kein Netz), wird es beim nächsten Öffnen nochmals versucht
+  const getJ = (u) => fetch(u).then((r) => { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); });
+  let baseP = null;
+  const base = () => (baseP ||= (async () => {
     const [poi, sights] = await Promise.all([
-      fetch('data/poi.json').then((r) => r.json()).catch(() => null),
-      fetch('data/sights.json').then((r) => r.json()).catch(() => [])
+      D.poi ? D.poi : getJ('data/poi.json').catch(() => null),
+      D.sights?.length ? D.sights : getJ('data/sights.json').catch(() => null)
     ]);
-    D.sights = sights;
-    D.sightById = new Map(sights.map((s) => [s.id, s]));
-    AP.map.whenReady(() => AP.map.setData('sights', AP.map.fc(sights.map((s) => ({ type: 'Feature', geometry: { type: 'Point', coordinates: s.ll }, properties: { id: s.id, name: s.name, rank: s.rank } })))));
+    if (!poi || !sights) baseP = null;
+    const S = sights || [];
+    if (S !== D.sights) {
+      D.sights = S;
+      D.sightById = new Map(S.map((s) => [s.id, s]));
+      AP.map.whenReady(() => AP.map.setData('sights', AP.map.fc(S.map((s) => ({ type: 'Feature', geometry: { type: 'Point', coordinates: s.ll }, properties: { id: s.id, name: s.name, rank: s.rank } })))));
+    }
     D.poi = poi;
-  })();
-  D.load = (name) => (loaded[name] ||= (async () => {
-    const cat = await fetch(FILES[name]).then((r) => r.json()).catch(() => []);
-    await base;
+  })());
+  D.load = (name) => (baseP || !loaded[name] ? null : base(), loaded[name] ||= (async () => {
+    const cat = await getJ(FILES[name]).catch(() => null);
+    await base();
+    if (!cat) { delete loaded[name]; return D; }
     const add = cat.map(enrich).filter((t) => t.min > 0 && t.km > 0.3);
     D.tours = D.tours.concat(add);
     add.forEach((t) => D.byKey.set(t.key, t));
@@ -93,13 +110,55 @@
   const fileOf = (l) => (l === 'sk' ? 'ski' : ['ww', 'sn', 'sx'].includes(l) ? 'winter' : 'summer');
   D.loadFor = (key) => (key && !String(key).startsWith('own') ? D.load(fileOf(String(key).split(':')[0])) : D.ready);
   // genaue Linie erst bei Bedarf (eigene Datei je Saison)
-  const geo = {};
+  const geo = {}, geoDone = {};
+  const geoFile = (f) => (geo[f] ||= fetch(FILES[f].replace('.json', '-geo.json')).then((r) => { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); }).then((d) => (geoDone[f] = d)).catch(() => { delete geo[f]; return {}; }));
   D.fine = async (t) => {
     if (!t || t.own) return t?.coords || t?.g;
-    const f = fileOf(t.l);
-    geo[f] ||= fetch(FILES[f].replace('.json', '-geo.json')).then((r) => r.json()).catch(() => ({}));
-    const s = (await geo[f])[t.l + ':' + t.id];
-    return s ? dec(s, 5) : t.g;
+    const s = (await geoFile(fileOf(t.l)))[t.l + ':' + t.id];
+    return s ? (t.fg ||= dec(s, 5)) : t.g;
+  };
+  // 3.59: genaue Linie sofort, wenn die Datei schon geladen ist (sonst grobe Linie)
+  D.fineNow = (t) => {
+    if (!t || t.own) return t?.coords || t?.g;
+    if (t.fg) return t.fg;
+    const d = geoDone[fileOf(t.l)], s = d && d[t.l + ':' + t.id];
+    return s ? (t.fg = dec(s, 5)) : t.g;
+  };
+  // genaue Linien für viele Touren laden (Karte «Alle Touren»)
+  D.fineLoad = (tours) => Promise.all([...new Set((tours || []).filter((t) => !t.own).map((t) => fileOf(t.l)))].map(geoFile));
+
+  // Punkt auf einer Linie bei Anteil f (0..1) der echten Länge
+  D.cum = (g) => { const c = [0]; for (let i = 1; i < g.length; i++) c.push(c[i - 1] + AP.dist(g[i - 1], g[i])); return c; };
+  D.along = (g, f, cum) => {
+    if (!g?.length) return null;
+    const c = cum || D.cum(g), L = c[c.length - 1], d = Math.max(0, Math.min(1, f)) * L;
+    let k = 1; while (k < c.length - 1 && c[k] < d) k++;
+    const seg = c[k] - c[k - 1] || 1, u = Math.max(0, Math.min(1, (d - c[k - 1]) / seg));
+    return [g[k - 1][0] + (g[k][0] - g[k - 1][0]) * u, g[k - 1][1] + (g[k][1] - g[k - 1][1]) * u];
+  };
+  // Weg/Technik getrennt von der Kondition beschreiben
+  D.techText = (t) => {
+    const x = String(t?.tech || '');
+    if (!x) return '';
+    if (/^T1/.test(x)) return 'Wanderweg T1';
+    if (/^T2/.test(x)) return 'Bergweg T2';
+    if (/^T3/.test(x)) return 'anspruchsvoller Bergweg T3';
+    if (/^T[4-6]/.test(x)) return 'Alpinwanderweg ' + x;
+    if (/^WT/.test(x)) return 'Schneeschuh ' + x + ({ 1: ' (leicht)', 2: ' (mittel)', 3: ' (anspruchsvoll)', 4: ' (alpin)', 5: ' (alpin, schwierig)', 6: ' (anspruchsvoll alpin)' }[x[2]] || '');
+    if (x === 'blau') return 'Trail blau (einfach)';
+    if (x === 'rot') return 'Trail rot (mittel)';
+    if (x === 'schwarz') return 'Trail schwarz (schwierig)';
+    const SK = { L: 'leicht', WS: 'wenig schwierig', ZS: 'ziemlich schwierig', S: 'schwierig', SS: 'sehr schwierig', AS: 'äusserst schwierig', EX: 'extrem schwierig' };
+    const m = /^(L|WS|ZS|S|SS|AS|EX)[+-]?$/.exec(x);
+    if (m) return `Skitour ${x} (${SK[m[1]]})`;
+    return x;
+  };
+  // 1 einfach, 2 mittel, 3 schwierig
+  D.techLevel = (t) => {
+    const x = String(t?.tech || '');
+    if (/^(T3|WT3|ZS|rot)/.test(x)) return 2;
+    if (/^(T[4-6]|WT[4-6]|S|SS|AS|EX|schwarz)/.test(x)) return 3;
+    return x ? 1 : 0;
   };
 
   D.get = (key) => D.byKey.get(key) || AP.store.get('own', []).find((t) => t.key === key) || null;
@@ -118,5 +177,13 @@
       if (best <= maxM) out.push({ name: h[0], lat: h[1], lon: h[2], ele: h[3], type: h[4], web: h[5], d: best });
     }
     return out.slice(0, 6);
+  };
+
+  // Sommerweg in der Winterzeit (Nov. bis Apr., hoch gelegen auch Mai/Okt.): Schnee, Eis, gesperrte Wege, Bahnen zu
+  AP.data.offSeason = (t, date) => {
+    if (!t || t.winter || t.own) return false;
+    const m = (date instanceof Date ? date : new Date(date || Date.now())).getMonth() + 1;
+    const hi = t.max || 0;
+    return ([11, 12, 1, 2, 3, 4].includes(m) && hi >= 1000) || ([5, 10].includes(m) && hi >= 2000);
   };
 })();
