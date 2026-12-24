@@ -77,6 +77,9 @@
   const KIND = { sun: ['Sonnig', 0], fair: ['Recht sonnig', 1], mix: ['Sonne und Wolken', 2], grey: ['Meist bewölkt', 3], rain: ['Regen', 61], snow: ['Schneefall', 73], storm: ['Gewitter', 95] };
   const h1 = (s) => (s == null ? null : s / 3600);
   // Ein Gebiet an einem Tag. Der Berg zählt mehr als das Tal, dort ist man unterwegs.
+  // Auswahl: keines, ein Gebiet (id) oder mehrere (Set)
+  const isSel = (sel, id) => (sel instanceof Set ? sel.has(id) : !!sel && sel === id);
+  const selIds = (sel) => (sel instanceof Set ? [...sel] : sel ? [sel] : []);
   WH.day = (id, iso) => {
     const k = id + iso; if (cache.has(k)) return cache.get(k);
     const i = wx ? wx.days.indexOf(iso) : -1, D = wx?.d[id];
@@ -106,6 +109,7 @@
     const rk = WH.rank(iso).filter((x) => !only || only.has(x.r.id)), im = area ? ' ' + area : ''; if (!rk.length) return '';
     const n = rk.filter((x) => x.w.score >= 45).length, b = rk[0], d = dayName(iso);
     const who = `<button type="button" data-lead="${b.r.id}">${AP.esc(b.r.n)}</button>`;
+    if (rk.length === 1) return `${who}: ${b.w.wet ? b.w.txt : hrs(b.w.sun)}${WH.why(b.w) ? ', ' + AP.esc(WH.why(b.w)) : ''}.`;
     if (short) {
       const A = area ? area[0].toUpperCase() + area.slice(1) : '';
       return !n ? `${A || 'Überall'} eher grau. Am ehesten Sonne: ${who}.` : n === rk.length ? `${A ? A + ' überall' : 'Überall'} schön, am besten: ${who}.` : `${A ? A + ' in' : 'In'} ${n} von ${rk.length} Gebieten schön, am besten: ${who}.`;
@@ -158,17 +162,17 @@
     const vis = thin(iso, sel, (r) => px(r.c), 92, only);
     return `<div class="wh-map" style="aspect-ratio:${VW}/${VH}">
       <svg viewBox="0 0 ${VW} ${VH}" role="img" aria-label="Schweizer Karte mit dem Wetter pro Gebiet">
-        ${L.map((r, i) => `<path d="${pathOf(r)}" fill="${WH.color(W[i])}" data-reg="${r.id}" class="${sel === r.id ? 'sel' : ''}${isIn(r) ? '' : ' out'}"><title>${AP.esc(r.n)}</title></path>`).join('')}
-        ${sel && byId.get(sel) ? `<path d="${pathOf(byId.get(sel))}" class="ring"/>` : ''}
+        ${L.map((r, i) => `<path d="${pathOf(r)}" fill="${WH.color(W[i])}" data-reg="${r.id}" class="${isSel(sel, r.id) ? 'sel' : ''}${isIn(r) ? '' : ' out'}"><title>${AP.esc(r.n)}</title></path>`).join('')}
+        ${selIds(sel).filter((id) => byId.get(id)).map((id) => `<path d="${pathOf(byId.get(id))}" class="ring"/>`).join('')}
       </svg>
-      ${L.map((r, i) => { const [x, y] = px(r.c), w = W[i]; return !vis.has(r.id) ? '' : `<span class="wh-dot ${sel === r.id ? 'sel' : ''} ${best.has(r.id) ? 'best' : ''}" style="left:${((x / VW) * 100).toFixed(1)}%;top:${((y / VH) * 100).toFixed(1)}%">${w ? AP.wxIcon(w.code, 'wxi') : ''}<b class="num">${w ? Math.round(w.high.tmax) + '°' : ''}</b></span>`; }).join('')}
+      ${L.map((r, i) => { const [x, y] = px(r.c), w = W[i]; return !vis.has(r.id) ? '' : `<span class="wh-dot ${isSel(sel, r.id) ? 'sel' : ''} ${best.has(r.id) ? 'best' : ''}" style="left:${((x / VW) * 100).toFixed(1)}%;top:${((y / VH) * 100).toFixed(1)}%">${w ? AP.wxIcon(w.code, 'wxi') : ''}<b class="num">${w ? Math.round(w.high.tmax) + '°' : ''}</b></span>`; }).join('')}
     </div>`;
   };
 
   // Kurzbild eines Tages: für ein Gebiet oder für die ganze Schweiz (mittleres Gebiet, dazu als Balken, in wie viel der Schweiz es schön wird)
-  WH.dayPic = (iso, id) => {
+  WH.dayPic = (iso, id, only) => {
     if (!WH.has(iso)) return { html: '', title: '' };
-    const rk = id ? [] : WH.rank(iso), w = id ? WH.day(id, iso) : rk[rk.length >> 1]?.w;
+    const rk = id ? [] : WH.rank(iso).filter((x) => !only || only.has(x.r.id)), w = id ? WH.day(id, iso) : rk[rk.length >> 1]?.w;
     if (!w) return { html: '', title: '' };
     const part = id ? w.f : rk.filter((x) => x.w.score >= 45).length / rk.length;
     return { icon: AP.wxIcon(w.code, 'wxi'), html: AP.wxIcon(w.code, 'wxi') + `<i class="wh-bar"><u style="width:${Math.round(part * 100)}%"></u></i>`, title: id ? hrs(w.sun) : `Schön in ${Math.round(part * rk.length)} von ${rk.length} Gebieten` };
@@ -177,11 +181,11 @@
   WH.cardHtml = ({ r, w }, k, sel, foot, tag) => `<button type="button" class="wh-r ${sel ? 'on' : ''}" data-reg="${r.id}" aria-pressed="${!!sel}" style="--c:${WH.color(w)}">
       <span class="wh-top"><i class="num">${k + 1}</i>${AP.wxIcon(w.code, 'wxi')}<strong class="num">${Math.round(w.high.tmax)}°</strong></span>
       <b>${AP.esc(r.n)}</b><small>${hrs(w.sun)}${WH.why(w) ? ', ' + AP.esc(WH.why(w)) : ''}</small>
-      ${foot ? `<em class="num">${foot}</em>` : ''}${tag ? `<em class="wh-in">${tag}</em>` : ''}</button>`;
+      ${sel ? `<span class="wh-ck">${AP.ic('check', 13)}</span>` : ''}${foot ? `<em class="num">${foot}</em>` : ''}${tag ? `<em class="wh-in">${tag}</em>` : ''}</button>`;
   const dayName = (iso) => { const off = Math.round((new Date(iso + 'T12:00') - new Date(AP.isoDate(new Date()) + 'T12:00')) / 864e5); return off === 0 ? 'Heute' : off === 1 ? 'Morgen' : 'Am ' + new Date(iso + 'T12:00').toLocaleDateString('de-CH', { weekday: 'long' }); };
   // Auf kleinen Karten nur so viele Symbole, dass sich keine überdecken. Wichtig zuerst: gewähltes Gebiet, die schönsten, dann der Rest.
   const thin = (iso, sel, pos, min, only) => {
-    const rk = WH.rank(iso).filter((x) => !only || only.has(x.r.id)), ids = rk.map((x) => x.r.id), order = [...new Set([sel, ...ids.slice(0, 3), ids[ids.length - 1], ...ids].filter((x) => x && ids.includes(x)))], keep = [];
+    const rk = WH.rank(iso).filter((x) => !only || only.has(x.r.id)), ids = rk.map((x) => x.r.id), order = [...new Set([...selIds(sel), ...ids.slice(0, 3), ids[ids.length - 1], ...ids].filter((x) => x && ids.includes(x)))], keep = [];
     order.forEach((id) => { const [x, y] = pos(byId.get(id)); if (keep.every((k) => Math.hypot(k.x - x, k.y - y) >= min)) keep.push({ id, x, y }); });
     return new Set(keep.map((k) => k.id));
   };
@@ -205,7 +209,7 @@
   // ---------- Grosse Karte: Gebiete einfärben ----------
   const SRC = 'where', L = ['where-fill', 'where-line', 'where-sel'];
   let cfg = null, marks = [];
-  const fcOf = () => AP.map.fc(WH.list.map((r) => ({ type: 'Feature', properties: { id: r.id, color: WH.color(WH.day(r.id, cfg.iso)), sel: r.id === cfg.sel ? 1 : 0, out: cfg.only && !cfg.only.has(r.id) ? 1 : 0 }, geometry: { type: 'MultiPolygon', coordinates: r.g.map((g) => [g]) } })));
+  const fcOf = () => AP.map.fc(WH.list.map((r) => ({ type: 'Feature', properties: { id: r.id, color: WH.color(WH.day(r.id, cfg.iso)), sel: isSel(cfg.sel, r.id) ? 1 : 0, out: cfg.only && !cfg.only.has(r.id) ? 1 : 0 }, geometry: { type: 'MultiPolygon', coordinates: r.g.map((g) => [g]) } })));
   function draw() {
     const g = AP.map.gl;
     if (!g || AP.map.noGL || !g.getStyle?.()) return;
@@ -220,7 +224,7 @@
     }
     // Beim Hineinzoomen wird die Farbe blasser, dann zählt die Karte
     const o = cfg.outline ? 0 : cfg.soft ? cfg.soft : 0.76;
-    g.setPaintProperty('where-fill', 'fill-opacity', o ? ['interpolate', ['linear'], ['zoom'], 7.5, ['case', ['==', ['get', 'out'], 1], 0.14, ['==', ['get', 'sel'], 1], o * 0.6, o], 9, ['case', ['==', ['get', 'out'], 1], 0.08, ['==', ['get', 'sel'], 1], 0.1, 0.42], 10.5, ['case', ['==', ['get', 'out'], 1], 0.04, 0.2]] : 0);
+    g.setPaintProperty('where-fill', 'fill-opacity', o ? ['interpolate', ['linear'], ['zoom'], 7.5, ['case', ['==', ['get', 'out'], 1], 0.14, ['==', ['get', 'sel'], 1], Math.min(0.9, o + 0.1), cfg.sel?.size ? o * 0.72 : o], 9, ['case', ['==', ['get', 'out'], 1], 0.08, ['==', ['get', 'sel'], 1], 0.1, 0.42], 10.5, ['case', ['==', ['get', 'out'], 1], 0.04, 0.2]] : 0);
     g.setPaintProperty('where-line', 'line-opacity', o ? 0.75 : 0);
   }
   function drawMarks() {
@@ -230,7 +234,7 @@
     marks = WH.list.map((r) => {
       const w = WH.day(r.id, cfg.iso), el = document.createElement('div');
       el.className = 'wh-mk';
-      el.innerHTML = `<button type="button" class="wh-pin ${r.id === cfg.sel ? 'sel' : ''} ${best.has(r.id) ? 'best' : ''}" aria-label="${AP.esc(r.n)}">${w ? AP.wxIcon(w.code, 'wxi') : ''}<b class="num">${w ? Math.round(w.high.tmax) + '°' : ''}</b><small>${AP.esc(r.n.split(/ & |, /)[0])}</small></button>`;
+      el.innerHTML = `<button type="button" class="wh-pin ${isSel(cfg.sel, r.id) ? 'sel' : ''} ${best.has(r.id) ? 'best' : ''}" aria-label="${AP.esc(r.n)}">${w ? AP.wxIcon(w.code, 'wxi') : ''}<b class="num">${w ? Math.round(w.high.tmax) + '°' : ''}</b><small>${AP.esc(r.n.split(/ & |, /)[0])}</small></button>`;
       const b = el.firstElementChild;
       b.onclick = (e) => { e.stopPropagation(); pick(r.id); };
       el.dataset.id = r.id;

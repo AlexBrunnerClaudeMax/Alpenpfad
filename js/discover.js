@@ -35,7 +35,7 @@
   };
   X.setDay = (i) => { setDay(i); save(); AP.emit('trip'); };
   const RADII = [[15, '15 km'], [30, '30 km'], [50, '50 km'], [80, '80 km'], [100, '100 km'], [150, '150 km'], [200, '200 km'], [999, 'Ganze CH']];
-  const inRad = (o, ll) => (st.where === 'wx' ? !X.region() || (WH.of(ll) === X.region().id && (!ring() || inKm(o, ll))) : inKm(o, ll));
+  const inRad = (o, ll) => { const r = reg(); return r ? inReg(r, WH.of(ll)) : st.where === 'wx' || inKm(o, ll); };
   const inKm = (o, ll) => !o || !st.radius || st.radius >= 999 || AP.dist(o.ll, ll) <= st.radius * 1000;
   const radZoom = (r) => (r == null ? 10.4 : r <= 15 ? 11.4 : r <= 30 ? 10.4 : r <= 50 ? 9.6 : r <= 80 ? 8.9 : 7.4);
   // 3.6: alle Touren zeigen (auch A nach B, jede Anreise), beliebte zuerst
@@ -50,18 +50,26 @@
   if (st.step === 'results' && Date.now() - (st.at || 0) > 2 * 3600e3) { st.step = 'filter'; if (st.dayIso === AP.isoDate(new Date())) st.day = null; save(); }
   const WH = AP.where;
   // 3.68: Startort und Umkreis stehen immer da, das Wetter ordnet, was darin liegt. Ein Gebiet ist nur noch eine Verfeinerung.
-  // where folgt daraus: 'near' = alles im Umkreis, 'wx' = ein Gebiet oder die ganze Schweiz.
+  // where folgt daraus: 'near' = alles im Umkreis, 'wx' = Regionen oder die ganze Schweiz.
+  // 3.72: entweder Umkreis (by 'km') oder Regionen (by 'reg', auch mehrere in regs). Beides bleibt gemerkt, gelten tut immer nur eines.
+  const initBy = () => {
+    const home = AP.home();
+    if (!Array.isArray(st.regs)) st.regs = st.region && st.region !== 'all' ? [st.region] : [];
+    if (!st.by) st.by = st.regs.length || !home ? 'reg' : 'km';
+    delete st.region;
+  };
   const norm = () => {
     const home = AP.home();
+    initBy();
+    if (WH.list.length) st.regs = st.regs.filter((id) => WH.get(id));
     if (st.radius == null) st.radius = home ? 50 : 999;
-    if (st.region && st.region !== 'all') st.where = 'wx';
-    else if (home && st.radius < 999) { st.where = 'near'; st.region = null; }
-    else { st.where = 'wx'; st.region = 'all'; }
+    st.where = st.by === 'km' && home && st.radius < 999 ? 'near' : 'wx';
     if (!AP.settings.origin) AP.settings.origin = { name: 'Ganze Schweiz', ll: [8.23, 46.78], allCh: true };
   };
   if (!st.v368) { st.v368 = 1; if (st.where !== 'near' && st.region === 'all') st.radius = 999; if (st.where !== 'near' && st.region && st.region !== 'all') st.radius = 999; save(); }
+  initBy();
   // Umkreis nur mit echtem Startort
-  const ring = () => { const h = AP.home(); return h && st.radius < 999 ? { ll: h.ll, km: st.radius } : null; };
+  const ring = () => { const h = AP.home(); return h && st.by === 'km' && st.radius < 999 ? { ll: h.ll, km: st.radius } : null; };
   // Nach einem neuen Umkreis den ganzen Kreis zeigen, soweit er in der Schweiz liegt
   let ringFit = false;
   const fitRing = ({ ll, km }) => { const a = km / 111.3, b = a / Math.cos(ll[1] * Math.PI / 180); AP.map.fit([[Math.max(5.96, ll[0] - b), Math.max(45.82, ll[1] - a)], [Math.min(10.49, ll[0] + b), Math.min(47.81, ll[1] + a)]], { maxZoom: 11.6, duration: 480 }); };
@@ -69,32 +77,47 @@
   // Gebiete, in denen im Umkreis Touren der Saison starten. null = ganze Schweiz
   let riKey = '', riSet = null;
   X.regionsIn = () => {
-    const r = ring(); if (!r) return null;
+    const r = ring(); if (!r) return picked().length ? new Set(picked()) : null;
     const w = AP.settings.season === 'winter', k = r.ll + '|' + r.km + w + AP.data.tours.length;
     if (k !== riKey) { riKey = k; riSet = new Set([WH.of(r.ll)].filter(Boolean)); for (const t of AP.data.tours) if (!!t.winter === w && AP.dist(r.ll, t.s) <= r.km * 1000) { const id = WH.ofTour(t); if (id) riSet.add(id); } }
     return riSet;
   };
   // Umkreis oder Startort ausserhalb von Entdecken ändern: gilt danach überall
-  X.setRadius = (km) => { st.radius = km; st.region = null; norm(); save(); AP.emit('trip'); };
-  X.placedHome = () => { st.region = null; st.radius = AP.home() ? (st.radius >= 999 ? 50 : st.radius) : 999; norm(); save(); AP.emit('trip'); };
+  X.setRadius = (km) => { st.radius = km; st.by = 'km'; norm(); save(); AP.emit('trip'); };
+  X.placedHome = () => { if (!picked().length) st.by = AP.home() ? 'km' : 'reg'; st.radius = AP.home() ? (st.radius >= 999 ? 50 : st.radius) : 999; norm(); save(); AP.emit('trip'); };
   // Mit dem jetzigen Plan direkt zu den Touren
   X.showPlan = () => {
     if (st.day == null) setDay(defDay());
     Object.assign(st, { step: 'results', view: 'tours', area: null, areaName: null, seasonPicked: true, km: st.km ?? 'any', kind: st.kind ?? 'all', mode: st.mode ?? 'any' });
-    norm(); X._saved = null; save(); AP.app.go('discover');
+    norm(); X._saved = null; ringFit = true; save(); AP.app.go('discover');
   };
+  // Zum Formular mit Umkreis und Regionen
+  X.openFilter = () => { st.step = 'filter'; X._saved = null; save(); AP.app.go('discover'); };
   const wider = () => { st.radius = (RADII.find(([km]) => km > (st.radius || 0)) || [999])[0]; };
-  // Ein Gebiet ausserhalb vom Umkreis gewählt: der Umkreis würde alles wegnehmen, also weiten
-  const pickReg = (id) => {
-    st.region = id;
-    const r = id && id !== 'all' && ring();
-    if (r && !AP.data.tours.some((t) => WH.ofTour(t) === id && AP.dist(r.ll, t.s) <= r.km * 1000)) { st.radius = 999; AP.toast(`${WH.get(id)?.n || 'Das Gebiet'} liegt ausserhalb, der Umkreis gilt jetzt für die ganze Schweiz`); }
-    norm(); save();
+  const pickReg = (id) => { st.by = 'reg'; st.regs = id ? [id] : []; norm(); save(); };
+  const toggleReg = (id) => { st.by = 'reg'; st.regs = picked().includes(id) ? picked().filter((x) => x !== id) : [...picked(), id]; norm(); save(); };
+  // Gewählte Regionen, solange sie gelten
+  const picked = () => (st.by === 'reg' && Array.isArray(st.regs) ? st.regs : []);
+  const selSet = () => new Set(picked());
+  // Eine Region ist sie selbst, mehrere werden zu einer gemeinsamen (ids = alle darin)
+  let mKey = '', mReg = null;
+  const reg = () => {
+    const L = picked().map((id) => WH.get(id)).filter(Boolean);
+    if (L.length < 2) return L[0] || null;
+    const k = L.map((r) => r.id).join();
+    if (k === mKey) return mReg;
+    const bb = [Math.min(...L.map((r) => r.bb[0])), Math.min(...L.map((r) => r.bb[1])), Math.max(...L.map((r) => r.bb[2])), Math.max(...L.map((r) => r.bb[3]))];
+    mKey = k;
+    return (mReg = { id: k, ids: new Set(L.map((r) => r.id)), n: L.length === 2 ? `${L[0].n} und ${L[1].n}` : `${L.length} Regionen`, s: '', bb, c: [(bb[0] + bb[2]) / 2, (bb[1] + bb[3]) / 2] });
   };
-  const reg = () => (st.where === 'wx' && st.region && WH.get(st.region)) || null;
+  const inReg = (r, id) => (r.ids ? r.ids.has(id) : r.id === id);
+  const regKm = (id) => Math.min(...picked().map((x) => WH.km(x, id)));
+  X.regs = () => picked().map((id) => WH.get(id)).filter(Boolean);
+  // So heisst die Wahl in einem Satz
+  X.areaTxt = () => (ring() ? `im Umkreis von ${st.radius} km` : picked().length > 1 ? 'in deinen Regionen' : '');
   X.region = reg;
   // Liegt die Tour im gewählten Gebiet oder im Umkreis?
-  const inHere = (o, t) => { const r = reg(); return r ? WH.ofTour(t) === r.id && (!ring() || inKm(o, t.s)) : inRad(o, t.s); };
+  const inHere = (o, t) => { const r = reg(); return r ? inReg(r, WH.ofTour(t)) : st.where === 'wx' || inKm(o, t.s); };
   // Im Gebiet zählt das Gebiet, sonst der Umkreis
   const RAD = () => (st.where === 'wx' ? 999 : st.radius);
   // Mitte für Orte, Hütten, Webcams und Schnee: das Gebiet oder der gewählte Ort
@@ -132,12 +155,13 @@
     return b;
   }
   function baseScore(r) {
-    const late = r.late ? 600 : r.dark ? 400 : 0;
+    // Start ausserhalb der Schweizer Gebiete (Aostatal, Savoyen, Vorarlberg): bleibt drin, steht aber nicht zuoberst
+    const late = (r.late ? 600 : r.dark ? 400 : 0) + (r.reg ? 0 : 150);
     if (st.sort === 'travel') return r.est + late;
     const car = X.mode() === 'auto' && !r.t.loop && !r.t.back && !r.t.retour ? 60 : 0;
     const sp = snowPref(), s = sp !== 'any' && r.snw ? AP.snow.state(r.t, r.snw, sp).cls : '';
     // «Wo es schön wird» in der ganzen Schweiz: die Touren aus den sonnigen Gebieten zuerst
-    const w = (st.where === 'near' || st.region === 'all') && r.reg ? WH.day(r.reg, AP.isoDate(X.date())) : null;
+    const w = (st.where === 'near' || !reg() || reg().ids) && r.reg ? WH.day(r.reg, AP.isoDate(X.date())) : null;
     return r.est - r.bonus + late + car + (w ? (100 - w.score) * (st.where === 'near' ? 1 : 1.6) : 0) + (s === 'low' ? 120 : s === 'part' ? 25 : 0);
   }
   function filterSummary() {
@@ -374,7 +398,7 @@
     if (st.radius == null) st.radius = 30;
     if (st.day == null) setDay(new Date().getHours() < 13 ? 0 : 1);
     if (st.mode == null) st.mode = 'any';
-    st.where = 'near'; st.region = null; if (st.radius >= 999) st.radius = 30;
+    st.by = 'km'; if (st.radius >= 999) st.radius = 30; norm();
     // Filter öffnen: gefragt sind alle Touren an diesem Ort, nicht nur die der letzten Suche
     Object.assign(st, { km: 'any', kind: 'all', climb: 'any', rt: 'any', dur: 'any', round: false, step: 'results', view: 'tours', seasonPicked: true });
     st.area = new maplibregl.LngLatBounds([ll[0] - dx, ll[1] - dy], [ll[0] + dx, ll[1] + dy]);
@@ -393,12 +417,16 @@
     pickReg(id);
     Object.assign(st, { view: 'tours', area: null, areaName: null, seasonPicked: true, step: 'results', km: st.km ?? 'any', kind: st.kind ?? 'all', mode: st.mode ?? 'any' });
     if (!AP.settings.origin) AP.settings.origin = { name: 'Ganze Schweiz', ll: [8.23, 46.78], allCh: true };
-    X._saved = null; save();
+    X._saved = null; ringFit = true; save();
     AP.app.go('discover');
   };
 
   // ---------- Schritt 1: Zuerst sauber nach Gebiet, Reichweite & Filter fragen – bevor die Touren kommen ----------
   let wishOpen = false, wantRad = 0;
+  // Entweder Umkreis oder Regionen: derselbe Umschalter im Formular und über den Treffern
+  const byReg = () => st.by === 'reg';
+  const bySeg = (id) => `<div class="seg by-seg" id="${id}" role="group" aria-label="Umkreis oder Regionen">${[['km', 'Umkreis', 'gps'], ['reg', 'Regionen', 'map']].map(([v, l, ic]) => `<button type="button" data-by="${v}" class="${st.by === v ? 'on' : ''}" aria-pressed="${st.by === v}">${AP.ic(ic, 16)}<span>${l}${v === 'reg' && id === 'byPick' && picked().length ? ` <i class="flt-n num">${picked().length}</i>` : ''}</span></button>`).join('')}</div>`;
+  const bindBy = (box, done) => { if (box) AP.$$('[data-by]', box).forEach((b) => (b.onclick = () => { if (st.by === b.dataset.by) return; AP.haptic(6); st.by = b.dataset.by; if (st.by === 'km' && AP.home() && st.radius >= 999) st.radius = 50; norm(); st.area = null; save(); done(); })); };
   async function renderSetup(el, winter, token) {
     AP.map.showTours([]);
     AP.map.showSights([]);
@@ -462,10 +490,11 @@
         <div class="day-strip wh-days" id="dayStrip">${D.map((d) => `<button type="button" class="day-card ${st.day === d.i ? 'on' : ''} ${[0, 6].includes(dayPlus(d.i).getDay()) ? 'we' : ''}" data-day="${d.i}"><em>${d.top}</em><b>${d.num}</b><span class="dc-wx" data-dwx="${d.i}"></span></button>`).join('')}</div>
 
         ${lbl(2, 'place', 'Wo möchtest du hin?')}
-        ${askHtml('Dein Startort, z. B. Bern')}
-        <div class="setup-lbl sub">Umkreis</div>
-        <div class="flt-km-row" id="radPills">${RADII.map(([km, l]) => `<button type="button" class="km-pill ${(AP.home() ? st.radius : 999) === km ? 'on' : ''}" data-r="${km}">${l}</button>`).join('')}</div>
-        <div id="whBox"><div class="wh-head"><b id="whTitle"></b><button type="button" class="km-pill sm" id="whAll" hidden>Alle Gebiete</button></div>
+        ${bySeg('byPick')}
+        <div class="by-km" ${byReg() ? 'hidden' : ''}>${byReg() ? '' : askHtml('Dein Startort, z. B. Bern')}
+        <div class="flt-km-row" id="radPills" role="group" aria-label="Umkreis">${RADII.map(([km, l]) => `<button type="button" class="km-pill ${(AP.home() ? st.radius : 999) === km ? 'on' : ''}" data-r="${km}">${l}</button>`).join('')}</div></div>
+        <div id="whPick" ${byReg() ? '' : 'hidden'}></div>
+        <div id="whBox"><div class="wh-head"><b id="whTitle"></b></div>
           <div id="whMap" class="wh-mapbox"></div>
           <div id="whStrip" class="wh-strip"><div class="skeleton wh-sk"></div><div class="skeleton wh-sk"></div><div class="skeleton wh-sk"></div></div>
           <div id="whSel"></div></div>
@@ -517,10 +546,10 @@
     let wxOk = null; // null = lädt, true, false
     // Nur neu zählen, wenn sich ein Wunsch ändert, nicht bei jedem Tag oder Gebiet
     // Gebiete, die im Umkreis Touren haben. null = ganze Schweiz, alle Gebiete
-    const inSet = () => { if (!ring()) return null; const s = new Set(tourN().keys()), h = WH.of(AP.home().ll); if (h) s.add(h); if (reg()) s.add(reg().id); return s; };
+    const inSet = () => { if (!ring()) return null; const s = new Set(tourN().keys()), h = WH.of(AP.home().ll); if (h) s.add(h); return s; };
     const syncRad = () => AP.$$('#radPills .km-pill', el).forEach((x) => x.classList.toggle('on', +x.dataset.r === (AP.home() ? st.radius : 999)));
     // Neuer Startort: mit dem Umkreis beginnen, den man vorher wollte
-    const placed = () => { st.region = null; if (wantRad) st.radius = wantRad; else if (st.radius == null || st.radius >= 999) st.radius = 50; wantRad = 0; norm(); save(); };
+    const placed = () => { st.by = 'km'; if (wantRad) st.radius = wantRad; else if (st.radius == null || st.radius >= 999) st.radius = 50; wantRad = 0; norm(); save(); };
     // Kartenausschnitt: der Umkreis oder die ganze Schweiz
     const frame = () => {
       const r = ring(); if (!r) return AP.map.showCH(500);
@@ -543,29 +572,43 @@
       if (AP.app.view !== 'discover' || st.step === 'results') return;
       WH.circle(ring());
       if (!wxOk) return WH.layer(null);
-      WH.layer({ iso: iso(), sel: reg()?.id, only: inSet(), onPick: (id) => choose(id, true) });
+      WH.layer({ iso: iso(), sel: selSet(), only: inSet(), onPick: (id) => choose(id, true) });
     };
-    const choose = (id, fromMap) => {
-      const r0 = st.radius; pickReg(reg()?.id === id ? null : id); AP.haptic(6);
-      if (st.radius !== r0) syncRad();
-      drawWx(); updBtn();
+    const choose = async (id, fromMap) => {
+      AP.haptic(6);
+      // Eine Region antippen heisst: jetzt gelten Regionen. Die erste ersetzt den Umkreis, weitere kommen dazu.
+      if (!byReg()) { const had = !!ring(); st.by = 'reg'; st.regs = [id]; norm(); save(); if (had) AP.toast('Jetzt gelten Regionen. Zurück zum Umkreis geht oben.'); const top = AP.$('#panelScroll')?.scrollTop; await X.render(el); const sc = AP.$('#panelScroll'); if (sc && top) sc.scrollTop = top; return; }
+      toggleReg(id); drawWx(); updBtn();
       const c = AP.$(`#whStrip [data-reg="${id}"]`, el);
       if (c && fromMap) c.scrollIntoView({ behavior: 'smooth', inline: 'center', block: 'nearest' });
       if (fromMap && !AP.wide() && AP.panel.get() === 'peek') AP.panel.set('half');
     };
     const drawDays = () => {
-      const r = reg()?.id || (ring() ? WH.of(AP.home().ll) : null);
+      const r = reg()?.id || (ring() ? WH.of(AP.home().ll) : null), many = reg()?.ids;
       AP.$$('[data-dwx]', el).forEach((s) => {
         const d = AP.isoDate(dayPlus(+s.dataset.dwx));
         // ohne Gebiet: das mittlere Gebiet der Schweiz, dazu als Balken, in wie viel der Schweiz es schön wird
-        const pic = wxOk ? WH.dayPic(d, r) : { html: '', title: '' };
+        const pic = wxOk ? WH.dayPic(d, many ? null : r, many) : { html: '', title: '' };
         s.innerHTML = pic.html; s.title = pic.title;
       });
+    };
+    // Gewählte Regionen als Marken mit Kreuz, oder der Hinweis, wie man sie wählt
+    const drawPick = () => {
+      const box = AP.$('#whPick', el); if (!box || box.hidden) return;
+      const L = picked().map((id) => WH.get(id)), h = AP.home();
+      box.innerHTML = `<div class="reg-picked">${L.length ? L.map((r) => { const w = wxOk ? WH.day(r.id, iso()) : null; return `<button type="button" class="reg-tag" data-off="${r.id}" aria-label="${AP.esc(r.n)} entfernen">${w ? AP.wxIcon(w.code, 'wxi') : ''}<b>${AP.esc(r.n)}</b>${AP.ic('close', 13)}</button>`; }).join('') + (L.length > 1 ? '<button type="button" class="wh-more" id="regNone">Alle weg</button>' : '') : `<p class="reg-hint">${AP.ic('map', 16)}<span>Tippe Regionen auf der Karte oder unten an, auch mehrere. Ohne Auswahl gilt die ganze Schweiz.</span></p>`}</div>
+        <button type="button" class="reg-home" id="regHome">${AP.ic('home', 15)}<span class="grow">${h ? `Anreise ab <b>${AP.esc(h.name)}</b>` : 'Startort für die Anreise (freiwillig)'}</span><em>${h ? 'Ändern' : 'Wählen'}</em></button>`;
+      AP.$$('[data-off]', box).forEach((b) => (b.onclick = () => choose(b.dataset.off)));
+      const no = AP.$('#regNone', box); if (no) no.onclick = () => { AP.haptic(6); st.regs = []; norm(); save(); drawWx(); updBtn(); };
+      const n = AP.$('#byPick .flt-n', el), sp = AP.$('#byPick [data-by="reg"] span', el);
+      if (L.length) { if (n) n.textContent = L.length; else sp?.insertAdjacentHTML('beforeend', ` <i class="flt-n num">${L.length}</i>`); } else n?.remove();
+      AP.$('#regHome', box).onclick = () => X.pickOrigin(() => { save(); if (AP.app.view === 'discover') X.render(el); });
     };
     const drawSel = () => {
       const box = AP.$('#whSel', el); if (!box) return;
       const r = reg();
-      if (!r || !wxOk) { box.innerHTML = ''; return; }
+      drawPick();
+      if (!r || !wxOk || r.ids) { box.innerHTML = ''; return; }
       const w = WH.day(r.id, iso()), alt = WH.better(r.id, iso(), 2);
       box.innerHTML = `<div class="wh-sel"><div class="wh-sel-h"><span class="wh-ic" style="--c:${WH.color(w)}">${w ? AP.wxIcon(w.code, 'wxi') : ''}</span><div class="grow"><b>${AP.esc(r.n)}</b><small>${w ? AP.esc([dayTxt().replace(/^./, (x) => x.toUpperCase()) + ' ' + WH.hrs(w.sun), WH.why(w)].filter(Boolean).join(', ')) : AP.esc(r.s)}</small></div><button type="button" class="wh-more" id="whMore">Details</button></div>
         ${WH.weekHtml(r.id, iso())}
@@ -577,24 +620,23 @@
     const drawWx = () => {
       drawDays(); mapLayer(); drawSel();
       const lead = AP.$('#whLead', el);
-      if (lead) { const s = AP.trip.paint(lead, iso(), inSet(), ring() ? `im Umkreis von ${st.radius} km` : ''); lead.hidden = !s.best; const nx = AP.$('#whNext', el), h = AP.trip.nextHtml(); if (nx && nx._h !== h) { nx._h = h; nx.innerHTML = h; } const lb = AP.$('[data-lead]', lead); if (lb) lb.onclick = () => { if (reg()?.id !== lb.dataset.lead) choose(lb.dataset.lead, true); }; }
+      if (lead) { const s = AP.trip.paint(lead, iso(), X.regionsIn(), X.areaTxt()); lead.hidden = !s.best; const nx = AP.$('#whNext', el), h = AP.trip.nextHtml(); if (nx && nx._h !== h) { nx._h = h; nx.innerHTML = h; } const lb = AP.$('[data-lead]', lead); if (lb) lb.onclick = () => { if (!byReg() || !picked().includes(lb.dataset.lead)) choose(lb.dataset.lead, true); }; }
       const strip = AP.$('#whStrip', el), ttl = AP.$('#whTitle', el); if (!strip) return;
-      { const al = AP.$('#whAll', el); al.hidden = !reg(); }
-      const N = tourN(), home = AP.home(), i = iso();
+      const N = tourN(), home = AP.home(), i = iso(), sel = selSet();
       if (wxOk === false) {
-        ttl.textContent = 'Gebiet wählen';
+        ttl.textContent = 'Alle Regionen';
         AP.$('#whMap', el).innerHTML = '';
         if (!AP.$('#whOff', el)) ttl.parentElement.insertAdjacentHTML('afterend', '<p class="muted" id="whOff" style="margin:-2px 2px 10px;font-size:12.5px">Die Prognose ist gerade nicht erreichbar. Ein Gebiet kannst du trotzdem wählen. <button type="button" class="wh-more" id="whAgain" style="padding:4px 0">Nochmals versuchen</button></p>');
         const ag = AP.$('#whAgain', el); ag.disabled = false; ag.textContent = 'Nochmals versuchen'; ag.onclick = () => { ag.disabled = true; ag.textContent = 'Wird geladen …'; loadWx(); };
-        strip.innerHTML = WH.list.filter((r) => !inSet() || inSet().has(r.id)).map((r) => `<button type="button" class="wh-r nowx ${st.region === r.id ? 'on' : ''}" data-reg="${r.id}"><b>${AP.esc(r.n)}</b><small>${AP.esc(r.s)}</small><em class="num">${AP.fmtNum(N.get(r.id) || 0)} Touren</em></button>`).join('');
+        strip.innerHTML = WH.list.filter((r) => !inSet() || inSet().has(r.id)).map((r) => `<button type="button" class="wh-r nowx ${sel.has(r.id) ? 'on' : ''}" aria-pressed="${sel.has(r.id)}" data-reg="${r.id}"><b>${AP.esc(r.n)}</b><small>${AP.esc(r.s)}</small><em class="num">${AP.fmtNum(N.get(r.id) || 0)} Touren</em></button>`).join('');
       } else if (wxOk) {
         AP.$('#whOff', el)?.remove();
         const only = inSet(), rk = WH.rank(i).filter((x) => !only || only.has(x.r.id));
         ttl.textContent = WH.title(i, rk);
-        AP.$('#whMap', el).innerHTML = only ? '' : WH.mapHtml(i, reg()?.id, only) + WH.legend(); // im Umkreis zeigt die grosse Karte den Ausschnitt besser
+        AP.$('#whMap', el).innerHTML = only ? '' : WH.mapHtml(i, sel, only) + WH.legend(); // im Umkreis zeigt die grosse Karte den Ausschnitt besser
         AP.$$('#whMap [data-reg]', el).forEach((p) => (p.onclick = () => choose(p.dataset.reg, true)));
         const keep = strip.scrollLeft;
-        strip.innerHTML = rk.map((x, k) => WH.cardHtml(x, k, st.region === x.r.id, `${AP.fmtNum(N.get(x.r.id) || 0)} Touren${home ? ` · ${Math.round(AP.dist(home.ll, x.r.c) / 1000)} km` : ''}`)).join('');
+        strip.innerHTML = rk.map((x, k) => WH.cardHtml(x, k, sel.has(x.r.id), `${AP.fmtNum(N.get(x.r.id) || 0)} Touren${home ? ` · ${Math.round(AP.dist(home.ll, x.r.c) / 1000)} km` : ''}`)).join('');
         strip.scrollLeft = keep;
       }
       AP.$$('[data-reg]', strip).forEach((b) => (b.onclick = () => choose(b.dataset.reg)));
@@ -614,7 +656,7 @@
     frame();
 
     // Handy: sobald man die Tour beschreibt, bekommt das Formular den ganzen Platz. Beim Wetter bleibt die Karte sichtbar.
-    AP.$$('.setup-card', el).forEach((c) => c.addEventListener('click', (e) => { if (!AP.wide() && AP.panel.get() === 'half' && e.target.closest('button, input, summary') && !e.target.closest('#dayStrip, #whBox, #whSeg, #whSel')) AP.panel.set('full'); }));
+    AP.$$('.setup-card', el).forEach((c) => c.addEventListener('click', (e) => { if (!AP.wide() && AP.panel.get() === 'half' && e.target.closest('button, input, summary') && !e.target.closest('#dayStrip, #whBox, #whSel, #byPick, #whPick')) AP.panel.set('full'); }));
     AP.$('#wish', el).ontoggle = (e) => { wishOpen = e.target.open; };
     AP.$$('#seasonSeg button', el).forEach((b) => (b.onclick = () => {
       AP.haptic(6);
@@ -626,11 +668,11 @@
       X.render(el);
     }));
 
-    AP.$('#whAll', el).onclick = () => { pickReg(null); AP.haptic(6); drawWx(); updBtn(); frame(); };
+    bindBy(AP.$('#byPick', el), () => { const top = AP.$('#panelScroll')?.scrollTop; X.render(el).then(() => { const sc = AP.$('#panelScroll'); if (sc && top) sc.scrollTop = top; }); });
     const gpsBtn = AP.$('#askGps', el);
     if (gpsBtn) gpsBtn.onclick = async () => { if (!(await X.originFromGps())) return; placed(); if (AP.app.view === 'discover') X.render(el); };
     const clrBtn = AP.$('#askClear', el);
-    if (clrBtn) clrBtn.onclick = () => { AP.settings.origin = null; st.radius = 999; save(); X.render(el); };
+    if (clrBtn) clrBtn.onclick = () => { AP.settings.origin = null; st.radius = 999; st.by = 'km'; save(); X.render(el); };
     // Direkte Live-Ortssuche direkt im Eingabefeld (man füllt selbst aus!)
     const inp = AP.$('#askInput', el), drop = AP.$('#askDrop', el);
     if (inp && drop) {
@@ -667,7 +709,7 @@
       AP.haptic(5);
       const km = +b.dataset.r;
       if (km < 999 && !AP.home()) { wantRad = km; AP.toast('Gib zuerst deinen Startort ein, dann gilt der Umkreis'); AP.panel.set(AP.wide() ? AP.panel.get() : 'full'); setTimeout(() => inp?.focus(), 60); return; }
-      st.radius = km; st.region = null; norm(); save(); syncRad(); updBtn(); drawWx(); frame();
+      st.radius = km; st.by = 'km'; norm(); save(); syncRad(); updBtn(); drawWx(); frame();
     }));
     AP.$$('#dayStrip .day-card', el).forEach((b) => (b.onclick = () => pickDay(+b.dataset.day)));
     const recount = () => { updBtn(); if (wxOk != null) drawWx(); };
@@ -696,7 +738,7 @@
     const showResults = () => {
       AP.haptic(8);
       norm();
-      st.step = 'results'; st.view = 'tours'; st.area = null; save();
+      st.step = 'results'; st.view = 'tours'; st.area = null; save(); ringFit = true;
       if (!AP.wide()) AP.panel.set('half');
       const sc = AP.$('#panelScroll'); if (sc) sc.scrollTop = 0;
       X.render(el);
@@ -906,6 +948,12 @@
     };
   };
 
+  // Regionen über der Trefferliste: gewählte zuerst, dann die schönsten am gewählten Tag
+  let regScroll = 0;
+  const regChips = () => {
+    const iso = AP.isoDate(X.date()), on = picked(), rk = WH.has(iso) ? WH.rank(iso).map((x) => x.r) : WH.list;
+    return [...on.map((id) => WH.get(id)), ...rk.filter((r) => !on.includes(r.id))].map((r) => { const s = on.includes(r.id), w = WH.has(iso) && WH.day(r.id, iso); return `<button type="button" class="reg-tag ${s ? 'on' : 'add'}" data-rg="${r.id}" aria-pressed="${s}">${w ? AP.wxIcon(w.code, 'wxi') : ''}<b>${AP.esc(r.n)}</b>${s ? AP.ic('close', 13) : ''}</button>`; }).join('');
+  };
   X.render = async (el, opts = {}) => {
     const isRestore = !!opts.restore && !!X._saved;
     const saved = isRestore ? X._saved : null;
@@ -919,7 +967,7 @@
     norm();
     if (AP.app.view === 'discover') WH.circle(ring());
     const rg = reg(), h = hub(o);
-    WH.layer(rg ? { sel: rg.id, outline: true } : null);
+    WH.layer(rg ? { sel: selSet(), outline: true } : null);
 
     const view = ['tours', 'sights', 'huts'].includes(st.view) ? st.view : 'tours';
     st.view = view;
@@ -938,7 +986,7 @@
       .map((s) => ({ ...s, d: AP.dist(h.ll, s.ll) / 1000 })).sort((a, b) => (h.allCh ? (a.rank || 9) - (b.rank || 9) || a.d - b.d : a.d - b.d));
     const areaHuts = (AP.data.poi?.huts || []).filter((x) => inRad(o, [x[2], x[1]]))
       .map((x) => Object.assign([...x], { d: AP.dist(h.ll, [x[2], x[1]]) / 1000 })).sort((a, b) => a.d - b.d);
-    const areaCams = await AP.webcams.nearby(h.ll, rg ? 30 : RAD() >= 999 ? 250 : st.radius, 16).catch(() => []);
+    const areaCams = await AP.webcams.nearby(h.ll, rg ? (rg.ids ? Math.min(250, Math.max(30, AP.dist([rg.bb[0], rg.bb[1]], [rg.bb[2], rg.bb[3]]) / 2000)) : 30) : RAD() >= 999 ? 250 : st.radius, 16).catch(() => []);
     if (token !== renderToken) return;
     const counts = { sights: areaSights, huts: areaHuts, cams: areaCams };
 
@@ -962,7 +1010,9 @@
         <button data-v="sights" class="${inSights ? 'on' : ''}">Orte & Tipps</button>
         <button data-v="huts" class="${inHuts ? 'on' : ''}">Hütten <span>${areaHuts.length}</span></button>
       </div>
-      ${home ? `<div class="res-rad" role="group" aria-label="Umkreis"><span>Umkreis</span>${RADII.map(([km, l]) => `<button type="button" data-rr="${km}" class="${st.radius === km ? 'on' : ''}" aria-pressed="${st.radius === km}">${l.replace(' km', '')}</button>`).join('')}</div>` : ''}
+      <div class="res-by">${bySeg('byRes')}${byReg() ? `<div class="res-regs" role="group" aria-label="Regionen">${regChips()}</div>`
+        : home ? `<div class="res-rad" role="group" aria-label="Umkreis in Kilometern">${RADII.map(([km, l]) => `<button type="button" data-rr="${km}" class="${st.radius === km ? 'on' : ''}" aria-pressed="${st.radius === km}">${l.replace(' km', '')}</button>`).join('')}</div>`
+          : `<button type="button" class="reg-home" id="resHome">${AP.ic('home', 15)}<span class="grow">Startort für den Umkreis</span><em>Wählen</em></button>`}</div>
       <div id="resWx"></div>
       ${winter && inTours ? '<div id="snowNow"></div>' : ''}
       <div id="lateNote"></div>
@@ -974,8 +1024,12 @@
     AP.$$('#seasonSeg button', el).forEach((b) => (b.onclick = () => { AP.settings.season = b.dataset.s; X.render(el); }));
     AP.$$('#dzTabs button', el).forEach((b) => (b.onclick = () => { st.view = b.dataset.v; save(); X.render(el); }));
 
-    AP.$$('[data-rr]', el).forEach((b) => (b.onclick = () => { if (st.radius === +b.dataset.rr) return; AP.haptic(5); st.radius = +b.dataset.rr; st.area = null; if (reg()) pickReg(st.region); norm(); save(); ringFit = true; X.render(el); }));
-    const rOn = AP.$('.res-rad button.on', el); if (rOn) rOn.parentElement.scrollLeft = Math.max(0, rOn.offsetLeft - rOn.parentElement.clientWidth / 2 + rOn.offsetWidth / 2);
+    AP.$$('[data-rr]', el).forEach((b) => (b.onclick = () => { if (st.radius === +b.dataset.rr) return; AP.haptic(5); st.radius = +b.dataset.rr; st.area = null; norm(); save(); ringFit = true; X.render(el); }));
+    bindBy(AP.$('#byRes', el), () => { ringFit = true; X.render(el); });
+    AP.$$('[data-rg]', el).forEach((b) => (b.onclick = () => { AP.haptic(5); regScroll = b.parentElement.scrollLeft; toggleReg(b.dataset.rg); st.area = null; save(); ringFit = true; X.render(el); }));
+    { const rr = AP.$('.res-regs', el); if (rr) { rr.scrollLeft = regScroll; regScroll = 0; } }
+    const rh = AP.$('#resHome', el); if (rh) rh.onclick = () => X.pickOrigin(() => { if (AP.home() && st.radius >= 999) st.radius = 50; norm(); save(); ringFit = true; X.render(el); });
+    const rOn = AP.$('.res-rad button.on', el); if (rOn) rOn.parentElement.scrollLeft = Math.max(0, rOn.offsetLeft - rOn.parentElement.offsetLeft - rOn.parentElement.clientWidth / 2 + rOn.offsetWidth / 2);
     resWx(el, o, token);
     if (inSights) return renderAreaSights(el, h, winter, counts, token);
     if (inHuts) return renderAreaHuts(el, h, counts);
@@ -995,12 +1049,12 @@
     // Gebiet mit wenig Treffern: Touren aus den Nachbargebieten dazu, das gewählte Gebiet bleibt zuoberst
     if (!st.area && rg && pool.length < 10) {
       const all = AP.data.tours.filter(wanted), add = [], nm = [];
-      for (const r of WH.list.filter((x) => x.id !== rg.id).sort((a, b) => WH.km(rg.id, a.id) - WH.km(rg.id, b.id)).slice(0, 6)) {
+      for (const r of WH.list.filter((x) => !inReg(rg, x.id)).sort((a, b) => regKm(a.id) - regKm(b.id)).slice(0, 6)) {
         const p = all.filter((t) => WH.ofTour(t) === r.id); if (!p.length) continue;
         add.push(...p); nm.push(r.n);
         if (pool.length + add.length >= 10) break;
       }
-      if (add.length) { pool = exact.concat(add); relaxedMsg = `Im Gebiet ${rg.n} ${nTxt(exact.length)}. ${exact.length ? 'Weiter unten' : 'Hier'} stehen Touren aus der Nachbarschaft: ${nm.join(', ')}.`; }
+      if (add.length) { pool = exact.concat(add); relaxedMsg = `${rg.ids ? 'In deinen Regionen' : 'In der Region ' + rg.n} ${nTxt(exact.length)}. ${exact.length ? 'Weiter unten' : 'Hier'} stehen Touren aus der Nachbarschaft: ${nm.join(', ')}.`; }
     }
     // Immer ZUERST Radius erweitern und gewählte Art + km-Bereich EXAKT behalten (keine falschen Routen!)
     if (!st.area && pool.length < 10 && o && RAD() < 999) {
@@ -1122,13 +1176,14 @@
   async function resWx(el, o, token) {
     try { await WH.load(); } catch { return; }
     const box = AP.$('#resWx', el); if (!box || token !== renderToken) return;
-    const iso = AP.isoDate(X.date()), r = reg() || (st.where === 'near' && AP.home() ? WH.get(WH.of(AP.home().ll)) : null);
+    const iso = AP.isoDate(X.date()), many = reg()?.ids ? WH.rank(iso).filter((x) => reg().ids.has(x.r.id)) : null;
+    const r = many ? many[0]?.r : reg() || (st.where === 'near' && AP.home() ? WH.get(WH.of(AP.home().ll)) : null);
     const go = (id) => { AP.haptic(6); pickReg(id); st.area = null; save(); const sc = AP.$('#panelScroll'); if (sc) sc.scrollTop = 0; X.render(el); };
     const chips = (list) => list.map((x) => `<button type="button" class="km-pill sm" data-go-reg="${x.r.id}">${AP.wxIcon(x.w.code, 'wxi')}${AP.esc(x.r.n)} <b class="num">${Math.round(x.w.sun)} h</b></button>`).join('');
     if (!WH.has(iso)) return;
     if (r) {
-      const alt = WH.better(r.id, iso, 3);
-      box.innerHTML = `<div class="res-wx"><div class="rw-h"><b>${st.where === 'near' ? 'Wetter ' : ''}${AP.esc(r.n)}</b><button type="button" class="wh-more" id="rwMore">Details</button></div>${WH.weekHtml(r.id, iso)}${alt.length ? `<div class="wh-alt"><span>Sonniger:</span>${chips(alt)}</div>` : ''}</div>`;
+      const alt = many ? [] : WH.better(r.id, iso, 3); // die anderen gewählten Regionen stehen mit ihrem Wetter schon in der Zeile darüber
+      box.innerHTML = `<div class="res-wx"><div class="rw-h"><b>${st.where === 'near' ? 'Wetter ' : ''}${AP.esc(r.n)}${many ? ' <small>am schönsten von deinen Regionen</small>' : ''}</b><button type="button" class="wh-more" id="rwMore">Details</button></div>${WH.weekHtml(r.id, iso)}${alt.length ? `<div class="wh-alt"><span>Sonniger:</span>${chips(alt)}</div>` : ''}</div>`;
       AP.$('#rwMore', box).onclick = () => WH.detail(r.id, iso);
       AP.$$('[data-whd]', box).forEach((b) => (b.onclick = () => { AP.haptic(5); if (+b.dataset.whd === st.day) return WH.detail(r.id, iso); setDay(+b.dataset.whd); save(); X.render(el); }));
     } else {
@@ -1142,9 +1197,9 @@
   // ---------- Schnee jetzt (Winter): gemessen, mit Knopf zur Karte ----------
   let snowOpen = false;
   async function snowNow(el, o) {
-    const far = o.allCh && !o.reg, near = await AP.snow.near(o.ll, far ? 400 : 60, far ? 250 : 90).catch(() => []);
+    const far = o.allCh && (!o.reg || !!o.reg.ids), near = await AP.snow.near(o.ll, far ? 400 : 60, far ? 250 : 90).catch(() => []);
     const inR = !o.reg && RAD() < 999 ? near.filter((s) => s.d <= RAD()) : [];
-    const list = o.reg ? near.filter((s) => WH.of(s.ll) === o.reg.id) : inR.length ? inR : near;
+    const list = o.reg ? near.filter((s) => inReg(o.reg, WH.of(s.ll))) : inR.length ? inR : near;
     const box = AP.$('#snowNow', el); if (!box || !near.length) return;
     const top = list.filter((s) => s.cm > 0).sort((a, b) => b.cm - a.cm).slice(0, 3);
     box.innerHTML = `<details class="sn-card sn-fold" ${snowOpen ? 'open' : ''}><summary class="snow-now"><span class="sn-ic">${AP.ic('snow', 22)}</span><span class="grow"><b>Schnee${st.kind !== 'ski' && snowPref() !== 'any' ? ': ' + SNOW.find((x) => x[0] === snowPref())[1] : ' jetzt'}</b><small>${top.length ? top.map((s) => `${AP.esc(s.name)} <b>${Math.round(s.cm)}\u00a0cm</b>`).join(' · ') : o.reg ? 'In diesem Gebiet meldet keine Station Schnee' : o.allCh ? 'Gerade liegt kaum Schnee' : 'In deiner Nähe liegt gerade kaum Schnee'}</small></span><span class="ws-ch">${AP.ic('next', 16)}</span></summary><div class="sn-body">
@@ -1172,10 +1227,11 @@
     // Mit Ort: die im Umkreis, sonst die nächsten. Ganze Schweiz: die grössten zuerst.
     let skiHead;
     const rg = reg();
+    const inTxt = rg ? (rg.ids ? 'in deinen Regionen' : 'in der Region ' + rg.n) : '';
     if (rg) {
-      const inR = list.filter((r) => WH.of(r.ll) === rg.id).sort((a, b) => (b.km || 0) - (a.km || 0));
+      const inR = list.filter((r) => inReg(rg, WH.of(r.ll))).sort((a, b) => (b.km || 0) - (a.km || 0));
       list = inR.length ? inR.slice(0, 24) : list.sort((a, b) => AP.dist(rg.c, a.ll) - AP.dist(rg.c, b.ll)).slice(0, 8);
-      skiHead = inR.length ? `${inR.length} ${inR.length === 1 ? 'Skigebiet' : 'Skigebiete'} im Gebiet ${rg.n}` : `Keines im Gebiet ${rg.n}, die nächsten ${list.length}`;
+      skiHead = inR.length ? `${inR.length} ${inR.length === 1 ? 'Skigebiet' : 'Skigebiete'} ${inTxt}` : `Keines ${inTxt}, die nächsten ${list.length}`;
     } else if (!home || RAD() >= 999) { list = list.sort((a, b) => (b.km || 0) - (a.km || 0)).slice(0, 20); skiHead = `Die ${list.length} grössten von ${ski.length} Skigebieten`; }
     else {
       list.sort((a, b) => a.d - b.d);
@@ -1416,7 +1472,7 @@
       idle(rest);
     }
     if (keepMap || st.area) return;
-    if (AP.app.tab === 'discover') { const g = ringFit && ring(); ringFit = false; if (g) fitRing(g); else fitOverview(420); }
+    if (AP.app.tab === 'discover') { const g = ringFit && ring(), rg = ringFit && !g && reg(); ringFit = false; if (g) fitRing(g); else if (rg) AP.map.fit([[rg.bb[0], rg.bb[1]], [rg.bb[2], rg.bb[3]]], { duration: 480 }); else fitOverview(420); }
   }
 
   // Liste und Karte gehören zusammen: die Tour oben in der Liste ist auf der Karte hervorgehoben

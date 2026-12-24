@@ -22,7 +22,7 @@
     place: { tab: null, snap: 'half', render: (el, p) => AP.place.render(el, p) },
     station: { tab: null, snap: 'half', render: (el, p) => AP.place.station(el, p) },
     plan: { tab: 'map', snap: 'peek', render: (el, p) => AP.plan.render(el, p) },
-    weather: { tab: 'weather', snap: 'peek', render: (el, p) => AP.wxview.render(el, p) },
+    weather: { tab: 'weather', snap: 'half', render: (el, p) => AP.wxview.render(el, p) },
     ai: { tab: null, snap: 'full', render: (el, p) => AP.ai.render(el, p) }
   };
   const hashFor = (view, p) => view === 'tour' ? `#tour=${encodeURIComponent(p.key)}`
@@ -133,7 +133,7 @@
     A.view = view;
     A.params = safe;
     AP.emit('view', view);
-    document.body.dataset.view = view;
+    document.body.dataset.view = view; document.body.dataset.snap ||= AP.panel.get();
     A.tab = tab;
     AP.$$('.tabbar [data-tab]').forEach((b) => { const on = view !== 'ai' && b.dataset.tab === A.tab; b.classList.toggle('active', on); if (on) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current'); });
     A.syncLens?.(true);
@@ -172,7 +172,7 @@
     const keepCam = !!A.kept && ['tour', 'weather'].includes(fromView) && ['map', 'radar', 'webcams', 'avalanche'].includes(view) && !params.ll;
     if (keepCam) { flyBack = homeCam = null; A.camHandled = Date.now(); setTimeout(() => { if (A.view === view && A.kept) AP.map.fit(A.kept.coords); }, fromView === 'tour' ? 380 : 120); }
     else if ((flyBack && wide(flyBack.zoom)) || (!flyBack && homeCam && wide(homeCam.zoom))) { flyBack = homeCam = null; A.camHandled = Date.now(); AP.map.showCH(900); }
-    else if (['map', 'radar'].includes(view) && !flyBack && !homeCam && !opts.restoreCam && AP.map.gl?.getZoom && !AP.map.noGL && wide(AP.map.gl.getZoom())) AP.map.showCH(600);
+    else if (['map', 'radar', 'mytour'].includes(view) && !flyBack && !homeCam && !opts.restoreCam && AP.map.gl?.getZoom && !AP.map.noGL && wide(AP.map.gl.getZoom())) AP.map.showCH(600);
     // Beim Zurückgehen von Ort/Haltestelle/Hütte/Tour: Karte sanft genau dorthin zurückführen, wo man vorher war!
     if (flyBack) {
       A.camHandled = Date.now();

@@ -8,12 +8,12 @@
   // Alles aus einer Hand: Entdecken ist die einzige Stelle, an der diese Wahl gespeichert ist
   TR.get = () => {
     const d = AP.discover.date(), ring = AP.discover.ring();
-    return { iso: AP.isoDate(d), i: off(AP.isoDate(d)), home: AP.home(), km: ring ? ring.km : null, ring };
+    return { iso: AP.isoDate(d), i: off(AP.isoDate(d)), home: AP.home(), km: ring ? ring.km : null, ring, regs: AP.discover.regs() };
   };
   // «heute», «morgen», «am Freitag»
   TR.when = (iso) => { const i = off(iso); return i === 0 ? 'heute' : i === 1 ? 'morgen' : 'am ' + new Date(iso + 'T12:00').toLocaleDateString('de-CH', { weekday: 'long' }); };
   const longDay = (iso) => { const i = off(iso), d = new Date(iso + 'T12:00'); return (i === 0 ? 'Heute' : i === 1 ? 'Morgen' : d.toLocaleDateString('de-CH', { weekday: 'long' })) + ', ' + d.toLocaleDateString('de-CH', { day: 'numeric', month: 'short' }); };
-  TR.text = (p = TR.get()) => `${longDay(p.iso)} · ${p.home ? `ab ${p.home.name}${p.km ? `, ${p.km} km` : ', ganze Schweiz'}` : 'ganze Schweiz'}`;
+  TR.text = (p = TR.get()) => `${longDay(p.iso)} · ${p.regs.length ? (p.regs.length > 2 ? `${p.regs.length} Regionen` : p.regs.map((r) => r.n).join(' und ')) : p.home ? `ab ${p.home.name}${p.km ? `, ${p.km} km` : ', ganze Schweiz'}` : 'ganze Schweiz'}`;
 
   // Himmel zum Wetter: Sonne, Wolken, Regen oder Schnee. Bewegt sich kurz und wird dann ruhig (spart Akku).
   const FX = {
@@ -61,7 +61,7 @@
       box.innerHTML = '<div data-head></div><div class="trip-act"></div><div class="trip-edit" hidden></div>';
       box._head = box.firstElementChild;
     }
-    TR.paint(box._head, p.iso, only, p.km ? `im Umkreis von ${p.km} km` : '');
+    TR.paint(box._head, p.iso, only, AP.discover.areaTxt());
     const lead = AP.$('[data-lead]', box._head); if (lead) lead.onclick = () => { AP.haptic(5); AP.where.detail(lead.dataset.lead, p.iso); };
     const act = box.children[1], ed = box.children[2];
     act.innerHTML = `${opts.go === false ? '' : `<button type="button" class="btn sm primary" data-tgo>${AP.ic('compass', 16)} Touren dazu zeigen</button>`}<button type="button" class="btn sm" data-ted aria-expanded="${c.open}">${AP.ic(c.open ? 'check' : 'sliders', 16)} ${c.open ? 'Fertig' : opts.slim ? 'Ändern' : opts.day === false ? 'Ort und Umkreis' : 'Plan ändern'}</button>`;
@@ -72,10 +72,12 @@
     const days = Array.from({ length: 7 }, (_, i) => { const d = new Date(); d.setHours(12, 0, 0, 0); d.setDate(d.getDate() + i); return { i, iso: AP.isoDate(d), d }; });
     ed.innerHTML = `${opts.day === false ? '' : `<div class="chips scroll trip-days">${days.map((x) => `<button type="button" class="chip sm ${x.i === p.i ? 'on' : ''}" aria-pressed="${x.i === p.i}" data-td="${x.i}">${AP.where.dayPic(x.iso).icon || ''}<span>${x.i === 0 ? 'Heute' : x.i === 1 ? 'Morgen' : x.d.toLocaleDateString('de-CH', { weekday: 'short', day: 'numeric' })}</span></button>`).join('')}</div>`}
       <button type="button" class="trip-home" data-th>${AP.ic('home', 17)}<span class="grow">${p.home ? AP.esc(p.home.name) : 'Startort wählen'}</span><em>${p.home ? 'Ändern' : ''}</em></button>
-      ${p.home ? `<div class="res-rad" role="group" aria-label="Umkreis"><span>Umkreis</span>${AP.discover.RADII.map(([km, l]) => `<button type="button" data-tr="${km}" class="${(p.km || 999) === km ? 'on' : ''}" aria-pressed="${(p.km || 999) === km}">${l.replace(' km', '')}</button>`).join('')}</div>` : ''}`;
+      ${p.regs.length ? `<button type="button" class="trip-home" data-treg>${AP.ic('map', 17)}<span class="grow">${p.regs.length > 2 ? `${p.regs.length} Regionen` : AP.esc(p.regs.map((r) => r.n).join(' und '))}</span><em>Ändern</em></button>` : ''}
+      ${p.home ? `<div class="res-rad" role="group" aria-label="Umkreis"><span>Umkreis</span>${AP.discover.RADII.map(([km, l]) => `<button type="button" data-tr="${km}" class="${!p.regs.length && (p.km || 999) === km ? 'on' : ''}" aria-pressed="${!p.regs.length && (p.km || 999) === km}">${l.replace(' km', '')}</button>`).join('')}</div>` : ''}`;
     AP.$$('[data-td]', ed).forEach((b) => (b.onclick = () => { AP.haptic(5); AP.discover.setDay(+b.dataset.td); }));
     const dr = AP.$('.trip-days', ed), don = dr && AP.$('.on', dr); if (don) dr.scrollLeft = Math.max(0, don.offsetLeft - dr.offsetLeft - 60);
     AP.$$('[data-tr]', ed).forEach((b) => (b.onclick = () => { AP.haptic(5); AP.discover.setRadius(+b.dataset.tr); }));
+    const tg = AP.$('[data-treg]', ed); if (tg) tg.onclick = () => { AP.haptic(5); AP.discover.openFilter(); };
     AP.$('[data-th]', ed).onclick = () => AP.discover.pickOrigin(() => AP.discover.placedHome());
   }
   AP.on('trip', () => cards.forEach((c) => (c.box.isConnected ? draw(c) : cards.delete(c))));

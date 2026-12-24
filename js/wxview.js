@@ -59,7 +59,7 @@
     else W.layer(W.has(mapDay()) ? { iso: mapDay(), soft: 0.58 } : null);
     const box = AP.$('#wvRank', el); if (!box || !W.has(mapDay())) return;
     const rk = W.rank(mapDay()).slice(0, 10), inR = AP.discover.regionsIn();
-    box.innerHTML = `<div class="wh-head"><b>${W.title(mapDay(), rk)}</b>${inR ? '<small class="muted">Ganze Schweiz</small>' : ''}</div><div class="wh-strip">${rk.map((x, k) => W.cardHtml(x, k, false, '', inR?.has(x.r.id) ? 'In deinem Umkreis' : '')).join('')}</div>`;
+    box.innerHTML = `<div class="wh-head"><b>${W.title(mapDay(), rk)}</b>${inR ? '<small class="muted">Ganze Schweiz</small>' : ''}</div><div class="wh-strip">${rk.map((x, k) => W.cardHtml(x, k, false, '', inR?.has(x.r.id) ? (AP.discover.ring() ? 'In deinem Umkreis' : 'Deine Region') : '')).join('')}</div>`;
     AP.$$('[data-reg]', box).forEach((b) => (b.onclick = () => { AP.haptic(5); W.detail(b.dataset.reg, mapDay()); }));
   };
 
@@ -160,7 +160,6 @@
       WV.dayBar(!AP.wide());
       AP.trip.card(AP.$('#wvTrip', el), { day: false });
       AP.$('#wvPull', el).onclick = () => AP.panel.set(AP.panel.get() === 'peek' ? 'half' : 'peek');
-      if (!AP.wide()) AP.panel.set('peek');
       AP.map.showCH?.(600);
       AP.weather.pins(AP.weather.pinPref(), mapDay());
       WV.regions();

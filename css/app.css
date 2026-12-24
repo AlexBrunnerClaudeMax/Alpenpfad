@@ -3171,7 +3171,7 @@ details.wish[open] > :not(summary), details.sn-fold[open] > :not(summary) { anim
 .trip-better .grow { min-width: 0; } .trip-better b { display: block; font-size: 14px; font-weight: 800; } .trip-better small { font-size: 12.5px; color: #6A5312; }
 .trip-better em { font-style: normal; font-size: 13px; font-weight: 800; color: #0B55C4; } .trip-better .wxi { width: 32px; height: 32px; flex: none; }
 .sky .s-cl { width: 76px; }
-@media (max-width: 639px) { #whLead.sky { padding: 12px 14px 12px; margin-bottom: 10px; } #whLead.sky p { margin: 4px 0 0; font-size: 16px; } #whLead .s-fact { display: none; } #whLead .s-sun { width: 92px; height: 92px; } .trip-next { margin-bottom: 10px; } }
+@media (max-width: 639px) { #whLead.sky { padding: 12px 14px 12px; margin-bottom: 10px; } #whLead.sky p { margin: 4px 0 0; font-size: 16px; } #whLead .s-fact { margin-top: 7px; } #whLead .s-sun { width: 92px; height: 92px; } .trip-next { margin-bottom: 10px; } }
 
 /* 3.70: Tour-Seite in der Reihenfolge, in der man plant. Treffer kompakt zum Vergleichen. Routenplaner mit festem Speichern-Knopf. */
 .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
@@ -3242,3 +3242,33 @@ details.wish[open] > :not(summary), details.sn-fold[open] > :not(summary) { anim
 
 @media (max-width: 639px), (max-width: 899px) and (min-height: 520.02px) { body[data-view='discover'] .panel[data-snap='half']:has(#tlist) { transform: translate3d(0, calc(var(--full) * 0.41), 0); } }
 @media (max-width: 639px) { .res-rad button { min-height: 36px; } }
+
+/* 3.72: entweder Umkreis oder Regionen (auch mehrere) */
+.by-seg { margin: 2px 0 12px; }
+.by-seg button { height: 44px; font-size: 14.5px; }
+.by-seg button.on { color: var(--accent); }
+.by-seg .flt-n { margin-left: 2px; }
+.by-km .ask-in-wrap { margin-bottom: 10px; }
+.reg-picked { display: flex; flex-wrap: wrap; align-items: center; gap: 7px; }
+.reg-tag { flex: none; display: inline-flex; align-items: center; gap: 6px; min-height: 40px; padding: 4px 11px 4px 6px; border-radius: 99px; border: 1.5px solid var(--accent); background: color-mix(in srgb, var(--accent) 9%, #fff); color: var(--accent); font-size: 13.5px; font-weight: 700; white-space: nowrap; }
+.reg-tag .wxi { width: 26px; height: 26px; }
+.reg-tag.add { border-color: var(--hair); background: #fff; color: var(--ink); }
+.reg-tag:active { transform: scale(.97); }
+.reg-hint { display: flex; align-items: flex-start; gap: 9px; margin: 0; padding: 10px 12px; border-radius: 14px; background: var(--soft); color: var(--ink-2); font-size: 13.5px; line-height: 1.4; }
+.reg-hint svg { flex: none; margin-top: 1px; color: var(--accent); }
+.reg-home { display: flex; align-items: center; gap: 8px; width: 100%; min-height: 42px; margin-top: 8px; padding: 4px 4px; text-align: left; font-size: 13.5px; color: var(--ink-2); }
+.reg-home b { color: var(--ink); } .reg-home em { font-style: normal; font-weight: 700; color: var(--accent); }
+#whPick { margin-bottom: 6px; }
+.wh-r .wh-ck { position: absolute; right: 9px; bottom: 9px; width: 23px; height: 23px; border-radius: 50%; display: grid; place-items: center; background: var(--accent); color: #fff; }
+.res-by { display: flex; align-items: center; gap: 8px; margin-top: 10px; }
+.res-by .by-seg { flex: none; margin: 0; padding: 3px; gap: 2px; border-radius: 13px; } .res-by .by-seg button { height: 38px; padding: 0 9px; font-size: 13px; } .res-by .by-seg svg { display: none; }
+.res-by .res-rad { flex: 1; min-width: 0; margin-top: 0; padding: 3px; } .res-by .res-rad button { min-height: 38px; } .res-by .reg-home { flex: 1; min-width: 0; margin: 0; }
+.res-regs { flex: 1; min-width: 0; display: flex; gap: 7px; overflow-x: auto; margin-right: -16px; padding: 1px 16px 1px 0; scrollbar-width: none; overscroll-behavior-x: contain; } .res-regs::-webkit-scrollbar { display: none; }
+.res-wx .rw-h small { font-weight: 600; color: var(--ink-2); }
+.by-seg button { white-space: nowrap; }
+@media (max-width: 899px) { body[data-view='weather']:has(.active-pills:not(:empty)) .wh-mapleg { top: calc(112px + var(--safe-t, 0px)); } }
+/* Wetter am Handy: die Legende liegt als Zeile über dem Blatt, oben stehen die Orte */
+@media (max-width: 639px) {
+  body[data-view='weather'][data-snap='half'] .wh-mapleg, body[data-view='weather'][data-snap='half']:has(.active-pills:not(:empty)) .wh-mapleg { top: calc(45dvh - 38px); padding: 4px 9px; }
+  body[data-view='weather'][data-snap='half'] .wh-mapleg .wh-leg { flex-direction: row; gap: 9px; }
+}

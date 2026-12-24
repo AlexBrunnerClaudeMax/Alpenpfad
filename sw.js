@@ -5,7 +5,7 @@
    - Tourenkataloge aller Saisons werden beim ersten Gebrauch gespeichert
    - Fotos (Vorschaubilder von Wikimedia): eigener Bild-Speicher mit begrenzter Anzahl, sofort zeigen und nach 7 Tagen im Hintergrund erneuern
    - 'ap2-offline' (Offline-Karten und -Touren) wird nie automatisch gelöscht, nur unter «Meine» */
-const V = 'ap2-3.71.0';
+const V = 'ap2-3.72.0';
 const SHELL = 'ap2-shell-' + V;
 const TILES = 'ap2-tiles';
 const STYLE = 'ap2-style';
