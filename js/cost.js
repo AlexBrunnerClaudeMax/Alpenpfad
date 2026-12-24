@@ -173,9 +173,9 @@
 
   // ---------- Kosten eines Ausflugs ----------
   // out/back: Verbindungen. Fehlt back: gleicher Weg zurück, ausser bei A nach B (one), dann zählt nur die Hinfahrt
-  C.sum = (out, back, date, one) => {
+  C.sum = (out, back, date, one, ticket) => {
     if (!out) return null;
-    const abo = C.abo(), half = abo !== 'voll', b = back || (one ? { legs: [] } : out);
+    const abo = ['voll', 'halb', 'ga'].includes(ticket) ? ticket : C.abo(), half = abo !== 'voll', b = back || (one ? { legs: [] } : out);
     const kmO = C.rideKm(out), kmB = C.rideKm(b);
     const fare = (km) => (km < 0.3 || abo === 'ga' ? 0 : C.fare(km, half));
     const ride = fare(kmO) + fare(kmB) + (abo === 'ga' ? 0 : (zermFare(out) + zermFare(b)) * (half ? 0.5 : 1));

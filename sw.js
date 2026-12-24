@@ -5,7 +5,7 @@
    - Tourenkataloge aller Saisons werden beim ersten Gebrauch gespeichert
    - Fotos (Vorschaubilder von Wikimedia): eigener Bild-Speicher mit begrenzter Anzahl, sofort zeigen und nach 7 Tagen im Hintergrund erneuern
    - 'ap2-offline' (Offline-Karten und -Touren) wird nie automatisch gelöscht, nur unter «Meine» */
-const V = 'ap2-3.73.0';
+const V = 'ap2-3.74.0';
 const SHELL = 'ap2-shell-' + V;
 const TILES = 'ap2-tiles';
 const STYLE = 'ap2-style';
@@ -14,7 +14,7 @@ const OFFLINE = 'ap2-offline';
 // 3.61: Vorschaubilder der Fotos (Wikimedia) in eigenem Speicher, höchstens 400 Stück
 const IMG = 'ap2-img';
 const ASSETS = ['./', './index.html', './css/app.css', './vendor/maplibre-gl.js', './vendor/maplibre-gl.css',
-  './js/core.js', './js/trip.js', './js/icons.js', './js/data.js', './js/map.js', './js/search.js', './js/place.js', './js/plan.js', './js/snow.js', './js/transit.js', './js/cost.js', './js/weather.js', './js/fog.js', './js/tilework.js', './js/snowcover.js', './js/where.js', './js/wxview.js', './js/wxat.js', './js/avalanche.js', './js/ai.js', './js/street.js',
+  './js/core.js', './js/trip.js', './js/icons.js', './js/data.js', './js/map.js', './js/search.js', './js/place.js', './js/plan.js', './js/snow.js', './js/transit.js', './js/cost.js', './js/weather.js', './js/fog.js', './js/tilework.js', './js/snowcover.js', './js/where.js', './js/wxview.js', './js/wxat.js', './js/avalanche.js', './js/ai-prompt.js', './js/ai.js', './js/street.js',
   './js/webcams.js', './js/discover.js', './js/tour.js', './js/pack.js', './js/go.js', './js/more.js', './js/sos.js', './js/offline.js', './js/app.js',
   './manifest.webmanifest', './icons/icon-192.png'];
 // Kataloge: die kleinen gleich, die grossen (Skitouren, genaue Linien) beim ersten Gebrauch

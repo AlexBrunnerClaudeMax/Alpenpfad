@@ -1,7 +1,7 @@
-/* KI-Assistent. Läuft ohne eigenen Server direkt im Browser:
-   - Gratis: Pollinations.ai (ohne Konto, ohne Schlüssel)
+/* KI-Assistent: ein echtes Sprachmodell mit den Werkzeugen der App.
+   - Standard: Claude über die Netlify-Funktion (/api/ai), ohne Konto und ohne Schlüssel
    - Claude (Anthropic): mit eigenem API-Schlüssel, der nur auf diesem Gerät gespeichert wird
-   - Claude über den eigenen Server (/api/ai, Netlify-Funktion), wenn er eingerichtet ist.
+   - Ohne Internet oder wenn das Monatsbudget aufgebraucht ist: einfache Antworten aus der App (AI.local)
    Die Werkzeuge (Touren, Wetter, ÖV ...) laufen hier im Browser mit den Daten der App. */
 (function () {
   'use strict';
@@ -22,28 +22,25 @@
     const m = AP.store.get('aiModel', '') || '', list = AI.modelsFor(AI.key() || (AI.srv ? 'sk-ant-' : ''));
     return list.some(([id]) => id === m) ? m : list[0][0];
   };
-  // Anfrage-Einstellungen passend zum Modell: Rückfall-Modell auf dem Server nur bei Opus/Sonnet/Fable 5.x, Denken und Aufwand nur bei 5.x
-  AI.reqOpts = (model) => {
-    const five = /^claude-(opus|sonnet|fable|haiku)-5/.test(model);
-    const fb = /^claude-(opus|sonnet|fable)-5/.test(model);
-    return {
-      ...(fb ? { betas: ['server-side-fallback-2026-07-01'], fallbacks: 'default' } : {}),
-      ...(five ? { thinking: { type: 'adaptive' }, output_config: { effort: 'low' } } : {}),
-      tools: five ? TOOL_DEFS : TOOL_DEFS.map((t) => (t.name === 'web_search' ? { ...t, type: 'web_search_20250305' } : t))
-    };
-  };
-  const FREE_URL = 'https://text.pollinations.ai/openai';
+  const { system: SYSTEM, systemNoWeb: SYSTEM_FREE, tools: TOOL_DEFS, reqOpts } = window.AP_PROMPT;
+  AI.reqOpts = (m) => reqOpts(m, true);
   AI.key = () => AP.store.get('aiKey', '') || '';
-  // Eigener Server: einmal pro Sitzung nachsehen, ob /api/ai läuft und eingerichtet ist
-  AI.srv = null;
-  AI.probe = () => (AI._probe ||= (async () => {
-    if (!/^https?:$/.test(location.protocol)) return (AI.srv = false);
+  // Server der App: auf Netlify und am eigenen Server gleich daneben, von überall sonst (GitHub, PC-Datei, Handy-App) über die Netlify-Adresse
+  const CLOUD = 'https://alpenpfad-schweiz.netlify.app/api/ai';
+  AI.srv = null; AI.url = CLOUD;
+  const askSrv = async (u) => {
+    const ctl = new AbortController(), to = setTimeout(() => ctl.abort(), 9000);
     try {
-      const ctl = new AbortController(); const to = setTimeout(() => ctl.abort(), 4000);
-      const r = await fetch('api/ai', { method: 'GET', signal: ctl.signal, cache: 'no-store' }); clearTimeout(to);
+      const r = await fetch(u, { method: 'GET', signal: ctl.signal, cache: 'no-store' });
       const d = r.ok && /json/.test(r.headers.get('content-type') || '') ? await r.json() : null;
-      return (AI.srv = !!(d?.ok && d.configured));
-    } catch { return (AI.srv = false); }
+      return d?.ok && d.configured ? d : null;
+    } catch { return null; } finally { clearTimeout(to); }
+  };
+  AI.probe = () => (AI._probe ||= (async () => {
+    const own = location.hostname.endsWith('.netlify.app') ? 'api/ai' : null;
+    for (const u of [own, CLOUD].filter(Boolean)) { const d = await askSrv(u); if (d) { AI.url = u; AI.info = d; return (AI.srv = true); } }
+    AI._probe = null; // ohne Netz oder gerade gestört: bei der nächsten Frage nochmals nachsehen
+    return (AI.srv = false);
   })());
   AI.mode = () => {
     const k = AI.key();
@@ -52,62 +49,13 @@
     return AI.srv ? 'server' : 'free';
   };
 
-  const SYSTEM = `Du bist die persönliche Berg-KI der App «All in Alps». Du hilfst beim Planen von Wanderungen, Winterwanderungen, Schneeschuhtouren, Skitagen und Ausflügen in der Schweiz.
-Sprache: Schweizer Hochdeutsch (immer «ss», nie das deutsche Eszett), Du-Form, freundlich und gesprächig wie ein erfahrener Bergführer, aber kurz: höchstens 5 Sätze oder eine kurze Liste, keine Tabellen.
-So führst du das Gespräch:
-1. Fehlen wichtige Angaben (Tag, wie lange, wie fit, Region, mit Kindern/Hund, ÖV oder Auto), stelle zuerst eine kurze Rückfrage, statt gleich Touren aufzuzählen. Höchstens eine Rückfrage pro Antwort.
-2. Hast du genug Angaben, schlage 2 bis 3 passende Touren vor, je mit einem Satz, warum sie passen. Frag danach, welche der Nutzer genauer ansehen möchte oder ob du etwas anpassen sollst.
-3. Öffne nie selbst eine Seite. Zeig Touren, Orte, Haltestellen und Fotos visuell als Karten im Chat – lieber zu viele als zu wenige Bilder! Schreibe dazu auf eine eigene Zeile: {{tour:SCHLÜSSEL}} für eine visuelle Tour-Fotokarte, {{ort:Name|Breite|Länge}} für eine visuelle Orts-Fotokarte, {{fotos:Name|Breite|Länge}} für eine Foto-Galerie aus der Gegend, {{halt:Name}} für eine Haltestelle, {{route:ID}} für eine selbst geplante Route mit Karte.
-4. Eigene Routen: Wünscht der Nutzer eine bestimmte Strecke, ein Zwischenziel, eine Hütte unterwegs, eine Rundtour ab einem Ort oder eine Änderung an einer Tour (kürzer, über X, ohne Y), plane sie mit plan_route genau auf den Wanderwegen und zeige sie mit {{route:ID}} auf eigener Zeile. Sag danach klar, wie die Tour abläuft: Anreise (Zug, Bus, Bergbahn oder Auto) zur Start-Haltestelle, die Wanderung selbst, und die Rückreise ab der Ziel-Haltestelle. Prüfe bei Bedarf die Verbindung mit connections.
-5. Du kannst die ganze App bedienen (app_action): Wetter-Ebenen, Kartenart, 3D, Saison, Orte zeigen, Wetter oder Touren öffnen. Mach es direkt, wenn der Nutzer etwas sehen will.
-7. Abwechslung: Schlage nie zweimal dieselbe Tour vor, ausser der Nutzer fragt danach. Nenne bei neuen Wünschen andere Touren als vorher und begründe kurz den Unterschied.
-8. Beende jede Antwort mit 2 bis 4 kurzen Antwortvorschlägen für den Nutzer auf einer eigenen Zeile: {{fragen:Vorschlag 1|Vorschlag 2|Vorschlag 3}} (je höchstens 5 Wörter).
-Daten: In <app_daten> stehen bereits Touren und Wetter, die die App zur Frage gefunden hat. Nutze sie zuerst. Brauchst du mehr, nimm die Werkzeuge. Erfinde nie Gehzeiten, Fahrpläne, Wetter- oder Schneewerte: hole sie oder sage, dass du es nicht weisst. Beliebte Klassiker (beliebt=true) zuerst empfehlen. Für aktuelle Infos aus dem Netz (Öffnungszeiten, Bahnbetrieb, Hüttenöffnung) darfst du die Websuche nutzen und nennst kurz die Quelle.
-Sicherheit geht vor: Bei Gewitter, Sturm, Lawinenstufe 3 oder höher, Dunkelheit oder hochalpinem Gelände warnst du klar und schlägst eine sichere Alternative vor. Im Notfall: Rega 1414, Notruf 112.`;
-  const SYSTEM_FREE = SYSTEM.replace(/ Für aktuelle Infos aus dem Netz[^\n]*?Quelle\./, ' Für aktuelle Infos aus dem Netz (Öffnungszeiten, Bahnbetrieb) verweise auf die offizielle Website.');
-
-  const TOOL_DEFS = [
-  { name: 'search_tours', description: 'Sucht Touren im Katalog der App: beliebte Klassiker (beliebt=true, zuerst empfehlen), offizielle SchweizMobil-Routen, Geowege, Winter- und SAC-Touren. Gibt Schlüssel, Name, Gehzeit, Länge, Auf-/Abstieg, höchsten Punkt, Rundtour ja/nein und Start-Haltestelle zurück.',
-    input_schema: { type: 'object', properties: {
-      near: { type: 'string', description: 'Ort oder Region, in deren Nähe die Tour starten soll, z. B. "Grindelwald" oder "Berner Oberland". Leer = ab Startort des Nutzers.' },
-      radius_km: { type: 'number', description: 'Suchradius um near in km (Standard 25)' },
-      season: { type: 'string', enum: ['summer', 'winter'], description: 'summer = Wandern, winter = Winterwandern und Schneeschuh' },
-      kind: { type: 'string', enum: ['any', 'hike', 'winterhike', 'snowshoe', 'skitour'], description: 'skitour = SAC-Skitouren (nur für Erfahrene mit Lawinenausrüstung)' },
-      loop_only: { type: 'boolean' }, max_minutes: { type: 'number' }, min_minutes: { type: 'number' }, max_ascent_m: { type: 'number' }, min_top_m: { type: 'number' },
-      text: { type: 'string', description: 'Text im Namen, z. B. "See" oder "Panorama"' }, limit: { type: 'number' } }, required: [] } },
-  { name: 'tour_details', description: 'Details zu einer Tour aus search_tours: Höhenprofil-Kennzahlen, Start/Ziel-Haltestellen, Rundtour, Link.',
-    input_schema: { type: 'object', properties: { key: { type: 'string' } }, required: ['key'] } },
-  { name: 'find_place', description: 'Findet Orte, Gipfel, Seen, Adressen, Haltestellen und Ausflugsziele in der Schweiz und gibt Koordinaten zurück.',
-    input_schema: { type: 'object', properties: { query: { type: 'string' } }, required: ['query'] } },
-  { name: 'weather', description: 'Wetterprognose (MeteoSchweiz-Modell) für einen Ort und Tag: Symbol, Temperaturen, Regen, Wind, Nullgradgrenze, Sonne, stündlich 6–21 Uhr. Bis 16 Tage voraus.',
-    input_schema: { type: 'object', properties: { place: { type: 'string' }, lat: { type: 'number' }, lon: { type: 'number' }, elevation_m: { type: 'number' }, date: { type: 'string', description: 'YYYY-MM-DD, Standard heute' } }, required: [] } },
-  { name: 'connections', description: 'ÖV-Verbindungen (SBB-Fahrplan, alle Transportunternehmen) zwischen zwei Haltestellen oder Orten.',
-    input_schema: { type: 'object', properties: { from: { type: 'string', description: 'Leer = Startort des Nutzers' }, to: { type: 'string' }, date: { type: 'string' }, time: { type: 'string', description: 'HH:MM' }, arrival: { type: 'boolean' } }, required: ['to'] } },
-  { name: 'departures', description: 'Nächste Abfahrten an einer Haltestelle.', input_schema: { type: 'object', properties: { station: { type: 'string' } }, required: ['station'] } },
-  { name: 'snow_and_avalanche', description: 'Gemessene Schneehöhe der nächsten MeteoSchweiz-Stationen (live) und Lawinengefahrenstufe des SLF für einen Ort.',
-    input_schema: { type: 'object', properties: { place: { type: 'string' }, lat: { type: 'number' }, lon: { type: 'number' } }, required: [] } },
-  { name: 'plan_route', description: 'Plant eine eigene Wanderroute genau auf echten Wanderwegen (wie selber planen): über beliebige Orte, Gipfel, Hütten, Seen oder Haltestellen. Gibt Länge, Gehzeit, Auf-/Abstieg, Schwierigkeit (T1–T6), Anteil markierter Wanderwege und die ÖV-Haltestellen an Start und Ziel zurück. Nutze es, wenn der Nutzer eine Route nach eigenem Wunsch will (z. B. "von Wengen über die Kleine Scheidegg nach Grindelwald", "Rundtour ab Kandersteg zum Oeschinensee", "diese Tour, aber über die Hütte X"). Zeig das Ergebnis mit {{route:ID}}.',
-    input_schema: { type: 'object', properties: {
-      via: { type: 'array', items: { type: 'string' }, description: 'Punkte der Reihe nach: Start, Zwischenziele, Ziel. Namen (z. B. "Wengen", "Männlichen", "Kleine Scheidegg") oder "Breite,Länge". Bei nur einem Punkt startet die Route am Startort des Nutzers.' },
-      roundtrip: { type: 'boolean', description: 'true = am Ende zurück zum Start (Rundtour)' },
-      back: { type: 'boolean', description: 'true = auf dem gleichen Weg zurück (hin und zurück)' },
-      name: { type: 'string', description: 'kurzer Name der Route (optional)' } }, required: ['via'] } },
-  { name: 'app_action', description: 'Steuert die App direkt: Wetter-Ebenen auf der Karte (Regenradar, Wolken, Nebel, Schneehöhe, Lawinen, Webcams) ein/aus, Kartenart (Luftbild/Landeskarte/modern), 3D, Sommer/Winter, einen Ort auf der Karte zeigen, Wetter-Seite oder eine Tour öffnen. Nutze es, wenn der Nutzer etwas sehen will («zeig mir das Radar», «Wolken über dem Wallis», «3D an», «öffne die Tour …»). Sag danach in einem Satz, was du gemacht hast.',
-    input_schema: { type: 'object', properties: {
-      layer: { type: 'string', enum: ['radar', 'clouds', 'fog', 'snow', 'avalanche', 'webcams', 'none'] },
-      base: { type: 'string', enum: ['photo', 'map', 'modern'] }, three_d: { type: 'boolean' }, season: { type: 'string', enum: ['summer', 'winter'] },
-      place: { type: 'string', description: 'Ort, der gezeigt werden soll (oder für Ebene/Wetter)' },
-      open: { type: 'string', enum: ['weather', 'tour', 'place'] }, tour_key: { type: 'string' }, tour_name: { type: 'string' } }, required: [] } },
-  { name: 'sights', description: 'Sehenswürdigkeiten und Ausflugsziele (Wasserfälle, Schluchten, Seen, Aussicht, Kultur) in der Nähe eines Ortes oder einer Region.',
-    input_schema: { type: 'object', properties: { near: { type: 'string' }, radius_km: { type: 'number' } }, required: ['near'] } },
-  { type: 'web_search_20260318', name: 'web_search', max_uses: 3, user_location: { type: 'approximate', country: 'CH', timezone: 'Europe/Zurich' } }
-];
-
   // ---------- Werkzeuge ----------
   async function where(input) {
     if (Number.isFinite(input.lat) && Number.isFinite(input.lon)) return { ll: [input.lon, input.lat], name: input.place || `${input.lat.toFixed(3)}, ${input.lon.toFixed(3)}` };
     const q = input.place || input.near;
     if (q) {
+      const g = REGNAME.test(q.trim()) && regOf(q); // «Berner Oberland» ist ein Gebiet, keine Haltestelle
+      if (g) return { ll: g.ll, name: g.name };
       const r = (await AP.search.query(q)).find((x) => x.ll);
       if (r) return { ll: r.ll, name: r.name };
       throw new Error(`Ort «${q}» nicht gefunden`);
@@ -180,6 +128,36 @@ Sicherheit geht vor: Bei Gewitter, Sturm, Lawinenstufe 3 oder höher, Dunkelheit
       return { ort: c.name, schneehoehe_messstationen: st.map((s) => ({ station: s.name, hoehe_m: s.ele, schnee_cm: s.cm, neuschnee_24h_cm: s.fresh ?? null, distanz_km: +s.d.toFixed(1) })), lawinengefahr: ava ? { stufe: ava.r?.n, text: ava.r?.label } : 'kein Bulletin oder nicht erreichbar' };
     },
     async app_action(i) { return AI.act(i); },
+    async best_weather(i) {
+      await AP.where.load();
+      if (!AP.where.has(i.date)) return { fehler: 'Für diesen Tag gibt es noch keine Prognose (höchstens etwa 9 Tage voraus)' };
+      const o = AP.home(), km = (r) => (o ? Math.round(AP.dist(o.ll, r.c) / 1000) : null);
+      const l = AP.where.rank(i.date).filter((x) => !i.max_km || !o || km(x.r) <= i.max_km), v = (p) => ({ sonne_h: p.sun != null ? +p.sun.toFixed(1) : null, tmax: p.tmax != null ? Math.round(p.tmax) : null });
+      return { datum: i.date, gebiete: l.slice(0, i.limit || 8).map(({ r, w }) => ({ gebiet: r.n, lat: +r.c[1].toFixed(3), lon: +r.c[0].toFixed(3), km_vom_startort: km(r), wetter: w.txt, tal: v(w.low), berg: v(w.high), regen_mm: +w.mm.toFixed(1), neuschnee_cm: Math.round(w.snow), boeen_kmh: Math.round(w.gust), ...(w.split === 'up' ? { hinweis: 'oben Sonne, im Tal Nebel oder Hochnebel' } : {}) })), am_schlechtesten: l.slice(-3).map((x) => x.r.n) };
+    },
+    async trip(i) {
+      await AP.data.ready; await AP.data.loadFor(i.tour_key).catch(() => {});
+      const t = AP.data.get(i.tour_key), o = AP.home(), C = AP.cost;
+      if (!t) throw new Error('Tour nicht gefunden');
+      if (!o) throw new Error('Kein Startort gesetzt. Frag den Nutzer, wo er startet, und nimm dann connections.');
+      const date = i.date || AP.trip.get().iso, one = !AP.tour.endsAtStart(t), hm = (x) => (x ? String(x).slice(11, 16) : null);
+      await AP.tour.stops(t);
+      const [tr, rd] = await Promise.all([t.ss && t.es ? AP.tour.trip(t, o, date, i.time || '07:30') : null, C.roads(o.ll, [t.s]).then((x) => x[0]).catch(() => null)]);
+      const out = { tour: t.name, datum: date, routenart: C.shape(t).k, startort: o.name };
+      if (tr?.first) {
+        const b = tr.back[0] || null, s = C.sum(tr.first, b, date, one, i.ticket), con = (c) => ({ ab: hm(c.dep), an: hm(c.arr), dauer_min: c.min, umsteigen: c.transfers, linien: c.prods.map((p) => p.label).join(' → '), von: c.from, nach: c.to });
+        out.oev = { hin: con(tr.first), zu_fuss_zum_start_m: t.ss.d, am_ziel_um: AP.fmtTime(tr.endT), zurueck: b ? con(b) : 'An diesem Tag keine passende Rückfahrt gefunden', letzte_rueckfahrt: hm(tr.last?.dep),
+          tuer_zu_tuer_min: b ? Math.round((new Date(b.arr) - new Date(tr.first.dep)) / 6e4) : null,
+          kosten_pro_erwachsene_person_chf_ca: Math.round(s.total), kinder: 'unter 6 Jahren gratis, 6 bis 16 Jahre zum halben Preis, mit Junior-Karte gratis in Begleitung eines Elternteils', kosten_gelten_fuer: s.one ? 'nur Hinfahrt' : 'hin und zurück', billett: { voll: 'ohne Abo', halb: 'Halbtax', ga: 'GA' }[s.abo], nicht_in_den_kosten: [...s.open.map((x) => 'Bergbahn ' + C.nice(x.l.to)), ...(s.boat ? ['Schiff'] : [])] };
+        out.bergbahnen = await Promise.all(s.items.concat(s.open).slice(0, 4).map(async ({ l, ret, v, p }) => {
+          const a = l.parts[0], z = l.parts[l.parts.length - 1], [up, dn] = await Promise.all([C.hours(l.fromId, a.at, date).catch(() => null), ret ? C.hours(l.toId, z.from, date).catch(() => null) : null]);
+          return { art: C.kindTxt(a), von: l.from, nach: l.to, erste_fahrt: up?.n ? hm(up.first) : up ? 'fährt an diesem Tag nicht laut Fahrplan' : null, letzte_fahrt_zurueck: dn?.last ? hm(dn.last) : null, preis_chf: v ?? 'unbekannt', ...(v != null ? { preis_gilt: ret ? 'retour' : 'einfach', preisstand: p?.as, quelle: p?.src } : {}) };
+        }));
+      } else out.oev = tr?.outC?.later ? { hinweis: 'An diesem Tag fährt nichts dorthin', naechste_verbindung: AP.transit.whenTxt(tr.outC.later) } : 'keine Verbindung gefunden';
+      const cf = AP.tour.carFree(t.s);
+      out.auto = AP.discover.noCar(t) || cf ? { hinweis: `Start mit dem Auto nicht erreichbar${cf ? `, Parkplatz: ${cf[3]}` : ', nur bis zur Talstation'}` } : rd ? { km: Math.round(rd.km), dauer_min: rd.min, benzin_hin_und_zurueck_chf_ca: Math.round(C.fuel(rd.km) * 2), parkgebuehr: 'unbekannt', ...(one ? { hinweis: 'Tour endet nicht beim Auto' } : {}) } : 'nicht erreichbar';
+      return out;
+    },
     async plan_route(i) {
       const r = await AI.planRoute({ via: Array.isArray(i.via) ? i.via : String(i.via || '').split(/\s*(?:→|->|;|\|)\s*/), roundtrip: !!i.roundtrip, back: !!i.back, name: i.name });
       return routeBrief(r);
@@ -341,6 +319,12 @@ Sicherheit geht vor: Bei Gewitter, Sturm, Lawinenstufe 3 oder höher, Dunkelheit
       later(() => AP.tour.open(key)); done.push(`Tour «${AP.data.get(key)?.name || a.tour_name}» geöffnet`);
     } else if (where_ && !L && !a.open) { later(() => AP.app.go('place', { ll: where_.ll, name: where_.name })); done.push(`${where_.name} auf der Karte`); }
     else if (a.open === 'place' && where_) { later(() => AP.app.go('place', { ll: where_.ll, name: where_.name })); done.push(`${where_.name} geöffnet`); }
+    if (a.tour_key && (typeof a.save_tour === 'boolean' || a.plan_date)) {
+      await AP.data.loadFor(a.tour_key).catch(() => {});
+      const t = AP.data.get(a.tour_key); if (!t) throw new Error('Tour nicht gefunden');
+      if (typeof a.save_tour === 'boolean') { if (AP.mytour.isFav(t.key) !== a.save_tour) AP.mytour.toggleFav(t.key); done.push(`«${t.name}» ${a.save_tour ? 'in der Merkliste' : 'aus der Merkliste genommen'}`); }
+      if (/^\d{4}-\d\d-\d\d$/.test(a.plan_date || '')) { later(() => AP.mytour.choose(t, a.plan_date), 1500); done.push(`«${t.name}» für ${a.plan_date} unter «Meine» geplant`); }
+    }
     return { erledigt: done.length ? done : ['nichts geändert'] };
   };
   // Steuer-Wünsche im Text erkennen (Berg-KI ohne Schlüssel)
@@ -386,11 +370,15 @@ Sicherheit geht vor: Bei Gewitter, Sturm, Lawinenstufe 3 oder höher, Dunkelheit
 
   // ---------- Gespräch ----------
   function context() {
-    const o = AP.home(), t = AP.tour.cur?.t, my = AP.mytour.get?.(), mt = my?.key ? AP.data.get(my.key) : null;
-    return [`Heute: ${new Date().toLocaleDateString('de-CH', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })}, ${AP.fmtTime(new Date())} Uhr`, `Saison: ${AP.settings.season === 'winter' ? 'Winter' : 'Sommer'}`, o ? `Startort: ${o.name}` : 'kein Startort', `Tempo-Faktor: ${AP.settings.tempo}`, t ? `Gerade offen: Tour ${t.name} (${t.key})` : '', mt ? `Gewählte Tour: ${mt.name} (${mt.key})${my.date ? ' am ' + my.date : ''}` : ''].filter(Boolean).join('. ');
+    const o = AP.home(), t = AP.app.view === 'ai' && AI.ctx.activeTour ? AI.ctx.activeTour : AP.tour.cur?.t, my = AP.mytour.get?.(), mt = my?.key ? AP.data.get(my.key) : null, p = AP.trip.get(), me = AP.map.me?.ll;
+    const favs = AP.mytour.favs().slice(0, 6).map((k) => AP.data.get(k)).filter(Boolean).map((x) => `${x.name} (${x.key})`);
+    const days = Array.from({ length: 8 }, (_, i) => { const d = new Date(); d.setDate(d.getDate() + i); return `${d.toLocaleDateString('de-CH', { weekday: 'short' })} ${AP.isoDate(d)}`; }).join(', ');
+    return [`Heute: ${new Date().toLocaleDateString('de-CH', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })}, ${AP.fmtTime(new Date())} Uhr. Nächste Tage: ${days}`,
+      `Saison in der App: ${AP.settings.season === 'winter' ? 'Winter' : 'Sommer'}`, o ? `Startort: ${o.name}` : 'Kein Startort gesetzt', `Plan in «Entdecken»: ${AP.trip.text(p)} (${p.iso})`,
+      me ? `GPS-Standort bekannt: ${me[1].toFixed(2)}, ${me[0].toFixed(2)}` : '', `Billett: ${{ voll: 'ohne Abo', halb: 'Halbtax', ga: 'GA' }[AP.cost.abo()]}`, AP.settings.tempo !== 1 ? `Gehtempo: Faktor ${AP.settings.tempo} zur Normzeit` : '',
+      t ? `Gerade offen, mit «diese Tour» ist sie gemeint: ${t.name} (${t.key})` : '', mt ? `Gewählte Tour unter «Meine»: ${mt.name} (${mt.key})${my.date ? ' am ' + my.date : ''}` : '', favs.length ? `Merkliste: ${favs.join('; ')}` : ''].filter(Boolean).join('\n');
   }
 
-  // Vorab in der App suchen, damit die KI meist mit einer einzigen Anfrage antworten kann (schneller)
   const NOPLACE = /^(Montag|Dienstag|Mittwoch|Donnerstag|Freitag|Samstag|Sonntag|Wochenende|Winter|Sommer|Herbst|Frühling|Morgen|Abend|Nachmittag|Vormittag|Mittag|Moment|Allgemeinen|Schnee|Regen|Nebel|Januar|Februar|März|April|Mai|Juni|Juli|August|September|Oktober|November|Dezember|Kinder|Hund|ÖV|Auto|Zug|Bahn|Bus|Postauto|Nähe|Umgebung|Gegend|Region|Kanton|Raum|Gebiet|Bergen?|Alpen|Schweiz|Sonne|Sonnenschein|Wetter|Natur|See|Tal|Ferien|Woche|Tag|Tage|Tagen|Nacht|Stunden?|Minuten|Familie|Freunden|Anfang|Ende|Mitte|Anfänger|Einsteiger|Hause|Startort|Rundtour|Tour|Wanderung|Gipfel|Hütte|Nebelmeer|Hochwinter|Hochsommer|Kinderwagen|Höhe|Süden|Norden|Osten|Westen)$/i;
   function placeOf(q) {
     const m = q.match(/\b(?:in|im|bei|beim|am|um|ab|von|nach|rund um|nähe von|nahe|region|gegend|richtung)\s+(?:der |dem |den |die )?([A-ZÄÖÜ][\wäöüéèà'.-]*(?:[\s-](?:[A-ZÄÖÜ][\wäöüéèà'.-]*|am|an|der|im|ob|bei))*)/g) || [];
@@ -414,20 +402,6 @@ Sicherheit geht vor: Bei Gewitter, Sturm, Lawinenstufe 3 oder höher, Dunkelheit
   }
   const wayTxt = (t) => { const s = String(t.fromTo || ''); return /^Von /.test(s) ? 'von ' + s.slice(4) : /→/.test(s) ? 'von ' + s.split(' · ').pop().replace(/\s*→\s*/, ' nach ') : s || 'Streckentour'; };
   const noLoop = (q) => /\b(ohne|keine?|nicht|statt)\s+(?:(?:eine?|einer|als|nur|unbedingt)\s+)*rund(tour|weg|wander)/i.test(q);
-  async function prefetch(q) {
-    const out = {};
-    const season = /winter|schnee|schneeschuh|\bski|rodel|langlauf/i.test(q) ? 'winter' : /sommer|baden|badesee/i.test(q) ? 'summer' : AP.settings.season;
-    const mm = q.match(/(\d+(?:[.,]\d+)?)\s*(?:h\b|std|stunden?)/i);
-    const max = mm ? Math.round(parseFloat(mm[1].replace(',', '.')) * 60) + 20 : undefined;
-    const near = placeOf(q), day = dayOf(q);
-    const loop = (!noLoop(q) && /rundtour|rundweg|rundwanderung/i.test(q)) || undefined;
-    const kind = /schneeschuh/i.test(q) ? 'snowshoe' : /skitour/i.test(q) ? 'skitour' : undefined;
-    const job = [];
-    if (/tour|wander|weg|ausflug|wohin|wo kann|vorschlag|empfiehl|route|gipfel|see|hütte|schneeschuh|winter/i.test(q) || near) job.push(TOOLS.search_tours({ near: near || undefined, season, max_minutes: max, loop_only: loop, kind, limit: 8 }).catch(() => (near ? TOOLS.search_tours({ season, max_minutes: max, loop_only: loop, kind, limit: 6 }).then((r) => ({ ...r, hinweis: `Ort «${near}» nicht gefunden, Touren ab Startort` })) : null)).then((r) => r && (out.touren = r)).catch(() => {}));
-    if (day || /wetter|regen|sonne|gewitter/i.test(q)) job.push(TOOLS.weather({ place: near || undefined, date: day || undefined }).then((r) => (out.wetter = r)).catch(() => {}));
-    await Promise.race([Promise.all(job), new Promise((r) => setTimeout(r, 6000))]);
-    return Object.keys(out).length ? out : null;
-  }
   const userText = (m) => (typeof m.content === 'string' ? m.content : (m.content || []).filter((b) => b.type === 'text' && !/^<app_daten>/.test(b.text)).map((b) => b.text).join(''));
 
   // ---------- 3.59: Zeitlimit und Abbrechen für jede KI-Runde ----------
@@ -454,7 +428,7 @@ Sicherheit geht vor: Bei Gewitter, Sturm, Lawinenstufe 3 oder höher, Dunkelheit
     return AI.msgs.slice(AI._from || 0).map((m, i) => {
       if (typeof m.content === 'string') return { role: m.role, content: m.content };
       const old = i + (AI._from || 0) < start;
-      const c = (m.content || []).filter((b) => !(old && /thinking/.test(b.type)) && !(b.type === 'text' && !b.text)).map((b) => { const { name, raw, ...rest } = b; return b.type === 'tool_result' ? rest : name === undefined ? rest : { ...rest, name }; });
+      const c = (m.content || []).filter((b) => !(old && /thinking/.test(b.type)) && !(b.type === 'text' && !b.text)).map((b) => { const { name, raw, ...rest } = b; return b.type === 'tool_result' ? (old && String(rest.content).length > 1500 ? { ...rest, content: String(rest.content).slice(0, 1500) + ' … (gekürzt)' } : rest) : name === undefined ? rest : { ...rest, name }; });
       return { role: m.role, content: c };
     }).filter((m) => m.content.length);
   }
@@ -496,10 +470,10 @@ Sicherheit geht vor: Bei Gewitter, Sturm, Lawinenstufe 3 oder höher, Dunkelheit
   }
   async function turnServer1(onText, g) {
     let r;
-    try { r = await fetch('api/ai', { method: 'POST', signal: g.signal, headers: { 'content-type': 'application/json' }, body: JSON.stringify({ messages: history_(), context: AI._ctxTxt || context(), model: AI.model() }) }); }
-    catch (e) { if (g.signal.aborted) throw e; AI.srv = false; return turnFree(onText); }
+    try { r = await fetch(AI.url, { method: 'POST', signal: g.signal, headers: { 'content-type': 'application/json' }, body: JSON.stringify({ messages: history_(), context: AI._ctxTxt || context() }) }); }
+    catch (e) { if (g.signal.aborted) throw e; AI.srv = null; AI._probe = null; throw new Error('Keine Verbindung zur KI. Bitte Internet prüfen.'); }
     g.got();
-    if (!r.ok || !r.body) { if (r.status === 503 || r.status === 404) { AI.srv = false; return turnFree(onText); } throw new Error(r.status === 413 ? 'Unterhaltung zu lang. Bitte neu beginnen.' : 'Die KI ist gerade nicht erreichbar.'); }
+    if (!r.ok || !r.body) { const d = await r.json().catch(() => null); if (r.status === 503 || r.status === 404) AI.srv = false; throw new Error(r.status === 413 ? 'Unterhaltung zu lang. Bitte neu beginnen.' : d?.text || 'Die KI ist gerade nicht erreichbar.'); }
     const rd = r.body.getReader(), dec = new TextDecoder();
     let buf = '', res = null;
     for (;;) {
@@ -520,88 +494,6 @@ Sicherheit geht vor: Bei Gewitter, Sturm, Lawinenstufe 3 oder höher, Dunkelheit
     return res;
   }
 
-  // ---------- Gratis-KI (Pollinations, OpenAI-Format) ----------
-  const FREE_TOOLS = () => TOOL_DEFS.filter((t) => t.input_schema).map((t) => ({ type: 'function', function: { name: t.name, description: t.description, parameters: t.input_schema } }));
-  function toOpenAI() {
-    const out = [{ role: 'system', content: SYSTEM_FREE + '\nKontext aus der App: ' + context() }];
-    for (const m of AI.msgs.slice(-40)) {
-      if (m.role === 'user') {
-        if (typeof m.content === 'string') out.push({ role: 'user', content: m.content });
-        else {
-          const tx = m.content.filter((b) => b.type === 'text').map((b) => b.text).join('\n\n');
-          if (tx) out.push({ role: 'user', content: tx });
-          for (const b of m.content) if (b.type === 'tool_result') out.push({ role: 'tool', tool_call_id: b.tool_use_id, content: String(b.content) });
-        }
-      } else {
-        const text = (m.content || []).filter((b) => b.type === 'text').map((b) => b.text).join('');
-        const calls = (m.content || []).filter((b) => b.type === 'tool_use').map((b) => ({ id: b.id, type: 'function', function: { name: b.name, arguments: JSON.stringify(b.input || {}) } }));
-        if (!text && !calls.length) continue;
-        out.push({ role: 'assistant', content: text || null, ...(calls.length ? { tool_calls: calls } : {}) });
-      }
-    }
-    // Ein Werkzeug-Aufruf ohne Antwort (abgebrochen) würde die Anfrage ungültig machen
-    for (let k = 0; k < out.length; k++) {
-      const m = out[k];
-      if (m.tool_calls) { const ids = new Set(); for (let n = k + 1; n < out.length && out[n].role === 'tool'; n++) ids.add(out[n].tool_call_id); m.tool_calls = m.tool_calls.filter((c) => ids.has(c.id)); if (!m.tool_calls.length) { delete m.tool_calls; if (!m.content) m.content = '…'; } }
-    }
-    return out.filter((m, k) => m.role !== 'tool' || out.slice(0, k).some((x) => x.tool_calls?.some((c) => c.id === m.tool_call_id)));
-  }
-  async function turnFree(onText) {
-    const g = guard();
-    try { return await turnFree1(onText, g); }
-    catch (e) { if (g.signal.aborted) throw g.err(); throw e; }
-    finally { g.done(); }
-  }
-  async function turnFree1(onText, g) {
-    for (let attempt = 0; attempt < 4; attempt++) {
-      let res;
-      try { res = await fetch(FREE_URL, { method: 'POST', signal: g.signal, headers: { 'content-type': 'application/json' }, body: JSON.stringify({ model: 'openai', messages: toOpenAI(), tools: FREE_TOOLS(), private: true, stream: true }) }); }
-      catch (e) { if (g.signal.aborted) throw e; throw new Error('Keine Verbindung zur KI. Bitte Internet prüfen.'); }
-      g.got();
-      if (res.status === 402 || res.status === 429 || res.status >= 500) {
-        let wait = +(res.headers.get('retry-after') || 0);
-        try { const m = (await res.clone().json())?.error?.message?.match(/after (\d+)\s*s/i); if (m) wait = +m[1]; } catch {}
-        wait = Math.min(46, Math.max(3, wait || 8 + attempt * 8));
-        for (let w = wait; w > 0; w--) { if (AI._ctl?.signal.aborted) throw Object.assign(new Error('Abgebrochen.'), { user: true }); AI._ui?.status(`Die Gratis-KI ist kurz besetzt, nächster Versuch in ${w} s …`); await new Promise((r) => setTimeout(r, 1000)); }
-        AI._ui?.status('');
-        continue;
-      }
-      if (!res.ok) throw new Error('Die Gratis-KI ist gerade nicht erreichbar (' + res.status + '). Mit eigenem Claude-Schlüssel geht es immer.');
-      const msg = { content: '', tool_calls: [] };
-      if (/event-stream/.test(res.headers.get('content-type') || '') && res.body?.getReader) {
-        // Antwort Wort für Wort anzeigen (wie bei ChatGPT)
-        const rd = res.body.getReader(), dec = new TextDecoder(); let buf = '';
-        for (;;) {
-          const { value, done } = await rd.read(); if (done) break;
-          buf += dec.decode(value, { stream: true });
-          let k;
-          while ((k = buf.indexOf('\n')) >= 0) {
-            const line = buf.slice(0, k).trim(); buf = buf.slice(k + 1);
-            if (!line.startsWith('data:')) continue;
-            const data = line.slice(5).trim(); if (data === '[DONE]') continue;
-            let j; try { j = JSON.parse(data); } catch { continue; }
-            const dl = j.choices?.[0]?.delta || {};
-            if (dl.content) { msg.content += dl.content; onText(dl.content); }
-            for (const tc of dl.tool_calls || []) {
-              const c = (msg.tool_calls[tc.index ?? msg.tool_calls.length] ||= { id: '', function: { name: '', arguments: '' } });
-              if (tc.id) c.id = tc.id; if (tc.function?.name) c.function.name += tc.function.name; if (tc.function?.arguments) c.function.arguments += tc.function.arguments;
-            }
-          }
-        }
-      } else {
-        const d = await res.json();
-        const m = d.choices?.[0]?.message || {};
-        msg.content = m.content || ''; msg.tool_calls = m.tool_calls || [];
-        if (msg.content) onText(msg.content);
-      }
-      msg.tool_calls = msg.tool_calls.filter((c) => c?.function?.name);
-      const content = [];
-      if (msg.content) content.push({ type: 'text', text: msg.content });
-      for (const c of msg.tool_calls) { let input = {}; try { input = JSON.parse(c.function?.arguments || '{}'); } catch {} content.push({ type: 'tool_use', id: String(c.id || 'call_' + Math.random().toString(36).slice(2)).replace(/[^a-zA-Z0-9_-]/g, '_'), name: c.function?.name, input }); }
-      return { stop: (msg.tool_calls || []).length ? 'tool_use' : 'end_turn', content };
-    }
-    throw new Error('Die Gratis-KI ist gerade überlastet. Bitte in einer Minute nochmals versuchen.');
-  }
   // ---------- Google Gemini / Hydrogen (echte Live-KI mit kostenlosem Google AI Studio Key AIza…) ----------
   const GEMINI_TOOLS = () => [{
     functionDeclarations: TOOL_DEFS.filter((t) => t.input_schema).map((t) => ({
@@ -684,8 +576,9 @@ Sicherheit geht vor: Bei Gewitter, Sturm, Lawinenstufe 3 oder höher, Dunkelheit
     if (!content.length) throw new Error('Die Live-KI hat keine Antwort geschickt. Bitte nochmals versuchen.');
     return { stop: hasCalls ? 'tool_use' : 'end_turn', content };
   }
-  const turn = (onText) => (AI.mode() === 'gemini' ? turnGemini(onText) : AI.mode() === 'claude' ? turnClaude(onText) : AI.mode() === 'server' ? turnServer(onText) : turnFree(onText));
+  const turn = (onText) => (AI.mode() === 'gemini' ? turnGemini(onText) : AI.mode() === 'claude' ? turnClaude(onText) : turnServer(onText));
 
+  AI.tools = TOOLS;
   AI.ask = async (q, ui) => {
     AI.busy = true;
     AI._ui = ui;
@@ -694,17 +587,14 @@ Sicherheit geht vor: Bei Gewitter, Sturm, Lawinenstufe 3 oder höher, Dunkelheit
     if (!AI.key() && AI.srv === null) await AI.probe();
     const start = AI.msgs.length;
     AI._ctxTxt = context(); AI._start = start; AI._from = 0;
-    ui.status('Schaue in der App nach …');
-    const pre = await prefetch(q).catch(() => null);
-    AI._pre = pre;
-    ui.status('');
-    AI.msgs.push({ role: 'user', content: pre ? [{ type: 'text', text: q }, { type: 'text', text: '<app_daten>' + JSON.stringify(pre).slice(0, 9000) + '</app_daten>' }] : q });
+    AI.msgs.push({ role: 'user', content: q });
     AI._from = firstQuestion(50);
     try {
       for (let step = 0; step < 10; step++) {
         let text = '';
         const bubble = ui.bot();
-        const fin = await turn((d) => { text += d; ui.update(bubble, text); });
+        ui.status(step ? 'Schreibe die Antwort …' : 'Denke nach …');
+        const fin = await turn((d) => { if (!text) ui.status(''); text += d; ui.update(bubble, text); });
         AI.msgs.push({ role: 'assistant', content: fin.content });
         if (fin.stop === 'refusal') { ui.update(bubble, text || 'Dazu kann ich leider nicht helfen.'); break; }
         if (fin.stop === 'pause_turn') continue;
@@ -730,7 +620,7 @@ Sicherheit geht vor: Bei Gewitter, Sturm, Lawinenstufe 3 oder höher, Dunkelheit
       AI.msgs.length = cut;
       throw e;
     } finally {
-      AI.busy = false; AI._ctxTxt = null; AI._start = null; AI._from = 0;
+      AI.busy = false; AI.ctx.day = null; AI._ctxTxt = null; AI._start = null; AI._from = 0;
       document.getElementById('aiStop')?.classList.add('hidden');
       ui.status('');
       AP.store.set(KEY, AI.msgs.slice(-40));
@@ -1548,7 +1438,7 @@ Sicherheit geht vor: Bei Gewitter, Sturm, Lawinenstufe 3 oder höher, Dunkelheit
     const missTxt = missed.length ? `\n**Nicht erfüllt:** ${missed.join(', ')}. Dafür gibt es hier zu wenig Touren, darum zeige ich dir die nächstbesten.` : '';
     return `${intro}\n${body}${missTxt}${safety}${lateNote}${noWx}\n${outro}\n{{fragen:${chips.join('|')}}}`;
   };
-  const STATUS = { search_tours: 'Suche Touren', tour_details: 'Lese Tour', find_place: 'Suche Ort', weather: 'Hole Wetter', connections: 'Suche Verbindungen', departures: 'Lese Abfahrten', snow_and_avalanche: 'Prüfe Schnee und Lawinen', sights: 'Suche Ausflugsziele', plan_route: 'Plane Route auf den Wanderwegen', app_action: 'Stelle die App ein' };
+  const STATUS = { search_tours: 'Suche Touren', tour_details: 'Lese Tour', find_place: 'Suche Ort', weather: 'Hole Wetter', connections: 'Suche Verbindungen', departures: 'Lese Abfahrten', snow_and_avalanche: 'Prüfe Schnee und Lawinen', sights: 'Suche Ausflugsziele', plan_route: 'Plane Route auf den Wanderwegen', app_action: 'Stelle die App ein', trip: 'Rechne Anreise und Kosten', best_weather: 'Vergleiche das Wetter in der ganzen Schweiz' };
 
   // ---------- Ansicht ----------
   const mdText = (s) => AP.esc(s).replace(/\*\*(.+?)\*\*/g, '<b>$1</b>').replace(/\*(.+?)\*/g, '<em>$1</em>').replace(/^#{1,4}\s*(.+)$/gm, '<b>$1</b>').replace(/^\s*(?:[-•*]|\d+\.) (.+)$/gm, '<li>$1</li>').replace(/(<li>.*<\/li>\n?)+/g, (m) => `<ul>${m}</ul>`).replace(/\n{2,}/g, '<br><br>').replace(/\n/g, '<br>').replace(/(<br>)+(<ul>|$)/g, '$2').replace(/<\/ul>(<br>)+/g, '</ul>');
@@ -1668,19 +1558,22 @@ Sicherheit geht vor: Bei Gewitter, Sturm, Lawinenstufe 3 oder höher, Dunkelheit
     }
     AP.app.go('ai', q ? { q } : opts.tour ? { tourNew: 1 } : {});
   };
+  const SOS = /(?:^|[^a-zäöü])(notfall|notruf|unfall|verletzt|abgestürzt|verschüttet|verirrt|bergrettung|rega|bewusstlos|gebrochen)(?![a-zäöü])|^(hilfe|sos|help)[\s!.]*$/i;
+  const modeTxt = () => AI.mode() === 'gemini' ? 'Aktive KI: <b>Live-KI</b> mit deinem Google-Schlüssel.' : AI.mode() === 'claude' ? `Aktive KI: <b>${AP.esc((AI.MODELS.find(([id]) => id === AI.model()) || [])[1]?.replace(/ \(.*/, '') || 'Claude')}</b> mit deinem Schlüssel.` : AI.mode() === 'server' ? 'Aktive KI: <b>Claude</b>. Deine Fragen gehen dafür über Netlify an Anthropic.' : AI.srv === null ? 'KI wird verbunden …' : 'Die KI ist gerade nicht erreichbar. Bis dahin bekommst du einfache Antworten aus der App.';
   AI.render = (el, p = {}) => {
     if (!AI.msgs.length) AI.msgs = AP.store.get(KEY, []);
-    if (AI.srv === null && !AI.key()) AI.probe().then((on) => { if (on && AP.app.view === 'ai' && !AI.busy) AI.render(el); });
+    const showMode = () => { const m = AP.$('#aiMode', el); if (m) m.innerHTML = modeTxt(); };
+    if (!AI.srv && !AI.key()) AI.probe().then(showMode);
     el.innerHTML = `
       <div class="ai-hero"><div class="row" style="justify-content:space-between;align-items:flex-start"><h1>${AP.ic('spark', 22)} Berg-KI</h1><div class="row" style="gap:6px">${AI.history().length ? `<button class="btn sm ghost" id="aiHist">${AP.ic('clock', 16)} Verlauf</button>` : ''}${AI.msgs.length ? `<button class="btn sm ghost" id="aiNew">${AP.ic('plus', 16)} Neu</button>` : ''}</div></div>
-      <p>Plant Routen genau auf den Wanderwegen, kennt Wetter, Fahrplan und alle Touren und bedient die Karte für dich. Schreib z. B. <b>«von Wengen über Männlichen nach Grindelwald»</b> oder <b>«zeig mir das Regenradar»</b>.</p></div>
+      <p>Frag einfach so, wie du redest. Die KI sucht Touren, vergleicht das Wetter, rechnet Anreise und Kosten und plant eigene Routen, zum Beispiel <b>«Sonntag mit den Kindern an die Sonne, höchstens 3 Stunden, ab Bern»</b>.</p></div>
       ${AI.msgs.length || AI.ctx.activeTour ? '' : '<div id="aiPlan"></div>'}
       <div class="chat" id="aiChat"></div>
       <div class="ai-status muted" id="aiStatus"></div>
       <button type="button" class="btn sm ghost hidden" id="aiStop" style="margin:4px 0">Abbrechen</button>
       ${AI.ctx.activeTour ? `<div class="ai-about">${AP.ic('route', 15)}<span>Es geht um <b>${AP.esc(AI.ctx.activeTour.name)}</b></span><button type="button" id="aiOff" aria-label="Nicht mehr auf diese Tour beziehen">${AP.ic('close', 14)}</button></div>` : ''}
       <div class="chips" id="aiSug">${AI.msgs.length && !(AI.ctx.activeTour && p.tourNew) ? '' : SUGGEST().map((s) => `<button class="chip">${AP.esc(s)}</button>`).join('')}</div>
-      <p class="muted ai-mode">${AI.mode() === 'gemini' ? 'Aktive KI: <b>Live-KI</b> mit deinem Google-Schlüssel.' : AI.mode() === 'claude' ? `Aktive KI: <b>${AP.esc((AI.MODELS.find(([id]) => id === AI.model()) || [])[1]?.replace(/ \(.*/, '') || 'Claude')}</b> mit deinem Schlüssel.` : AI.mode() === 'server' ? 'Aktive KI: <b>Cloud-KI</b>.' : 'Aktive KI: <b>Berg-KI</b>, gratis und ohne Konto. Für freiere Gespräche kannst du einen eigenen Schlüssel eintragen.'} <button class="linkbtn" id="aiSet">${AP.ic('lock', 13)} KI-Schlüssel</button></p>
+      <p class="muted ai-mode"><span id="aiMode">${modeTxt()}</span> <button class="linkbtn" id="aiSet">${AP.ic('lock', 13)} KI-Schlüssel</button></p>
       <form class="ai-input" id="aiForm"><textarea id="aiQ" rows="1" placeholder="${AI.ctx.activeTour ? 'Frag etwas zu dieser Tour' : 'Was möchtest du unternehmen?'}"></textarea><button class="btn primary" type="submit" aria-label="Senden">${AP.ic('send', 18)}</button></form>`;
     AP.trip.card(AP.$('#aiPlan', el), { go: false, slim: true });
     const chat = AP.$('#aiChat', el), inp = AP.$('#aiQ', el);
@@ -1775,16 +1668,19 @@ Sicherheit geht vor: Bei Gewitter, Sturm, Lawinenstufe 3 oder höher, Dunkelheit
       bot: () => add('bot typing', '<span class="dots"><i></i><i></i><i></i></span>'),
       update: (b, t) => { b.classList.remove('typing'); AP.$$('.ai-quick', chat).forEach((x) => x.remove()); b.innerHTML = md(t, true); hydrateAiMedia(b, true); toQuestion(); },
       remove: (b) => b.remove(),
-      status: (s) => { AP.$('#aiStatus', el).textContent = s; }
+      // Die KI kann die Ansicht selber wechseln (z. B. Radar öffnen): dann gibt es das Feld nicht mehr
+      status: (s) => { const x = AP.$('#aiStatus', el); if (x) x.textContent = s; }
     };
     const stopB = AP.$('#aiStop', el); if (stopB) { stopB.onclick = () => AI.stop(); stopB.classList.toggle('hidden', !AI.busy); }
     const send = async (q) => {
       q = q.trim();
+      if (AI.busy && SOS.test(q)) { AI.stop(); AP.sos.open(); return; } // Notfall wartet nie auf eine laufende Antwort
       if (!q || AI.busy) return;
       AI.busy = true; AI._pend = q; follow = true;
       try { await answer(q); }
       finally {
         AI.busy = false; AI._pend = null;
+        showMode();
         if (!chat.isConnected && AP.app.view === 'ai') AI.render(AP.$('#view'));
       }
     };
@@ -1799,13 +1695,13 @@ Sicherheit geht vor: Bei Gewitter, Sturm, Lawinenstufe 3 oder höher, Dunkelheit
       add('me', AP.esc(q));
       inp.value = ''; inp.style.height = '';
       // Notfall geht immer vor, mit jeder KI und ohne Netz
-      if (/(?:^|[^a-zäöü])(notfall|notruf|unfall|verletzt|abgestürzt|verschüttet|verirrt|bergrettung|rega|bewusstlos|gebrochen)(?![a-zäöü])|^(hilfe|sos|help)[\s!.]*$/i.test(q)) {
+      if (SOS.test(q)) {
         const a = `**Bei einem Notfall sofort anrufen: Rega 1414 oder 112.**\n{{notruf:1}}\nDort stehen auch deine Koordinaten zum Vorlesen. Bleibt zusammen, schützt euch vor Kälte und Wind und lasst das Telefon frei.${/^(hilfe|help)/i.test(q) ? '\nSuchst du Hilfe zur App? Dann frag mich einfach, was du unternehmen möchtest.\n{{fragen:Was kannst du?|Wo ist heute das schönste Wetter?}}' : ''}`;
         keepMsg(q, a); ui.update(ui.bot(), a);
         return;
       }
-      // Ohne eigenen API-Schlüssel und ohne App-Server IMMER sofort die schnelle Berg-KI nutzen (kein kaputtes Pollinations!)
-      if (!AI.key() && AI.srv === null) await AI.probe();
+      // Nur ohne Internet oder ohne KI-Server: einfache Antworten aus der App, und das auch sagen
+      if (!AI.key() && !AI.srv && navigator.onLine !== false) { ui.status('Verbinde mit der KI …'); await AI.probe(); ui.status(''); }
       if (AI.mode() === 'free' || navigator.onLine === false) {
         const b = ui.bot();
         ui.status('Prüfe Live-Wetter, Orte und Touren …');
@@ -1823,6 +1719,7 @@ Sicherheit geht vor: Bei Gewitter, Sturm, Lawinenstufe 3 oder höher, Dunkelheit
         ui.status('');
         if (!loc) loc = `Sag mir einfach eine Region, ein Ziel oder worauf du Lust hast – ich suche dir sofort passende Touren, Fotos und Live-Wetter heraus!\n{{fragen:Wo ist heute das schönste Wetter?|Tagesplan fürs Wochenende|Schöne Orte & Seen}}`;
         loc = noRepeat(q, loc);
+        loc = `*${navigator.onLine === false ? 'Ohne Internet' : 'Die KI ist gerade nicht erreichbar'}: einfache Antwort aus der App.*\n\n${loc}`;
         keepMsg(q, loc);
         ui.update(b, loc);
         return;
@@ -1832,8 +1729,10 @@ Sicherheit geht vor: Bei Gewitter, Sturm, Lawinenstufe 3 oder höher, Dunkelheit
         AP.$$('.msg.typing', chat).forEach((x) => x.remove());
         if (e?.user) { add('bot err', 'Abgebrochen.'); return; }
         // Live-KI ging nicht: sagen warum, und die Berg-KI antwortet trotzdem
-        const loc = await AI.local(q).catch(() => '');
-        add('bot err', AP.esc(e.message) + (loc ? ' Die Berg-KI antwortet dir stattdessen:' : ''));
+        console.warn('KI:', e.message);
+        const eb = add('bot err', AP.esc(e.message)); ui.status('Suche in der App nach …');
+        const loc = await AI.local(q).catch(() => ''); ui.status('');
+        if (loc) eb.append(' Hier eine einfache Antwort aus der App:');
         if (loc) { keepMsg(q, loc); add('bot', md(loc, true)); }
         toQuestion();
       }
@@ -1879,7 +1778,7 @@ Sicherheit geht vor: Bei Gewitter, Sturm, Lawinenstufe 3 oder höher, Dunkelheit
   AI.settings = (done) => {
     const k = AI.key();
     AP.modal(`<h2 style="margin:0 0 6px">KI-Einstellungen</h2>
-      <p class="muted" style="margin:0 0 12px">Die <b>Berg-KI</b> geht ohne Schlüssel. Mit einem eigenen Schlüssel antwortet eine grosse Live-KI, die frei formulierte Fragen besser versteht. Sie nutzt die gleichen Touren, das Wetter, Schnee, Lawinen und den Fahrplan der App.</p>
+      <p class="muted" style="margin:0 0 12px">Die KI geht ohne Schlüssel, sie hat aber ein Budget pro Tag und Monat. Mit einem eigenen Schlüssel gibt es diese Grenze nicht, und du kannst ein grösseres Modell wählen.</p>
       <label class="muted" style="font-size:13px" for="aiKeyIn">Schlüssel von Google AI Studio (AIza…) oder Claude (sk-ant-…)</label>
       <input id="aiKeyIn" class="search" type="password" autocomplete="off" placeholder="AIza…" value="${AP.esc(k)}" style="width:100%;margin:4px 0 6px">
       <p class="muted" style="font-size:12px;margin:0 0 12px">Einen Google-Schlüssel mit Gratis-Kontingent gibt es auf <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener noreferrer">aistudio.google.com/apikey</a>. Claude kostet pro Anfrage. Der Schlüssel bleibt nur auf diesem Gerät gespeichert. Mit Schlüssel gehen deine Fragen an den Anbieter.</p>
@@ -1915,7 +1814,7 @@ Sicherheit geht vor: Bei Gewitter, Sturm, Lawinenstufe 3 oder höher, Dunkelheit
         AP.store.set('aiModel', AP.$('#aiModelIn', c)?.value || '');
         AP.store.set('aiKey', v); AI._gm = null;
         close();
-        AP.toast(!v ? 'Berg-KI aktiv' : ok === 'ja' ? 'Schlüssel geprüft, Live-KI ist an' : 'Gespeichert. Prüfen ging gerade nicht (kein Netz)');
+        AP.toast(!v ? 'Eingebaute KI aktiv' : ok === 'ja' ? 'Schlüssel geprüft, Live-KI ist an' : 'Gespeichert. Prüfen ging gerade nicht (kein Netz)');
         done && done();
       };
       const del = AP.$('#aiKeyDel', c); if (del) del.onclick = () => { AP.store.set('aiKey', ''); AP.store.set('aiModel', ''); close(); AP.toast('Schlüssel entfernt'); done && done(); };
