@@ -45,6 +45,7 @@
   // ---------- Einrichtung ----------
   const TEMPO = [[1.25, 'Gemütlich'], [1, 'Normal'], [0.8, 'Zügig']];
   const ABO = [['voll', 'Ohne Abo'], ['halb', 'Halbtax'], ['ga', 'GA']];
+  const LVL = { 1: 'Einfache Wege, höchstens etwa 4 Stunden', 2: 'Bergwege und ganze Tage sind kein Problem', 3: 'Alpine Wege, lange Tage, Schneeschuh- und Skitouren' };
   const MODE = [['oev', 'ÖV', 'train'], ['auto', 'Auto', 'car'], ['any', 'Beides', 'route']];
   const RAD = [[15, '15'], [30, '30'], [50, '50'], [100, '100'], [200, '200']];
   S.needed = () => !AP.store.get(KEY);
@@ -84,14 +85,15 @@
           };
         } },
       { t: 'Wie bist du unterwegs?', x: 'So stimmen Touren, Preise und Gehzeiten für dich.', html: () => `
+          <div class="su-lbl">Dein Können</div>${seg('suLvl', AP.dayplan.LEVEL, AP.settings.level)}<p class="muted su-p">${LVL[AP.settings.level]}</p>
           <div class="su-lbl">Anreise</div>${seg('suMode', MODE, D.mode())}
           ${D.mode() === 'auto' ? '' : `<div class="su-lbl">Billett</div>${seg('suAbo', ABO, AP.cost.abo())}`}
           <div class="su-lbl">Gehtempo</div>${seg('suTempo', TEMPO, AP.settings.tempo)}`,
-        bind: () => { bindSeg('suMode', (v) => D.setMode(v)); bindSeg('suAbo', (v) => AP.cost.setAbo(v)); bindSeg('suTempo', (v) => { AP.settings.tempo = +v; }); } },
+        bind: () => { bindSeg('suLvl', (v) => { AP.settings.level = +v; }); bindSeg('suMode', (v) => D.setMode(v)); bindSeg('suAbo', (v) => AP.cost.setAbo(v)); bindSeg('suTempo', (v) => { AP.settings.tempo = +v; }); } },
       { t: 'Alles bereit', x: 'Ändern kannst du das jederzeit unter «Meine» bei den Einstellungen.', html: () => {
           const m = MODE.find((x) => x[0] === D.mode())?.[1], ab = ABO.find((x) => x[0] === AP.cost.abo())?.[1], tp = TEMPO.find((x) => x[0] === AP.settings.tempo)?.[1] || 'Normal';
           const row = (k, ic, a, b) => `<button type="button" class="su-row" data-st="${k}">${AP.ic(ic, 18)}<span>${a}</span><b>${AP.esc(b)}</b>${AP.ic('next', 15)}</button>`;
-          return `<div class="su-sum">${row(0, isW() ? 'snow' : 'sun', 'Saison', isW() ? 'Winter' : 'Sommer')}${row(1, 'home', 'Start', home() ? `${home().name}, ${D.radius?.() >= 999 ? 'ganze Schweiz' : D.radius?.() + ' km'}` : 'ganze Schweiz')}${row(2, 'route', 'Anreise', D.mode() === 'auto' ? 'Auto' : `${m === 'Beides' ? 'ÖV oder Auto' : m}, ${ab}`)}${row(2, 'walk', 'Tempo', tp)}</div>
+          return `<div class="su-sum">${row(0, isW() ? 'snow' : 'sun', 'Saison', isW() ? 'Winter' : 'Sommer')}${row(1, 'home', 'Start', home() ? `${home().name}, ${D.radius?.() >= 999 ? 'ganze Schweiz' : D.radius?.() + ' km'}` : 'ganze Schweiz')}${row(2, 'route', 'Anreise', D.mode() === 'auto' ? 'Auto' : `${m === 'Beides' ? 'ÖV oder Auto' : m}, ${ab}`)}${row(2, 'walk', 'Können', `${AP.dayplan.LEVEL.find((x) => x[0] === AP.settings.level)[1]}, Tempo ${tp.toLowerCase()}`)}</div>
           <p class="su-sos">${AP.ic('sos', 16)}<span>Im Notfall hilft der rote Knopf «Notruf»: Rega 1414 oder 112.</span></p>`;
         }, bind: () => AP.$$('[data-st]', ov).forEach((b) => (b.onclick = () => { i = +b.dataset.st; draw(); })) }
     ];

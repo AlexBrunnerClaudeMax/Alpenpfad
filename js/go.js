@@ -22,6 +22,7 @@
       plan.packed = plan.items.map((it, i) => (had.has(it.name) ? i : -1)).filter((i) => i >= 0);
     }
     if (t.trip?.date === date) plan.trip = t.trip;
+    if (AP.tour.cur?.t === t && AP.tour.cur.way?.mode === 'auto' && AP.tour.cur.plan) plan.carAt = AP.fmtTime(AP.tour.cur.plan.leave);
     MT.save(plan);
     AP.haptic(12);
     AP.app.go('mytour');
@@ -47,8 +48,8 @@
     if (!keys.length) return `<h3 id="mtFavH">${AP.ic('heart')} Merkliste</h3><div class="card"><p class="muted" style="margin:0">Noch nichts gemerkt. Auf einer Tour «Merken» antippen, dann erscheint sie hier.</p></div>`;
     await Promise.all(keys.map((k) => AP.data.loadFor(k).catch(() => null)));
     const list = keys.map((k) => AP.data.get(k)).filter(Boolean);
-    return `<h3 id="mtFavH">${AP.ic('heart')} Merkliste <span class="muted" style="font-weight:600">(${list.length})</span></h3>${AP.where.has(AP.trip.get().iso) ? `<p class="muted fav-day">Mit dem Wetter ${AP.trip.when(AP.trip.get().iso)}</p>` : ''}
-      <div class="card">${list.map((t) => `<div class="fav-row">${AP.discover.rowHtml(t, AP.trip.wxFor(t))}<button class="icon-btn" data-unfav="${AP.esc(t.key)}" aria-label="${AP.esc(t.name)} aus der Merkliste entfernen">${AP.ic('close', 16)}</button></div>`).join('')}</div>`;
+    return `<h3 id="mtFavH">${AP.ic('heart')} Merkliste <span class="muted" style="font-weight:600">(${list.length})</span></h3>${AP.where.has(AP.trip.get().iso) ? `<p class="muted fav-day">Rechts steht der schönste Tag der nächsten Woche für jede Tour.</p>` : ''}
+      <div class="card">${list.map((t) => `<div class="fav-row">${AP.discover.rowHtml(t, AP.trip.bestFor(t))}<button class="icon-btn" data-unfav="${AP.esc(t.key)}" aria-label="${AP.esc(t.name)} aus der Merkliste entfernen">${AP.ic('close', 16)}</button></div>`).join('')}</div>`;
   };
 
   MT.ownHtml = () => {
@@ -89,17 +90,32 @@
   };
   const bindJump = (el) => AP.$$('[data-jump]', el).forEach((b) => (b.onclick = () => {
     if (!AP.wide() && AP.panel.get() !== 'full') AP.panel.set('full');
-    setTimeout(() => AP.$('#' + b.dataset.jump, el)?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 60);
+    const fold = b.dataset.jump === 'setH' && AP.$('#mtSet', el); if (fold) fold.open = true;
+    setTimeout(() => (fold || AP.$('#' + b.dataset.jump, el))?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 60);
   }));
 
   // ---------- 3.64: Vor dem Start: Hin- und Rückfahrt, Karte offline, jemandem Bescheid geben ----------
   const row = (ic, title, sub, btn = '') => `<div class="mt-r"><span class="mt-ri">${AP.ic(ic, 18)}</span><div class="grow"><b>${title}</b>${sub ? `<small>${sub}</small>` : ''}</div>${btn}</div>`;
+  // Kalendereintrag mit Abfahrt, Umkehrzeit und Link zur Tour
+  const toCal = (t, plan) => AP.tour.download(t.name, AP.dayplan.ics(t, MT.day(t, plan), plan.date), 'ics', 'text/calendar').catch(() => AP.toast('Der Kalendereintrag liess sich nicht erstellen'));
   const isToday = (d) => d === AP.isoDate(new Date());
   const direct = (c) => (c.tr ? `${c.tr}× umsteigen` : 'direkt');
   const backAfter = (tr, at) => (tr?.back || []).find((c) => new Date(c.dep) >= at) || null;
   const endOf = (t, tr) => new Date(new Date(tr.out.arr).getTime() + ((tr.wIn || 0) + AP.data.time(t) * 1.2) * 60e3);
   const stopOf = (t, tr) => new Date(endOf(t, tr).getTime() + (tr.wOut || 0) * 60e3);
+  // Tagesplan aus der gespeicherten Verbindung oder der Autofahrt (gleiche Rechnung wie auf der Tour-Seite)
+  MT.day = (t, plan) => {
+    const o = AP.home(); if (!t || !plan?.date) return null;
+    if (AP.tour.travelMode() === 'auto') return o ? AP.dayplan.byCar(t, o, plan.date, plan.carAt || null, AP.cost.road(o.ll, t.s)?.min || AP.discover.estCar(o, t)) : null;
+    return plan.trip?.date === plan.date && (!o || plan.trip.home === o.name) ? AP.dayplan.fromTrip(t, plan.trip) : null;
+  };
+  const drawBar = (el, t, plan) => {
+    const b = AP.$('#mtBar', el), x = b && MT.day(t, plan); if (!b) return;
+    const l = x && AP.dayplan.light(x);
+    b.innerHTML = x ? `${AP.dayplan.bar(x)}<p class="dp-foot ${l.l === 'g' ? '' : l.l}">${AP.ic(l.l === 'r' ? 'alert' : 'clock', 17)}<span>${l.l === 'r' ? '<b>Du kämst erst im Dunkeln an.</b> Fahr früher los oder wähle einen anderen Tag.' : `${x.turn && x.top ? `Spätestens um <b class="num">${AP.fmtTime(x.turn)}</b> umkehren. ` : ''}Sonnenuntergang um ${AP.fmtTime(x.set)}, am Ziel ${l.x.replace(/^nur/, 'nur noch')}.`}</span></p>` : '';
+  };
   function drawTrip(el, t, plan, state) {
+    drawBar(el, t, plan);
     const box = AP.$('#mtTrip', el); if (!box) return;
     const o = AP.home(), mode = AP.tour.travelMode();
     const see = '<button type="button" class="btn sm" data-r="tour">Ansehen</button>';
@@ -128,7 +144,7 @@
     if (navigator.onLine !== false) {
       const now = new Date();
       await AP.tour.stops(t).catch(() => {});
-      if (t.ss && t.es) await AP.tour.trip(t, o, plan.date, isToday(plan.date) && now.getHours() >= 7 ? AP.fmtTime(now) : AP.discover.depTime() || '07:30').catch(() => {});
+      if (t.ss && t.es) await AP.tour.trip(t, o, plan.date, plan.trip?.date === plan.date && !isToday(plan.date) ? AP.fmtTime(plan.trip.out.dep) : AP.dayplan.leave(t, plan.date, AP.discover.estOev(o, t))).catch(() => {});
       const p = MT.get();
       if (t.trip?.date === plan.date && p?.key === t.key && p.date === plan.date) { p.trip = plan.trip = t.trip; AP.store.set('plan', p); }
     }
@@ -145,8 +161,10 @@
   // Text zum Weitergeben: Tour, Tag, ungefähre Zeiten (nur, was bekannt ist)
   MT.tellText = (t, plan) => {
     const day = new Date((plan.date || AP.isoDate(new Date())) + 'T12:00').toLocaleDateString('de-CH', { weekday: 'long', day: 'numeric', month: 'long' });
-    const tr = AP.tour.travelMode() !== 'auto' && plan.trip?.date === plan.date ? plan.trip : null, end = tr && endOf(t, tr), b = tr && backAfter(tr, stopOf(t, tr));
-    return `Ich mache am ${day} die Tour «${t.name}»${t.fromTo ? ` (${t.fromTo})` : ''}: ${AP.fmtKm(t.km)}, ${AP.fmtMin(AP.data.time(t))} Gehzeit.${tr ? ` Start etwa ${AP.fmtTime(new Date(new Date(tr.out.arr).getTime() + (tr.wIn || 0) * 60e3))}, am Ziel etwa ${AP.fmtTime(end)}${b ? `, zurück in ${tr.home} etwa ${AP.fmtTime(b.arr)}` : ''}.` : ''} Falls ich mich bis am Abend nicht melde, ruf mich bitte an.`;
+    const x = MT.day(t, plan), T = AP.fmtTime;
+    // Zwei Stunden Reserve nach der geplanten Rückkehr, auf die Viertelstunde gerundet
+    const alarm = x && new Date(Math.ceil(((x.home || x.end).getTime() + 2 * 36e5) / 9e5) * 9e5);
+    return `Ich mache am ${day} die Tour «${t.name}»${t.fromTo ? ` (${t.fromTo})` : ''}: ${AP.fmtKm(t.km)}, ${AP.fmtMin(AP.data.time(t))} Gehzeit.${x ? ` Start etwa ${T(x.start)}, am Ziel etwa ${T(x.end)}${x.home ? `, zurück${AP.home() ? ` in ${AP.home().name}` : ''} etwa ${T(x.home)}` : ''}. Hörst du bis ${T(alarm)} nichts von mir und erreichst mich nicht, dann ruf die Rega (1414) oder 112 an.` : ' Falls ich mich bis am Abend nicht melde, ruf mich bitte an.'}`;
   };
   const tell = async (t, plan) => {
     const text = MT.tellText(t, plan), url = AP.appUrl() + '#tour=' + encodeURIComponent(t.key) + (plan.date ? '&d=' + plan.date : '');
@@ -198,18 +216,19 @@
         <div id="mtWx"></div>
         <div class="muted" style="margin-top:8px">Antippen für Strecke, Anreise und Wetter</div>
       </button>
+      ${going || did || (plan.date && plan.date < AP.isoDate(new Date())) ? '' : '<div class="card mt-bar" id="mtBar"></div>'}
       ${going ? '' : '<div id="mtBetter"></div>'}
       ${!going && plan.date && plan.date < AP.isoDate(new Date()) ? `<div class="notice warn" style="margin-top:8px">${AP.ic('clock')}<span>Der geplante Tag (${AP.esc(AP.fmtDay(plan.date))}) ist vorbei. <button type="button" class="linkbtn" id="mtToday">Auf heute setzen</button> oder in der Tour einen neuen Tag wählen.</span></div>` : ''}
       ${did ? lastTrackHtml() : ''}
       ${going || did || (plan.date && plan.date < AP.isoDate(new Date())) ? '' : `<h3>${AP.ic('flag')} Vor dem Start</h3>
-      <div class="card mt-ready"><div id="mtTrip"></div><div id="mtOffRow"></div><div id="mtOffBox"></div>${row('share', 'Jemandem Bescheid geben', 'Tour, Tag und ungefähre Rückkehr teilen', '<button type="button" class="btn sm" id="mtTell">Teilen</button>')}</div>`}
+      <div class="card mt-ready"><div id="mtTrip"></div><div id="mtOffRow"></div><div id="mtOffBox"></div>${row('share', 'Jemandem Bescheid geben', 'Tour, Rückkehr und wann man sich Sorgen machen soll', '<button type="button" class="btn sm" id="mtTell">Teilen</button>')}${row('clock', 'In den Kalender', 'Mit Abfahrt und Umkehrzeit', '<button type="button" class="btn sm" id="mtCal">Eintragen</button>')}</div>`}
       ${going ? `<label class="switch-row"><input type="checkbox" id="mtWake" ${MT.wakeOn() ? 'checked' : ''}><span><b>Display wachhalten</b><small>Bildschirm bleibt an, solange «Unterwegs» läuft</small></span></label>` : ''}
       ${going || did ? '' : lastTrackHtml()}
       ${going ? '' : `<h3 id="mtPackH">${AP.ic('backpack')} Packliste für diese Tour</h3><div id="mtPack"></div>`}
       ${going ? '' : `<div id="mtFavs">${favs}</div>`}
       ${going ? '' : MT.ownHtml()}
       ${going ? '' : AP.offline.listHtml()}
-      ${going ? '' : AP.more.settingsHtml()}
+      ${going ? '' : `<details class="mt-fold" id="mtSet"><summary>${AP.ic('sliders', 18)}<span class="grow">Einstellungen und Hilfe</span>${AP.ic('next', 16)}</summary>${AP.more.settingsHtml()}</details>`}
       <div class="cta-space" aria-hidden="true"></div>
       <div class="sticky-cta"><button class="btn ${going ? 'danger' : 'primary'} block" id="mtGo">${going ? AP.ic('close', 18) + ' Unterwegs beenden' : AP.ic('walk', 18) + (did ? ' Nochmals starten' : ' Alles gepackt? Los geht\'s')}</button></div>`;
     AP.$('#mtTour', el).onclick = () => { const i = Math.round((new Date(plan.date + 'T12:00') - new Date(AP.isoDate(new Date()) + 'T12:00')) / 864e5); if (i >= 0 && i < 10) AP.discover.setDay(i); AP.tour.open(t.key); };
@@ -217,7 +236,7 @@
     const bb = AP.$('#mtBetter', el);
     if (bb && plan.date >= AP.isoDate(new Date())) AP.where.load().then(() => { if (!bb.isConnected) return; bb.innerHTML = AP.trip.betterHtml(t, plan.date); const b = AP.$('[data-better]', bb); if (b) b.onclick = () => { const was = { ...plan }; plan.date = b.dataset.better; MT.save(plan); AP.discover.setDay(+b.dataset.bi); MT.render(el); AP.toast(`Verschoben auf ${AP.fmtDay(plan.date)}. Antippen macht es rückgängig.`, 6000, () => { MT.save(was); if (AP.app.view === 'mytour') MT.render(AP.$('#view')); }); }; }).catch(() => {});
     const td = AP.$('#mtToday', el); if (td) td.onclick = () => { plan.date = AP.isoDate(new Date()); MT.save(plan); MT.render(el); };
-    if (AP.$('#mtTrip', el)) { loadTrip(el, t, plan); drawOff(el, t, plan); AP.$('#mtTell', el).onclick = () => tell(t, MT.get() || plan); }
+    if (AP.$('#mtTrip', el)) { loadTrip(el, t, plan); drawOff(el, t, plan); AP.$('#mtTell', el).onclick = () => tell(t, MT.get() || plan); AP.$('#mtCal', el).onclick = () => toCal(t, MT.get() || plan); }
     bindJump(el); if (!going) AP.more.bindSettings(el, () => MT.render(el));
     if (plan.date && plan.date >= AP.isoDate(new Date())) AP.weather.range(AP.discover.highPoint(t), t.max, 10).then((r) => {
       const w = r.find((x) => x.date === plan.date), b = AP.$('#mtWx', el);
@@ -255,7 +274,7 @@
 
   // ---------- Unterwegs ----------
   let gpsMsg = 0, cum = null, track = [], last = null, along = null, offWarned = false, eles = null, lastSave = 0;
-  let gpsErr = '', tick = null, wantFollow = false, backTry = 0, lateWarned = false;
+  let gpsErr = '', tick = null, wantFollow = false, backTry = 0, lateWarned = false, turnWarned = false;
   MT.trackKm = (pts) => { let s = 0; for (let i = 1; i < pts.length; i++) s += AP.dist(pts[i - 1], pts[i]); return s / 1000; };
   MT.wakeOn = () => AP.store.get('wake', true) !== false;
   const releaseWake = () => { try { MT.lock?.release(); } catch {} MT.lock = null; try { MT.keepAwake()?.allowSleep(); } catch {} };
@@ -310,7 +329,7 @@
     MT.t = t;
     if (!resume) { track = []; along = null; MT.startAt = Date.now(); AP.store.set('going', t.key); }
     prep(t);
-    offWarned = false; lateWarned = false; gpsErr = ''; backTry = 0; wantFollow = !resume || AP.app.view === 'mytour';
+    offWarned = false; lateWarned = false; turnWarned = false; gpsErr = ''; backTry = 0; wantFollow = !resume || AP.app.view === 'mytour';
     // Restzeit, Ankunft und Rückfahrt laufen weiter, auch wenn du Pause machst und kein neuer Punkt kommt
     clearInterval(tick); tick = setInterval(() => { if (!document.hidden && AP.app.view === 'mytour') MT.updateLive(); }, 30e3);
     const webWatch = () => navigator.geolocation.watchPosition(onFix, (e) => {
@@ -451,13 +470,19 @@
     const eta = new Date(Date.now() + minLeft * 60e3), dark = AP.discover.sunsetHour(eta), etaH = eta.getHours() + eta.getMinutes() / 60;
     const late = !before && done / total < 0.98 && (etaH > dark || eta.toDateString() !== new Date().toDateString());
     const h = !before && pr.d <= 80 ? eleAt(done) : null, finished = done / total >= 0.98;
+    // Umkehren: nur bei Touren, die wieder zum Start führen, und solange man noch nicht oben war
+    const sh = AP.dayplan.topShare(t), lastB = MT.get()?.trip, l0 = lastB && isToday(lastB.date) && AP.tour.travelMode() !== 'auto' && lastB.last ? new Date(lastB.last.dep).getTime() - ((lastB.wOut || 0) + 10) * 6e4 : Infinity;
+    const minUp = sh ? minLeft - AP.data.time(t) * (1 - sh) : 0, turnAt = sh && AP.tour.endsAtStart(t) && minUp > 2 ? new Date(Math.min(AP.dayplan.sun(new Date()).set - 30 * 6e4, l0) - AP.dayplan.walk(t) * (1 - sh) * 6e4) : null;
+    const topEta = turnAt && new Date(Date.now() + minUp * 6e4), turn = turnAt && !before && !off ? (Date.now() > +turnAt ? 'now' : topEta > turnAt ? 'soon' : 'ok') : '';
+    if (turn === 'now' && !turnWarned) { turnWarned = true; AP.haptic(200); }
     if (off && !offWarned) { offWarned = true; AP.haptic(200); }
     if (!off) offWarned = false;
     box.innerHTML = `
       ${off ? `<div class="notice danger off-route" role="alert" style="margin-top:10px">${AP.ic('alert')}<span><b>Abseits der Route</b><br>Du bist etwa ${AP.fmtNum(Math.round(pr.d / 10) * 10)} m neben der geplanten Strecke. Zurück zum Weg oder Karte prüfen.</span></div>` : ''}
       ${rough ? `<div class="notice warn" style="margin-top:10px">${AP.ic('gps')}<span><b>GPS gerade ungenau</b> (etwa ${AP.fmtNum(Math.round(last.acc / 10) * 10)} m). Freie Sicht zum Himmel hilft.</span></div>` : ''}
       ${before ? `<div class="notice info" style="margin-top:10px">${AP.ic('flag')}<span><b>Noch ${toStart >= 1000 ? (toStart / 1000).toFixed(toStart < 10000 ? 1 : 0) + ' km' : AP.fmtNum(Math.round(toStart / 10) * 10) + ' m'} Luftlinie bis zum Start.</b> Sobald du auf der Route bist, zähle ich mit. <a href="https://www.google.com/maps/dir/?api=1&destination=${c[0][1]},${c[0][0]}" target="_blank" rel="noopener">Weg zum Start</a></span></div>` : ''}
-      ${late ? `<div class="notice warn" style="margin-top:10px">${AP.ic('clock')}<span><b>Du kommst etwa um ${AP.fmtTime(eta)} an, dann ist es dunkel.</b> Stirnlampe bereithalten oder abkürzen.</span></div>` : ''}
+      ${turn === 'now' ? `<div class="notice danger" role="alert" style="margin-top:10px">${AP.ic('alert')}<span><b>Jetzt umkehren.</b> Um ${AP.fmtTime(turnAt)} war die letzte gute Zeit dafür. Bis ganz nach oben brauchst du noch etwa ${AP.fmtMin(minUp)}.</span></div>` : turn === 'soon' ? `<div class="notice warn" style="margin-top:10px">${AP.ic('clock')}<span><b>Es wird knapp bis oben.</b> Kehr spätestens um ${AP.fmtTime(turnAt)} um, auch wenn du noch nicht oben bist.</span></div>` : ''}
+      ${late && !turn.match(/now|soon/) ? `<div class="notice warn" style="margin-top:10px">${AP.ic('clock')}<span><b>Du kommst etwa um ${AP.fmtTime(eta)} an, dann ist es dunkel.</b> Stirnlampe bereithalten oder abkürzen.</span></div>` : ''}
       ${backLive(finished ? new Date() : eta, finished)}
       <div class="stats num" style="grid-template-columns:repeat(${lc ? 4 : 3},1fr)">
         <div class="stat"><b>${(left / 1000).toFixed(1)}</b><small>km bis Ziel</small></div>
@@ -466,7 +491,7 @@
         <div class="stat"><b>${h != null ? AP.fmtNum(h) : last.alt ? AP.fmtNum(last.alt) : '–'}</b><small>${h != null ? 'm Höhe' : 'm (GPS)'}</small></div>
       </div>
       <div class="progress" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${Math.round((done / total) * 100)}"><i style="width:${Math.round((done / total) * 100)}%"></i></div>
-      <p class="muted" style="margin:6px 2px 0;font-size:12px">${finished ? '<b>Ziel erreicht.</b> ' : ''}${Math.round((done / total) * 100)} % geschafft${before || finished ? '' : ` · Ankunft ca. ${AP.fmtTime(eta)}`} · ${track.length} ${track.length === 1 ? 'Punkt' : 'Punkte'} aufgezeichnet${Date.now() - last.at > 180e3 ? ` · Standort von ${AP.fmtTime(last.at)}` : ''}</p>`;
+      <p class="muted" style="margin:6px 2px 0;font-size:12px">${finished ? '<b>Ziel erreicht.</b> ' : ''}${Math.round((done / total) * 100)} % geschafft${before || finished ? '' : ` · Ankunft ca. ${AP.fmtTime(eta)}${turn === 'ok' ? ` · umkehren bis ${AP.fmtTime(turnAt)}` : ''}`} · ${track.length} ${track.length === 1 ? 'Punkt' : 'Punkte'} aufgezeichnet${Date.now() - last.at > 180e3 ? ` · Standort von ${AP.fmtTime(last.at)}` : ''}</p>`;
   };
 
   // Nach Neuladen: laufende Aufzeichnung fortsetzen

@@ -492,11 +492,6 @@
           'text-field': ['get', 'name'], 'text-font': ['Frutiger Neue Condensed Medium'], 'text-size': ['interpolate', ['linear'], ['zoom'], 12, 13, 16, 13.5], 'text-variable-anchor': ['left', 'right', 'top', 'bottom'], 'text-radial-offset': 1.4, 'text-optional': true, 'text-justify': 'auto', 'text-padding': 3, 'text-max-width': 9, 'text-pitch-alignment': 'viewport', 'icon-pitch-alignment': 'viewport' },
         paint: { 'text-color': '#10201A', 'text-halo-color': 'rgba(255,255,255,0.96)', 'text-halo-width': 2 } });
       // 3.60: die 27'000 Haltestellen (1,5 MB) erst laden, wenn man nah genug ist (Ebene ab Zoom 12) -> schnellerer Start
-      M.loadStops = () => (M._stopsP ||= fetch('data/stops.json').then((r) => r.json()).then((arr) => {
-        M.stopKinds = new Map(arr.map((a) => [String(a[4]), a[3]]));
-        M._stopsFc = fc(arr.map(([n, x, y, k, id]) => ({ type: 'Feature', geometry: { type: 'Point', coordinates: [x, y] }, properties: { name: n, station_id: id, k } })));
-        return M._stopsFc;
-      }).catch((e) => { M._stopsP = null; throw e; }));
       const fillStops = () => { M.stopsReady = M.loadStops().then((f) => map.getSource('mainst')?.setData(f)).catch(() => {}); };
       if (M._stopsFc || map.getZoom() >= 10.5) fillStops();
       else if (!M._stopsWait) {
@@ -1038,6 +1033,12 @@
     return map.getLayer('tours-casing') ? 'tours-casing' : undefined;
   };
   // Verkehrsmittel einer Haltestelle aus dem Namen schätzen (bis die echte Verbindung bekannt ist)
+  // auch ohne fertige Karte abrufbar: der Fahrplan braucht die Art der Haltestelle, um Bergbahnen zu erkennen
+  M.loadStops = () => (M._stopsP ||= fetch('data/stops.json').then((r) => r.json()).then((arr) => {
+    M.stopKinds = new Map(arr.map((a) => [String(a[4]), a[3]]));
+    M._stopsFc = fc(arr.map(([n, x, y, k, id]) => ({ type: 'Feature', geometry: { type: 'Point', coordinates: [x, y] }, properties: { name: n, station_id: id, k } })));
+    return M._stopsFc;
+  }).catch((e) => { M._stopsP = null; throw e; }));
   M.stopKind = (id) => (id != null && M.stopKinds ? M.stopKinds.get(String(id)) : null) || null;
   M.guessStop = (n = '') => /niesen|gurten|muottas|harder kulm|giessbach|reichenbachfall|marzili|polybahn|stoosbahn|sonnenberg/i.test(n) ? 'funi' : /(?<!rigi )kulm\b|bergstation|luftseil|seilbahn|gondel|\(lsb\)|\blsb\b|\blb\b|first \(grindelwald|männlichen|pilatus kulm|stoos|fiesch.*eggishorn/i.test(n) ? 'cable'
     : /standseil|funi|drahtseil/i.test(n) ? 'funi' : /sessel/i.test(n) ? 'chair' : /bahnhof|\bbhf\b|kleine scheidegg|schynige platte|eigergletscher|grütschalp|gornergrat|riffelalp|rigi/i.test(n) ? 'train' : /schiff|see \(|\bsee\b.*steg|schiffstation/i.test(n) ? 'boat' : 'bus';

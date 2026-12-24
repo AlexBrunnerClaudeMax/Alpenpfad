@@ -8,15 +8,26 @@
   const snap = () => { hist.push({ pts: PL.pts.map((p) => p.slice()), loop: !!PL.loop }); if (hist.length > 60) hist.shift(); };
 
   const SAC = { hiking: 1, mountain_hiking: 2, demanding_mountain_hiking: 3, alpine_hiking: 4, demanding_alpine_hiking: 5, difficult_alpine_hiking: 6 };
+  let slowAt = 0; // zuletzt, als der Wanderweg-Dienst nicht rechtzeitig antwortete
   const route = async (a, b) => {
     if (PL.mode === 'line') return { coords: [a, b], straight: true };
     const u = `https://brouter.de/brouter?lonlats=${a[0].toFixed(6)},${a[1].toFixed(6)}|${b[0].toFixed(6)},${b[1].toFixed(6)}&profile=hiking-mountain&alternativeidx=0&format=geojson`;
     try {
-      // Der Wegserver ist oft kurz überlastet: bis zu 3 Versuche, bevor eine gerade Linie kommt
-      let d = null;
-      for (let k = 0; ; k++) {
-        try { d = await AP.fetchJSON(u, { ttl: 36e5, timeout: 20000 }); break; }
-        catch (e) { if (k >= 2 || navigator.onLine === false) throw e; await new Promise((r) => setTimeout(r, 900 + k * 1400)); }
+      // Der Wegserver ist oft überlastet: nach 6 Sekunden schon den zweiten Dienst fragen, damit niemand lange wartet
+      const main = (async () => {
+        for (let k = 0; ; k++) {
+          try { return await AP.fetchJSON(u, { ttl: 36e5, timeout: 14000 }); }
+          catch (e) { if (k >= 1 || navigator.onLine === false) throw e; await new Promise((r) => setTimeout(r, 900)); }
+        }
+      })();
+      main.then(() => { slowAt = 0; }, () => {});
+      const wait = (ms) => new Promise((r) => setTimeout(r, ms, null));
+      const recent = Date.now() - slowAt < 3 * 6e4;
+      let d = await Promise.race([main, wait(recent ? 2500 : 6000)]);
+      if (!d) {
+        const alt = await Promise.race([main, route2(a, b)]);
+        if (alt?.alt) { slowAt = Date.now(); return alt; }
+        d = alt || await main;
       }
       const f = d.features?.[0], c = f?.geometry?.coordinates;
       if (!c?.length) throw 0;
@@ -25,7 +36,20 @@
       let T = 1, tot = 0, mk = 0, ferry = 0;
       for (const r of m.slice(1)) { const dd = +r[iD] || 0, tags = r[iT] || ''; tot += dd; if (/route=ferry/.test(tags)) ferry += dd; if (/route_hiking/.test(tags)) mk += dd; const s = (tags.match(/sac_scale=(\w+)/) || [])[1]; T = Math.max(T, SAC[s] || 1); }
       return { coords: c.map((x) => [x[0], x[1]]), T, marked: tot ? mk / tot : 0, ferry };
-    } catch { AP.toast(navigator.onLine === false ? 'Kein Internet: vorerst gerade Linie' : 'Kein Weg gefunden: vorerst gerade Linie', 3500); return { coords: [a, b], straight: true, failed: true }; }
+    } catch {
+      const alt = await route2(a, b);
+      if (alt) return alt;
+      AP.toast(navigator.onLine === false ? 'Kein Internet: vorerst gerade Linie' : 'Kein Weg gefunden: vorerst gerade Linie', 3500); return { coords: [a, b], straight: true, failed: true }; }
+  };
+  // Ersatz, wenn der erste Dienst nicht antwortet: Fusswege aus OpenStreetMap, aber ohne Angaben zur Schwierigkeit
+  const route2 = async (a, b) => {
+    if (navigator.onLine === false) return null;
+    try {
+      const d = await AP.fetchJSON(`https://routing.openstreetmap.de/routed-foot/route/v1/foot/${a[0].toFixed(6)},${a[1].toFixed(6)};${b[0].toFixed(6)},${b[1].toFixed(6)}?overview=full&geometries=geojson`, { ttl: 36e5, timeout: 12000 });
+      const c = d.routes?.[0]?.geometry?.coordinates;
+      if (!(c?.length > 1) || (d.waypoints || []).some((w) => w.distance > 400)) return null;
+      return { coords: c.map((x) => [x[0], x[1]]), alt: true };
+    } catch { return null; }
   };
   const allCoords = () => PL.segs.flatMap((s, i) => (i ? s.coords.slice(1) : s.coords));
   const lenKm = (c) => c.reduce((a, p, i) => (i ? a + AP.dist(c[i - 1], p) : 0), 0) / 1000;
@@ -123,21 +147,22 @@
     const km = lenKm(c);
     const T = Math.max(1, ...PL.segs.map((s) => s.T || 1));
     const mk = PL.segs.reduce((a, s) => a + (s.marked || 0) * lenKm(s.coords), 0) / Math.max(km, 0.01);
-    const anyStraight = PL.segs.some((s) => s.straight);
+    const anyStraight = PL.segs.some((s) => s.straight), anyAlt = PL.segs.some((s) => s.alt);
     const winter = AP.settings.season === 'winter';
     box.innerHTML = `<div class="stats num"><div class="stat"><b>${km.toFixed(1)}</b><small>km</small></div><div class="stat"><b id="plUp">…</b><small>m auf</small></div><div class="stat"><b id="plDn">…</b><small>m ab</small></div><div class="stat"><b id="plT">…</b><small>Gehzeit</small></div></div>
       <div class="card" style="padding:8px 10px;margin-top:8px"><canvas class="profile" id="plProf" style="height:110px"></canvas></div>
       <div class="row" style="gap:6px;margin-top:8px;flex-wrap:wrap">
-        ${anyStraight && PL.segs.every((s) => s.straight) ? '<span class="tag">Schwierigkeit unbekannt (gerade Linie)</span>' : `<span class="tag ${T >= 4 ? 'red' : T === 3 ? 'orange' : 'green'}">Schwierigkeit bis T${T}${T === 1 ? ' (Wanderweg)' : T <= 3 ? ' (Bergweg)' : ' (Alpinweg)'}${anyStraight ? ', ohne gerade Abschnitte' : ''}</span>`}
-        ${!anyStraight && km > 0.3 ? `<span class="tag">${Math.round(mk * 100)} % markierte Wanderwege</span>` : ''}
+        ${anyAlt ? '<span class="tag orange">Schwierigkeit nicht bekannt</span>' : anyStraight && PL.segs.every((s) => s.straight) ? '<span class="tag">Schwierigkeit unbekannt (gerade Linie)</span>' : `<span class="tag ${T >= 4 ? 'red' : T === 3 ? 'orange' : 'green'}">Schwierigkeit bis T${T}${T === 1 ? ' (Wanderweg)' : T <= 3 ? ' (Bergweg)' : ' (Alpinweg)'}${anyStraight ? ', ohne gerade Abschnitte' : ''}</span>`}
+        ${!anyStraight && !anyAlt && km > 0.3 ? `<span class="tag">${Math.round(mk * 100)} % markierte Wanderwege</span>` : ''}
       </div>
       ${T >= 4 ? `<div class="notice warn" style="margin-top:8px">${AP.ic('alert')}<span>Abschnitte im Alpinbereich (T${T}). Nur mit Erfahrung, Trittsicherheit und guter Ausrüstung. Setze einen Zwischenpunkt, um einen leichteren Weg zu erzwingen.</span></div>` : ''}
       ${PL.segs.some((s) => s.ferry > 100) ? `<div class="notice warn" style="margin-top:8px">${AP.ic('alert')}<span><b>Diese Route führt mit dem Schiff über den See.</b> Prüfe den Fahrplan, oder setze einen Zwischenpunkt am Ufer, damit der Weg zu Fuss herumführt.</span></div>` : ''}
-      ${PL.segs.some((s) => s.failed) ? `<button type="button" class="btn sm block" id="plRetry" style="margin-top:8px">${AP.ic('walk', 16)} Weg nochmals suchen</button>` : ''}
+      ${anyAlt ? `<div class="notice info" style="margin-top:8px">${AP.ic('info')}<span><b>Der Weg stammt vom Ersatzdienst,</b> weil der Wanderweg-Dienst gerade nicht antwortet. Er folgt echten Fusswegen, aber wie schwierig sie sind, ist nicht bekannt. Schau auf der Karte nach, ob der Weg gelb oder weiss-rot-weiss markiert ist.</span></div>` : ''}
+      ${PL.segs.some((s) => s.failed || s.alt) ? `<button type="button" class="btn sm block" id="plRetry" style="margin-top:8px">${AP.ic('walk', 16)} Weg nochmals suchen</button>` : ''}
       ${winter && T >= 2 ? `<div class="notice ${T >= 3 ? 'danger' : 'warn'}" style="margin-top:8px">${AP.ic('snow')}<span><b>Winter:</b> Die Route führt über Sommer-Bergwege (bis T${T}). Diese sind im Winter meist verschneit, nicht markiert und können lawinengefährdet sein. Besser signalisierte Winterwander- oder Schneeschuhwege wählen (Karte, Ebenen) und das Lawinenbulletin prüfen.</span></div>` : ''}
       ${anyStraight ? `<div class="notice ${PL.mode !== 'line' ? 'danger' : 'info'}" style="margin-top:8px">${AP.ic(PL.mode !== 'line' ? 'alert' : 'ruler')}<span>${PL.mode !== 'line' ? '<b>Teilweise gerade Linie: dort gibt es keinen Wanderweg.</b> Im Gebirge kann das über Fels, Gletscher oder Abgründe führen. Das ist keine begehbare Route; Hochtouren nur mit Erfahrung, Seil oder Bergführer.' : 'Gerade Linien: dort ist kein Weg bekannt. Gelände selbst prüfen.'}</span></div>` : ''}
       ${T >= 5 || (PL.maxEle || 0) >= 3000 ? `<div class="notice danger" style="margin-top:8px">${AP.ic('alert')}<span><b>Hochalpin.</b> ${T >= 5 ? `Abschnitte T${T}: weglos, Kletterstellen oder Gletscher möglich.` : 'Über 3000 m: Gletscher, Spalten und Kälte möglich.'} Keine Wanderung, nur mit alpiner Erfahrung oder Bergführer.</span></div>` : ''}`;
-    const rb = AP.$('#plRetry', box); if (rb) rb.onclick = () => { rb.disabled = true; rb.textContent = 'Weg wird gesucht …'; rebuild(); };
+    const rb = AP.$('#plRetry', box); if (rb) rb.onclick = () => { slowAt = 0; rb.disabled = true; rb.textContent = 'Weg wird gesucht …'; rebuild(); };
     const gone = () => my !== profTok || !el || !AP.$('#plUp', el);
     try {
       const prof = await AP.tour.profile(c);
@@ -270,10 +295,12 @@
     const o = AP.home(), ss = PL.ss, es = PL.es;
     const stale = () => !box.isConnected || PL.ss !== ss;
     const day = AP.discover?.date ? AP.discover.date() : new Date();
-    let time = AP.discover?.depTime?.() || '07:30';
+    // gleiche Rechnung wie auf der Tour-Seite: lange Touren früh, kurze gemütlich
+    const lp = lastProf || { min: 180 }, due = (d) => AP.dayplan.leave({ min: lp.min, kind: 'hike' }, AP.isoDate(d), AP.discover.estOev(o || { ll: ss.ll }, { s: ss.ll }));
+    let time = due(day);
     const now = new Date();
     let note = '';
-    if (day.toDateString() === now.toDateString() && now.getHours() >= 14) { day.setDate(day.getDate() + 1); time = AP.discover?.depTime?.() || '07:30'; note = 'Für heute ist es zu spät. '; }
+    if (day.toDateString() === now.toDateString() && now.getHours() >= 14) { day.setDate(day.getDate() + 1); time = due(day); note = 'Für heute ist es zu spät. '; }
     else if (day.toDateString() === now.toDateString() && time < AP.fmtTime(now)) time = AP.fmtTime(now);
     const date = AP.isoDate(day);
     box.innerHTML = `<div class="label">Anreise und Rückreise</div><div class="card"><p class="muted" style="margin:0">Verbindungen werden gesucht…</p></div>`;
@@ -491,7 +518,7 @@
       lkm: pr.km + pr.up / 100 + pr.dn / 150
     };
     if (PL.ss) { t.ss = { ...PL.ss, d: Math.round(AP.dist(c[0], PL.ss.ll)) }; t.es = { ...PL.es, d: Math.round(AP.dist(c[c.length - 1], PL.es.ll)) }; const same = (n) => PL.toName && String(n).replace(/[,(].*/, '').trim() === PL.toName; t.fromTo = `${same(PL.ss.name) ? '' : PL.ss.name + ' → '}${PL.toName || 'Ziel'}${same(PL.es.name) && PL.es.id !== PL.ss.id ? '' : PL.es.id === PL.ss.id ? (shape === 'back' ? ' und zurück' : ' (Rundtour)') : ' → ' + PL.es.name}`; t.loop = PL.es.id === PL.ss.id && shape === 'loop'; t.back = PL.es.id === PL.ss.id && shape !== 'loop'; }
-    { const TT = Math.max(1, ...PL.segs.filter((s) => !s.straight).map((s) => s.T || 1)); if (!PL.segs.every((s) => s.straight)) t.tech = 'T' + TT; }
+    { const TT = Math.max(1, ...PL.segs.filter((s) => !s.straight).map((s) => s.T || 1)); if (!PL.segs.every((s) => s.straight) && !PL.segs.some((s) => s.alt)) t.tech = 'T' + TT; }
     t.effort = t.lkm < 10 ? 1 : t.lkm < 18 ? 2 : t.lkm < 26 ? 3 : 4;
     t.effortText = ['', 'leicht', 'mittel', 'anstrengend', 'sehr anstrengend'][t.effort];
     t.pts = PL.pts.map((p) => p.slice()); t.toName = PL.toName;

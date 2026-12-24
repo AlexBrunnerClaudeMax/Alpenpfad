@@ -156,7 +156,7 @@
     return `<h3 id="setH">${AP.ic('sliders')} Einstellungen und Hilfe</h3>
       <div class="card">
         <div class="sea-in">${AP.setup.cards('mSeason', 'slim')}</div>
-        ${row('mSetup', 'sliders', 'Einrichtung', 'Startort, Umkreis, Anreise, Abo und Gehtempo')}
+        ${row('mSetup', 'sliders', 'Einrichtung', 'Startort, Können, Anreise, Abo und Gehtempo')}
         ${row('mOrigin', 'home', 'Startort', AP.esc(AP.home()?.name || 'nicht gewählt'))}
         ${row('mAi', 'spark', 'Planungs-KI', ai)}
         ${row('mPhotos', 'camera', 'Fotos und Street View', ph)}

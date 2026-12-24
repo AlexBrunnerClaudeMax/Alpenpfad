@@ -84,6 +84,8 @@
     if (time) q.set('time', time);
     if (arrival) q.set('isArrivalTime', '1');
     const d = await AP.fetchJSON(`${API}/connections?${q}`, { ttl: 5 * 60e3, timeout: 20000 });
+    // Bergbahnen kommen oft ohne Kategorie. Erst mit der Haltestellen-Liste ist klar, dass es eine Bahn mit eigenem Preis ist.
+    if (!AP.map.stopKinds && (d.connections || []).some((c) => (c.sections || []).some((x) => x.journey && !x.journey.category))) await AP.map.loadStops?.().catch(() => {});
     const all = (d.connections || []).map(T.summarize);
     // Die API liefert auch Verbindungen kurz VOR der gewünschten Zeit: die nie vorschlagen (sonst fährt der Zug weg, bevor man da ist)
     if (!arrival && date && time) {

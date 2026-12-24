@@ -5,7 +5,7 @@
   // 3.59: Capacitor-App (https://localhost) zählt auch als App: dort gibt es keinen Service Worker
   AP.isNative = !!(window.Capacitor && typeof window.Capacitor.isNativePlatform === 'function' && window.Capacitor.isNativePlatform());
   AP.isApk = AP.isNative || location.host === 'appassets.androidplatform.net';
-  AP.VERSION = '3.75.0';
+  AP.VERSION = '3.76.0';
 
   AP.$ = (sel, root = document) => root.querySelector(sel);
   AP.$$ = (sel, root = document) => Array.from(root.querySelectorAll(sel));
@@ -303,7 +303,7 @@
           if (!t || t.length > 46) t = NAMES[v] || 'Details';
           const n = v === 'discover' ? AP.$$('#tlist .tcard[data-key]').length : 0;
           AP.$('#panelPeekT').textContent = t;
-          AP.$('#panelPeekS').textContent = n ? `${n} Vorschläge · antippen für Liste` : 'antippen für Details';
+          AP.$('#panelPeekS').textContent = n ? `${n} Vorschläge · antippen für Liste` : v === 'map' ? 'Kartenbild, Ebenen und Webcams' : 'antippen für Details';
         };
         AP.on('panel', (sn) => { if (sn === 'peek') label(); });
         AP.on('view', () => setTimeout(() => AP.panel.get() === 'peek' && label(), 60));
@@ -351,6 +351,9 @@
     set season(v) { AP.store.set('season', v); document.body.classList.toggle('season-winter', v === 'winter'); document.body.classList.toggle('season-summer', v !== 'winter'); AP.emit('season', v); },
     get tempo() { return AP.store.get('tempo', 1); },
     set tempo(v) { AP.store.set('tempo', v); AP.emit('tempo', v); },
+    // Können: 1 Einsteiger, 2 geübt, 3 erfahren
+    get level() { const l = AP.store.get('level', 2); return l === 1 || l === 3 ? l : 2; },
+    set level(v) { AP.store.set('level', v); AP.emit('level', v); },
     get origin() { return AP.store.get('origin', null); },
     set origin(v) { AP.store.set('origin', v); AP.emit('origin', v); }
   };

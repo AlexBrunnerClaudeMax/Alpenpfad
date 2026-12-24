@@ -27,7 +27,7 @@
   };
   const MIN = 0.45;
   // Kategorien von swisstopo lesbar machen
-  const TYP = [[/Gebaeude( Einzelhaus)?/g, 'Gebäude'], [/Huegel/g, 'Hügel'], [/Uebrige/g, 'Übrige'], [/Oeffentlich/g, 'Öffentlich'], [/Gewaesser/g, 'Gewässer'], [/Huette/g, 'Hütte'], [/Flurname swisstopo/g, 'Flurname'], [/_/g, ' ']];
+  const TYP = [[/Gebaeude( Einzelhaus)?/g, 'Gebäude'], [/Huegel/g, 'Hügel'], [/Uebrige/g, 'Übrige'], [/Oeffentlich/g, 'Öffentlich'], [/Gewaesser/g, 'Gewässer'], [/gewaesser/g, 'gewässer'], [/Huette/g, 'Hütte'], [/Flurname swisstopo/g, 'Flurname'], [/_/g, ' ']];
   const typText = (t) => TYP.reduce((s, [r, v]) => s.replace(r, v), String(t || '')).trim();
   const STATION_WORDS = /\b(bahnhof|bhf|hb|hauptbahnhof|station|haltestelle|bushaltestelle|bus|tram|gare|stazione)\b/i;
   const tourSub = (t) => `${t.own ? 'Eigene Route' : t.kind === 'skitour' ? 'Skitour' : t.kind === 'snowshoe' ? 'Schneeschuh' : t.kind === 'winterhike' ? 'Winterwandern' : 'Wanderung'} · ${AP.fmtMin(AP.data.time(t))}${t.loop ? ' · Rundtour' : ''}${t.fromTo && !t.own && t.fromTo.length < 60 ? ' · ' + t.fromTo : ''}`;
@@ -39,7 +39,7 @@
     // Andere Saison und Skitouren im Hintergrund nachladen (höchstens kurz darauf warten)
     const allP = stationsOnly ? null : Promise.race([AP.data.all.catch(() => null), new Promise((r) => setTimeout(r, 2500))]);
     const [geo, st] = await Promise.all([
-      stationsOnly ? [] : AP.fetchJSON(`https://api3.geo.admin.ch/rest/services/api/SearchServer?type=locations&sr=4326&limit=12&lang=de&searchText=${encodeURIComponent(q)}`, { ttl: 36e5, timeout: 8000 }).then((d) => d.results || []).catch(() => []),
+      stationsOnly ? [] : AP.fetchJSON(`https://api3.geo.admin.ch/rest/services/api/SearchServer?type=locations&sr=4326&limit=25&lang=de&searchText=${encodeURIComponent(q)}`, { ttl: 36e5, timeout: 8000 }).then((d) => d.results || []).catch(() => []),
       AP.fetchJSON(`https://transport.opendata.ch/v1/locations?type=station&query=${encodeURIComponent(q)}`, { ttl: 36e5, timeout: 8000 }).then((d) => d.stations || []).catch(() => []),
       allP
     ]);
@@ -88,12 +88,14 @@
         .filter((s) => (s.n === k || s.n.startsWith(k + ' ') || s.n.startsWith(k + ',') || s.n.startsWith(k + '-')) && AP.dist(s.ll, p.ll) < 15000).sort((a, b) => rk(b.n) + b.ic - rk(a.n) - a.ic)[0];
       if (c && rk(c.n)) { p.ll = c.ll; p.core = true; }
     });
+    // «Basel (BL)» ist eine Siedlung am Stadtrand: heisst eine Gemeinde daneben gleich, zählt die Gemeinde
+    for (let i = places.length - 1; i >= 0; i--) { const p = places[i]; if (p.settle && places.some((g) => g.origin === 'gg25' && g.kt !== p.kt && norm(g.name) === norm(p.name) && AP.dist(g.ll, p.ll) < 9000)) places.splice(i, 1); }
     const settled = new Set(places.filter((p) => p.settle).map((p) => norm(p.name) + '|' + p.kt));
     const seenP = new Set(local.filter((x) => x.kind === 'sight').map((x) => norm(x.name)));
     let flur = 0, haus = 0, adr = 0;
     const huts = local.filter((x) => x.kind === 'hut').sort((a, b) => b.sc - a.sc).slice(0, 4);
     // Anlagen, die niemand für einen Ausflug sucht
-    const TECH = /abwasser|heliport|deponie|kehricht|umspann|unterwerk|kraftwerk|areal|gefängnis|friedhof|staudamm|staumauer|schiessanlage/i;
+    const TECH = /ausfahrt|bezirk|abwasser|heliport|deponie|kehricht|umspann|unterwerk|kraftwerk|areal|gefängnis|friedhof|staudamm|staumauer|schiessanlage/i;
     const hasNum = /\d/.test(q);
     const placesF = places.filter((p) => {
       const k = norm(p.name);
@@ -108,7 +110,8 @@
       if (seenP.has(k + '|' + p.cat + '|' + p.kt) || seenP.has(id)) return false;
       seenP.add(k + '|' + p.cat + '|' + p.kt); seenP.add(id);
       return true;
-    }).map((p) => ({ ...p, sc: p.sc + (p.settle ? (p.main ? 0.08 : 0.04) : p.origin === 'gg25' ? 0.03 : p.origin === 'address' || p.cat === 'Gebäude' ? -0.08 : /^(Flurname|Hügel)/.test(p.cat) ? -0.16 : /gipfel/i.test(p.cat) && (p.sc >= 1 || /Alpiner|Haupt/.test(p.cat)) ? 0.1 : 0) }))
+    // Bekannte Ausflugsziele erkennt man daran, dass dort viele Touren starten: «Grindel» soll auch Grindelwald zeigen
+    }).map((p) => { const n = p.sc >= 0.8 && (p.settle || p.origin === 'gg25') && q.length > 3 ? AP.data.tours.reduce((k, t) => k + (t.s && Math.abs(t.s[1] - p.ll[1]) < 0.04 && Math.abs(t.s[0] - p.ll[0]) < 0.055 ? 1 : 0), 0) : 0; return { ...p, sc: p.sc + 0.09 * Math.min(1, n / 12) }; }).map((p) => ({ ...p, sc: p.sc + (p.settle ? (p.main ? 0.08 : 0.04) : p.origin === 'gg25' ? 0.03 : p.origin === 'address' || p.cat === 'Gebäude' ? -0.08 : /^(Flurname|Hügel)/.test(p.cat) ? -0.16 : /gipfel/i.test(p.cat) && (p.sc >= 1 || /Alpiner|Haupt/.test(p.cat)) ? 0.1 : 0) }))
       .sort((a, b) => b.sc - a.sc);
     const sights = local.filter((x) => x.kind === 'sight').sort((a, b) => b.sc - a.sc).slice(0, 3);
     const skis = local.filter((x) => x.kind === 'ski').sort((a, b) => b.sc - a.sc).slice(0, 2);
@@ -117,15 +120,25 @@
     const stFirst = stationQ || (stations[0] && stations[0].sc >= 0.92 && stations[0].sc >= (placesF[0]?.sc || 0));
     // Skigebiete gleich nach dem besten Ort (Ort «Zermatt» zuerst, dann Skigebiet «Zermatt – Matterhorn Ski Paradise»)
     // Sehenswürdigkeiten nur vor den Ort, wenn ihr Name mindestens so gut passt («Grindelwald» = Dorf, nicht Gletscherschlucht)
-    const sp = [...sights.map((x) => ({ ...x, sc: x.sc + 0.05 })), ...huts, ...placesF.slice(0, 5)].sort((a, b) => b.sc - a.sc);
+    // Bekannte Orte mit Bahnhof, die swisstopo beim Tippen noch nicht liefert («Wil» = Wil SG, «Grindel» = Grindelwald)
+const bare = (n) => n.replace(/ (SBB|HB|[A-Z]{2})$/, ''), rails = q.length < 3 ? [] : st.filter((x) => /^85/.test(x.id || '') && x.icon === 'train' && x.coordinate?.x && !/,/.test(x.name) && S.score(q, bare(x.name)) >= 0.9).map((x) => ({ kind: 'station', name: x.name, sub: 'Bahnhof', id: x.id, icon: x.icon, ll: [x.coordinate.y, x.coordinate.x], sc: S.score(q, bare(x.name)) }))
+      .sort((a, b) => b.sc - a.sc || a.name.length - b.name.length);
+    const r0 = rails[0], town = r0 && placesF.find((p) => (p.settle || p.origin === 'gg25') && AP.dist(p.ll, r0.ll) < 6000 && norm(p.name) === norm(bare(r0.name)));
+    if (town) { town.sc = Math.max(town.sc, r0.sc + 0.14); placesF.sort((a, b) => b.sc - a.sc); }
+    const rail = r0 && !town ? r0 : null;
+    const sp = [...(rail ? [{ ...rail, sc: rail.sc + 0.14 }] : []), ...sights.map((x) => ({ ...x, sc: x.sc + 0.05 })), ...huts, ...placesF.slice(0, 5)].sort((a, b) => b.sc - a.sc);
     // Passt etwas sehr gut, fallen die nur entfernt ähnlichen Haltestellen weg («Jungfraujoch» ohne «Lyss, Jungfrauweg»)
     const bestSc = Math.max(0, ...stations.map((s) => s.sc), ...sp.map((s) => s.sc));
     const stF = bestSc >= 0.9 ? stations.filter((s) => s.sc >= 0.7) : stations;
-    const head = stFirst ? [...stF.slice(0, 4), ...sp] : [...sp, ...stF.slice(0, 4)];
+    const rest = stF.filter((s) => s.id !== rail?.id).slice(0, 4), head = stFirst ? [...stF.slice(0, 4), ...sp.filter((s) => s.id !== rail?.id || s.kind !== 'station')] : [...sp, ...rest];
+    // Der grosse Ort zum angefangenen Namen steht immer unter den ersten zwei
+    const hi = r0 ? head.findIndex((x) => /^(place|station)$/.test(x.kind) && norm(bare(x.name)) === norm(bare(r0.name)) && AP.dist(x.ll, r0.ll) < 6000) : -1;
+    if (hi > 1) head.splice(1, 0, head.splice(hi, 1)[0]);
+    const lead = hi > 0 ? 2 : 1;
     // Touren, deren Name genau passt, gleich nach dem besten Treffer (nicht ganz unten)
     const strongT = tours.filter((t) => t.sc >= 0.9), weakT = tours.filter((t) => t.sc < 0.9);
     // höchstens drei davon, sonst verdrängen sie Orte und Haltestellen
-    return [...head.slice(0, 1), ...skis, ...strongT.slice(0, 3), ...head.slice(1), ...strongT.slice(3), ...weakT];
+    return [...head.slice(0, lead), ...skis, ...strongT.slice(0, 3), ...head.slice(lead), ...strongT.slice(3), ...weakT];
   };
 
   const ICON = { hut: 'home', sight: 'star', tour: 'route', place: 'pin', station: 'train', ski: 'ski' };

@@ -76,12 +76,15 @@
     const done = new Set(plan.packed || []);
     const groups = {};
     plan.items.forEach((it, i) => (groups[it.group] = groups[it.group] || []).push({ ...it, i }));
+    // offen bleibt, was man gerade offen hat; beim ersten Mal die erste Gruppe, in der noch etwas fehlt
+    const was = AP.$$('.pack-grp', box), open = new Set(was.length ? was.filter((d) => d.open).map((d) => d.dataset.g) : [(Object.entries(groups).find(([, l]) => l.some((it) => !done.has(it.i))) || [])[0]]);
+    if (AP.$('#packAdd', box) && groups.Eigene) open.add('Eigene');
     const pct = plan.items.length ? Math.round((done.size / plan.items.length) * 100) : 0;
     box.innerHTML = `
       <div class="row" style="justify-content:space-between;margin-bottom:6px"><b>${done.size} von ${plan.items.length} gepackt</b><span class="muted num">${pct} %</span></div>
       <div class="progress"><i style="width:${pct}%"></i></div>
-      ${Object.entries(groups).map(([g, list]) => `<div class="label">${AP.esc(g)}</div><div class="card" style="padding:4px 14px">${list.map((it) => `
-        <div class="pack-row"><label class="pack-item ${done.has(it.i) ? 'done' : ''}"><input type="checkbox" data-i="${it.i}" ${done.has(it.i) ? 'checked' : ''}><span>${AP.esc(it.name)}${it.why ? `<br><em>${AP.esc(it.why)}</em>` : ''}</span></label>${it.own ? `<button class="pack-del" type="button" data-del="${it.i}" aria-label="${AP.esc(it.name)} entfernen">${AP.ic('close', 16)}</button>` : ''}</div>`).join('')}</div>`).join('')}
+      ${Object.entries(groups).map(([g, list]) => { const n = list.filter((it) => done.has(it.i)).length, full = n === list.length; return `<details class="pack-grp ${full ? 'full' : ''}" data-g="${AP.esc(g)}" ${open.has(g) ? 'open' : ''}><summary><b class="grow">${AP.esc(g)}</b><span class="num">${full ? AP.ic('check', 16) : ''}${n} von ${list.length}</span>${AP.ic('next', 15)}</summary>${list.map((it) => `
+        <div class="pack-row"><label class="pack-item ${done.has(it.i) ? 'done' : ''}"><input type="checkbox" data-i="${it.i}" ${done.has(it.i) ? 'checked' : ''}><span>${AP.esc(it.name)}${it.why ? `<br><em>${AP.esc(it.why)}</em>` : ''}</span></label>${it.own ? `<button class="pack-del" type="button" data-del="${it.i}" aria-label="${AP.esc(it.name)} entfernen">${AP.ic('close', 16)}</button>` : ''}</div>`).join('')}</details>`; }).join('')}
       <div class="row pack-add" style="gap:8px;margin-top:12px"><input class="search grow" id="packAdd" placeholder="Eigenen Gegenstand hinzufügen" aria-label="Eigenen Gegenstand hinzufügen"><button class="btn" id="packAddBtn" aria-label="Hinzufügen">${AP.ic('plus', 18)}</button></div>`;
     AP.$$('input[type=checkbox]', box).forEach((c) => (c.onchange = () => {
       const i = +c.dataset.i;

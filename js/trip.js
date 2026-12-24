@@ -84,6 +84,14 @@
 
   // Wetter am gewählten Tag für eine Tour, kurz. Leer, wenn die Prognose fehlt.
   TR.wxFor = (t, iso = TR.get().iso) => { const w = AP.where.day(AP.where.ofTour(t), iso); return w ? `<span class="tw" title="Wetter im Gebiet ${AP.esc(TR.when(iso))}">${AP.wxIcon(w.code, 'wxi sm')}${w.wet ? w.txt : AP.where.hrs(w.sun)}</span>` : ''; };
+  // Schönster Tag der nächsten Woche für eine Tour, mit Sonne oder Regen. Kein guter Tag: das ehrlich sagen.
+  TR.bestFor = (t) => {
+    const W = AP.where, id = W.ofTour(t); let b = null;
+    for (let i = new Date().getHours() < 10 ? 0 : 1; i < 7; i++) { const d = new Date(); d.setHours(12, 0, 0, 0); d.setDate(d.getDate() + i); const w = W.day(id, AP.isoDate(d)); if (w && (!b || w.score > b.w.score + 4)) b = { i, d, w }; }
+    if (!b) return '';
+    const n = b.i === 0 ? 'Heute' : b.i === 1 ? 'Morgen' : b.d.toLocaleDateString('de-CH', { weekday: 'short' }).replace('.', '');
+    return `<span class="tw best" title="Schönster Tag der nächsten Woche">${AP.wxIcon(b.w.code, 'wxi sm')}<span><b>${n}</b><small>${b.w.wet ? AP.esc(b.w.txt) : W.hrs(b.w.sun)}</small></span></span>`;
+  };
   // Geplante Tour, solange sie noch vor einem liegt
   TR.nextHtml = () => {
     const pl = AP.mytour.get(); if (!pl?.date || off(pl.date) < 0) return '';

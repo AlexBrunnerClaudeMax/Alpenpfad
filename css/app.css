@@ -3338,3 +3338,33 @@ body.season-winter .panel .season-seg button.on { background: #2563C9 !important
 .su-qr { display: block; width: 100%; max-width: 210px; margin: 8px auto; border-radius: 10px; }
 @media (max-width: 420px) { .searchbar input::placeholder { font-size: 14px; } .sb-season { padding: 0 9px 0 7px; } }
 @media (max-height: 620px) { .setup .sea-card { height: 104px; } }
+
+/* ---------- 3.76: kürzere Trefferkarten, Tagesplan ---------- */
+#tlist .tcard[data-key] > .t-ov.t-way { grid-template-columns: 1fr 1fr; gap: 8px; padding: 10px; }
+#tlist .t-way .tw-r { padding: 8px 9px; border-radius: 13px; background: color-mix(in srgb, var(--accent) 5%, #fff); }
+#tlist .t-way .tw-r.full, #tlist .t-way .tw-r:only-child { grid-column: 1 / -1; }
+#tlist .t-way .tw-r.lift { background: #F7F3FF; } #tlist .t-way .tw-r.warn { background: #FFF7E8; }
+.dp-step { display: flex; align-items: center; gap: 8px; margin: 2px 0 12px; padding: 6px; border-radius: 15px; background: color-mix(in srgb, var(--accent) 7%, #fff); }
+.dp-step button { flex: none; min-height: 44px; padding: 0 12px; border-radius: 11px; display: inline-flex; align-items: center; gap: 4px; font-size: 13.5px; font-weight: 700; color: var(--accent); background: #fff; box-shadow: 0 1px 3px rgba(16, 32, 26, .12); }
+.dp-step button:disabled { opacity: .45; } .dp-step > span { flex: 1; min-width: 0; text-align: center; font-size: 12.5px; line-height: 1.25; color: var(--ink-2); } .dp-step > span b { display: block; font-size: 17px; color: var(--ink); }
+.tflow.timed .fl { grid-template-columns: 42px 30px 1fr; } .tflow.timed .fl:not(:last-child)::before { left: 66px; }
+.tflow .fl > time { padding-top: 6px; font-size: 13.5px; font-weight: 750; font-variant-numeric: tabular-nums; color: var(--ink); }
+.dp-foot { display: flex; gap: 9px; align-items: flex-start; margin: 10px 0 0; padding: 10px 11px; border-radius: 13px; font-size: 13.5px; line-height: 1.4; color: #14532D; background: #E9F6EE; } .dp-foot .ic { flex: none; margin-top: 1px; }
+.dp-foot.y { color: #7A4A00; background: #FFF4DC; } .dp-foot.r { color: #8F1D1D; background: #FDECEC; }
+.dp-bar { margin-top: 12px; } .dp-line { position: relative; height: 12px; border-radius: 99px; background: #D5DCE8; overflow: hidden; }
+.dp-line i { position: absolute; top: 0; bottom: 0; } .dp-line .lt { background: #FFE9AE; } .dp-line .tr { top: 3px; bottom: 3px; border-radius: 9px; background: #64748B; } .dp-line .wk { top: 2px; bottom: 2px; border-radius: 9px; background: var(--accent); }
+.dp-line u { position: absolute; top: 2px; bottom: 2px; width: 3px; margin-left: -1px; background: #fff; }
+.dp-pts { display: flex; justify-content: space-between; gap: 4px; margin-top: 7px; } .dp-pts span { min-width: 0; text-align: center; } .dp-pts span:first-child { text-align: left; } .dp-pts span:last-child { text-align: right; }
+.dp-pts b { display: block; font-size: 13.5px; } .dp-pts small { font-size: 11.5px; color: var(--ink-2); }
+.tg-g > :last-child:nth-child(odd) { grid-column: 1 / -1; }
+#tlist .t-way .tw-r { grid-template-columns: 22px minmax(0, 1fr); gap: 7px; font-size: 12.8px; } #tlist .t-way .tw-r > .ic { width: 22px !important; height: 22px !important; padding: 4px; border-radius: 7px; } #tlist .t-way .tw-r small { font-size: 11.8px; }
+.mt-bar { margin-top: 10px; padding: 4px 14px 14px; } .mt-bar:empty { display: none; }
+.mt-fold { margin-top: 18px; } .mt-fold > summary { display: flex; align-items: center; gap: 10px; min-height: 52px; padding: 0 14px; border-radius: 18px; font-weight: 700; background: #fff; border: 1px solid var(--line); cursor: pointer; list-style: none; } .mt-fold > summary::-webkit-details-marker, .pack-grp > summary::-webkit-details-marker { display: none; }
+.mt-fold[open] > summary > .ic:last-child, .pack-grp[open] > summary > .ic:last-child { transform: rotate(90deg); } .mt-fold > summary > .ic:last-child, .pack-grp > summary > .ic:last-child { transition: transform .18s; }
+.pack-grp { margin-top: 8px; padding: 0 14px; border-radius: 18px; background: #fff; border: 1px solid var(--line); } .pack-grp > summary { display: flex; align-items: center; gap: 8px; min-height: 50px; cursor: pointer; list-style: none; } .pack-grp > summary span { display: inline-flex; align-items: center; gap: 4px; font-size: 13px; color: var(--ink-2); } .pack-grp.full > summary span { color: #15803D; font-weight: 700; }
+.tw.best { display: inline-flex; align-items: center; gap: 5px; text-align: left; } .tw.best b { display: block; font-size: 13px; line-height: 1.2; } .tw.best small { font-size: 11.5px; line-height: 1.2; color: var(--ink-2); }
+#tCostCard { margin-top: 10px; }
+.lvl-hint { margin: 4px 2px 6px; font-size: 13px; }
+@media (max-width: 480px) { #mtFavs .fav-row .li-ic { display: none; } #mtFavs .fav-row .list-item > .ic:last-child { display: none; } }
+/* Einrichtung am Laptop: ganze Fläche abdunkeln, die Leiste mit dem Notruf bleibt darüber */
+@media (min-width: 860px) { .intro { inset: 0; } body:has(.intro) .tabbar { z-index: 1200 !important; } }

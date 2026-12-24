@@ -142,7 +142,7 @@
       if (!o) throw new Error('Kein Startort gesetzt. Frag den Nutzer, wo er startet, und nimm dann connections.');
       const date = i.date || AP.trip.get().iso, one = !AP.tour.endsAtStart(t), hm = (x) => (x ? String(x).slice(11, 16) : null);
       await AP.tour.stops(t);
-      const [tr, rd] = await Promise.all([t.ss && t.es ? AP.tour.trip(t, o, date, i.time || '07:30') : null, C.roads(o.ll, [t.s]).then((x) => x[0]).catch(() => null)]);
+      const [tr, rd] = await Promise.all([t.ss && t.es ? AP.tour.trip(t, o, date, i.time || AP.dayplan.leave(t, date, AP.discover.estOev(o, t))) : null, C.roads(o.ll, [t.s]).then((x) => x[0]).catch(() => null)]);
       const out = { tour: t.name, datum: date, routenart: C.shape(t).k, startort: o.name };
       if (tr?.first) {
         const b = tr.back[0] || null, s = C.sum(tr.first, b, date, one, i.ticket), con = (c) => ({ ab: hm(c.dep), an: hm(c.arr), dauer_min: c.min, umsteigen: c.transfers, linien: c.prods.map((p) => p.label).join(' → '), von: c.from, nach: c.to });
@@ -374,7 +374,7 @@
     const favs = AP.mytour.favs().slice(0, 6).map((k) => AP.data.get(k)).filter(Boolean).map((x) => `${x.name} (${x.key})`);
     const days = Array.from({ length: 8 }, (_, i) => { const d = new Date(); d.setDate(d.getDate() + i); return `${d.toLocaleDateString('de-CH', { weekday: 'short' })} ${AP.isoDate(d)}`; }).join(', ');
     return [`Heute: ${new Date().toLocaleDateString('de-CH', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })}, ${AP.fmtTime(new Date())} Uhr. Nächste Tage: ${days}`,
-      `Saison in der App: ${AP.settings.season === 'winter' ? 'Winter' : 'Sommer'}`, o ? `Startort: ${o.name}` : 'Kein Startort gesetzt', `Plan in «Entdecken»: ${AP.trip.text(p)} (${p.iso})`,
+      `Saison in der App: ${AP.settings.season === 'winter' ? 'Winter' : 'Sommer'}`, `Können: ${AP.dayplan.LEVEL.find((x) => x[0] === AP.settings.level)[1]} (schlag nichts vor, was klar darüber liegt, ausser es wird verlangt)`, o ? `Startort: ${o.name}` : 'Kein Startort gesetzt', `Plan in «Entdecken»: ${AP.trip.text(p)} (${p.iso})`,
       me ? `GPS-Standort bekannt: ${me[1].toFixed(2)}, ${me[0].toFixed(2)}` : '', `Billett: ${{ voll: 'ohne Abo', halb: 'Halbtax', ga: 'GA' }[AP.cost.abo()]}`, AP.settings.tempo !== 1 ? `Gehtempo: Faktor ${AP.settings.tempo} zur Normzeit` : '',
       t ? `Gerade offen, mit «diese Tour» ist sie gemeint: ${t.name} (${t.key})` : '', mt ? `Gewählte Tour unter «Meine»: ${mt.name} (${mt.key})${my.date ? ' am ' + my.date : ''}` : '', favs.length ? `Merkliste: ${favs.join('; ')}` : ''].filter(Boolean).join('\n');
   }

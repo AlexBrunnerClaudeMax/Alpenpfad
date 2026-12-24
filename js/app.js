@@ -14,7 +14,8 @@
     discover: { tab: 'discover', snap: 'half', render: (el, p) => AP.discover.render(el, p) },
     tour: { tab: null, snap: 'half', render: (el, p) => AP.tour.render(el, p) },
     mytour: { tab: 'mytour', snap: 'half', render: (el) => AP.mytour.render(el) },
-    map: { tab: 'map', snap: 'half', render: (el) => AP.more.mapView(el) },
+    // Karte: am Handy zuerst die Karte sehen, die Ebenen kommen mit einem Tipp
+    map: { tab: 'map', snap: 'peek', render: (el) => AP.more.mapView(el) },
     more: { tab: 'mytour', snap: 'full', render: (el) => AP.mytour.render(el) },
     radar: { tab: 'weather', snap: 'peek', render: (el) => AP.more.radarView(el) },
     avalanche: { tab: 'weather', snap: 'half', render: (el) => AP.avalanche.view(el) },
@@ -352,7 +353,7 @@
       if (t === A.tab && A.view === t) {
         if (!AP.wide()) {
           const sn = AP.panel.get();
-          AP.panel.set(sn === 'hidden' || sn === 'peek' ? (VIEWS[t]?.snap || 'half') : 'hidden');
+          AP.panel.set(sn === 'hidden' || sn === 'peek' ? 'half' : 'hidden');
         } else {
           document.body.classList.toggle('map-free');
           setTimeout(() => AP.map.gl?.resize?.(), 240);

@@ -95,10 +95,7 @@
     "name": "Bachalpsee",
     "cat": "see",
     "region": "Berner Oberland",
-    "ll": [
-      8.0233,
-      46.6696
-    ],
+    "ll": [8.0213,46.6695],
     "season": "sommer",
     "desc": "Bergsee mit Spiegelbild von Schreckhorn und Finsteraarhorn, 1 h ab First. Einer der schönsten Fotospots der Schweiz.",
     "rank": 1
@@ -342,10 +339,7 @@
     "name": "Engstligenfälle",
     "cat": "wasser",
     "region": "Berner Oberland",
-    "ll": [
-      7.5639,
-      46.437
-    ],
+    "ll": [7.566,46.4543],
     "season": "sommer",
     "desc": "Einer der höchsten Wasserfälle der Schweiz bei Adelboden. Seilbahn auf die Engstligenalp.",
     "rank": 2
@@ -394,10 +388,7 @@
     "name": "Glacier 3000 Peak Walk",
     "cat": "aussicht",
     "region": "Berner Oberland",
-    "ll": [
-      7.203,
-      46.329
-    ],
+    "ll": [7.2031,46.327],
     "season": "alle",
     "desc": "Hängebrücke zwischen zwei Gipfeln auf 3000 m. Bus ab Gstaad oder Les Diablerets zum Col du Pillon.",
     "rank": 2
@@ -446,10 +437,7 @@
     "name": "Stoos Fronalpstock",
     "cat": "aussicht",
     "region": "Zentralschweiz",
-    "ll": [
-      8.64649,
-      46.97324
-    ],
+    "ll": [8.6378,46.9692],
     "season": "alle",
     "desc": "Steilste Standseilbahn der Welt zum autofreien Stoos. Gratwanderung Klingenstock–Fronalpstock.",
     "rank": 2
@@ -459,10 +447,7 @@
     "name": "Titlis Cliff Walk",
     "cat": "aussicht",
     "region": "Zentralschweiz",
-    "ll": [
-      8.43781,
-      46.77203
-    ],
+    "ll": [8.4259,46.7702],
     "season": "alle",
     "desc": "Gletscher und höchste Hängebrücke Europas auf 3000 m ab Engelberg.",
     "rank": 2
@@ -1135,10 +1120,7 @@
     "name": "Höllgrotten Baar",
     "cat": "speziell",
     "region": "Zentralschweiz",
-    "ll": [
-      8.5553,
-      47.1869
-    ],
+    "ll": [8.5573,47.1859],
     "season": "sommer",
     "desc": "Weltweit einzigartige Tropfsteinhöhlen im Lorzentobel mit beleuchteten Seen und bizarren Sinterformen.",
     "rank": 2
@@ -1148,10 +1130,7 @@
     "name": "Stellisee (Matterhorn-Spiegelung)",
     "cat": "see",
     "region": "Wallis",
-    "ll": [
-      7.7875,
-      46.0138
-    ],
+    "ll": [7.8003,46.0134],
     "season": "sommer",
     "desc": "Berühmter Bergsee auf dem 5-Seenweg ob Zermatt, in dem sich das Matterhorn perfekt spiegelt.",
     "rank": 1
@@ -1161,10 +1140,7 @@
     "name": "Crestasee",
     "cat": "see",
     "region": "Graubünden",
-    "ll": [
-      9.3199,
-      46.8266
-    ],
+    "ll": [9.3197,46.8334],
     "season": "sommer",
     "desc": "Kristallklarer, smaragdgrüner Waldsee zwischen Flims und Trin – ruhig und märchenhaft.",
     "rank": 1
@@ -1174,10 +1150,7 @@
     "name": "Palpuognasee (Albulapass)",
     "cat": "see",
     "region": "Graubünden",
-    "ll": [
-      9.7789,
-      46.5784
-    ],
+    "ll": [9.7809,46.584],
     "season": "sommer",
     "desc": "Oft als schönster Flecken der Schweiz gewählt: glasklarer Bergsee umgeben von Lärchenwäldern.",
     "rank": 1
@@ -1330,10 +1303,7 @@
     "name": "Twannbachschlucht",
     "cat": "schlucht",
     "region": "Jura",
-    "ll": [
-      7.1524,
-      47.0954
-    ],
+    "ll": [7.1448,47.0988],
     "season": "sommer",
     "desc": "Wilde Jura-Schlucht oberhalb des Bielersees mit Brücken, Wasserfällen und Rebbergen am Ausgang.",
     "rank": 2
@@ -1473,10 +1443,7 @@
     "name": "Moosfluh & Aletschwald",
     "cat": "aussicht",
     "region": "Wallis",
-    "ll": [
-      8.0273,
-      46.3917
-    ],
+    "ll": [8.044,46.3885],
     "season": "alle",
     "desc": "Beeindruckender Aussichtspunkt direkt an der grossen Kurve des Grossen Aletschgletschers.",
     "rank": 1
@@ -1512,10 +1479,7 @@
     "name": "Gastlosen (Dolomiten der Schweiz)",
     "cat": "natur",
     "region": "Freiburg",
-    "ll": [
-      7.2691,
-      46.5917
-    ],
+    "ll": [7.2765,46.58],
     "season": "sommer",
     "desc": "Schroffe Kalkzacken-Kette im Greyerzerland mit grossartiger Rundtour und Felsloch Grossmutterloch.",
     "rank": 2
@@ -1577,10 +1541,7 @@
     "name": "Val Fex (autofrei, Pferdekutschen)",
     "cat": "natur",
     "region": "Graubünden",
-    "ll": [
-      9.7664,
-      46.4044
-    ],
+    "ll": [9.7644,46.4134],
     "season": "alle",
     "desc": "Idyllisches autofreies Hochtal ab Sils Maria mit weissen Gletschern, kleinen Weilern und Pferdekutschen.",
     "rank": 1
