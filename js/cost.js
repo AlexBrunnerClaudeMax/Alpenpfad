@@ -204,17 +204,28 @@
   const rk = (o, p) => o.map((x) => x.toFixed(3)) + '>' + p.map((x) => x.toFixed(4));
   C.road = (o, p) => roads.get(rk(o, p)) || null;
   // viele Ziele in einer Anfrage; Ergebnis: { km, min, off } (off = Meter vom Ziel bis zur nächsten Strasse)
-  // Der Strassendienst ist frei und klein: eine Anfrage nach der andern, bei einem Fehler ein zweiter Versuch
-  let line = Promise.resolve();
-  const polite = (u) => { const r = line.then(() => AP.fetchJSON(u, { ttl: 7 * 864e5, timeout: 12000 }).catch(() => new Promise((ok) => setTimeout(ok, 1500)).then(() => AP.fetchJSON(u, { ttl: 7 * 864e5, timeout: 12000 })))); line = r.catch(() => {}).then(() => new Promise((ok) => setTimeout(ok, 700))); return r; };
+  // Der Strassendienst ist frei und klein: eine Anfrage nach der andern. Was inzwischen dazukommt, geht gesammelt mit der nächsten
+  let wait = [], busy = false;
+  const fetchRoads = async (o, pts) => {
+    const u = `https://routing.openstreetmap.de/routed-car/table/v1/driving/${[o, ...pts].map((p) => p[0].toFixed(5) + ',' + p[1].toFixed(5)).join(';')}?sources=0&annotations=duration,distance`;
+    const get = () => AP.fetchJSON(u, { ttl: 7 * 864e5, timeout: 12000 });
+    const d = await get().catch(() => new Promise((ok) => setTimeout(ok, 1500)).then(get));
+    if (d.code !== 'Ok') throw new Error('Strasse');
+    pts.forEach((p, i) => { const m = d.distances?.[0]?.[i + 1], s = d.durations?.[0]?.[i + 1]; if (m != null && s != null) roads.set(rk(o, p), { km: m / 1000, min: Math.round(s / 60), off: Math.round(d.destinations?.[i + 1]?.distance || 0) }); });
+  };
+  const flush = async () => {
+    if (busy) return; busy = true;
+    while (wait.length) {
+      const o = wait[0].o, k = o.join(), now = [], pts = new Map();
+      wait = wait.filter((w) => { const need = w.pts.filter((p) => !roads.has(rk(o, p)) && !pts.has(rk(o, p))); if (w.o.join() !== k || (pts.size && pts.size + need.length > 60)) return true; need.forEach((p) => pts.set(rk(o, p), p)); now.push(w); return false; });
+      try { if (pts.size) { await fetchRoads(o, [...pts.values()]); } now.forEach((w) => w.ok()); } catch (e) { now.forEach((w) => w.no(e)); }
+      if (wait.length) await new Promise((ok) => setTimeout(ok, 500));
+    }
+    busy = false;
+  };
   C.roads = async (o, pts) => {
     const need = pts.filter((p) => p && !roads.has(rk(o, p))).slice(0, 60);
-    if (need.length) {
-      const u = `https://routing.openstreetmap.de/routed-car/table/v1/driving/${[o, ...need].map((p) => p[0].toFixed(5) + ',' + p[1].toFixed(5)).join(';')}?sources=0&annotations=duration,distance`;
-      const d = await polite(u);
-      if (d.code !== 'Ok') throw new Error('Strasse');
-      need.forEach((p, i) => { const m = d.distances?.[0]?.[i + 1], s = d.durations?.[0]?.[i + 1]; if (m != null && s != null) roads.set(rk(o, p), { km: m / 1000, min: Math.round(s / 60), off: Math.round(d.destinations?.[i + 1]?.distance || 0) }); });
-    }
+    if (need.length) await new Promise((ok, no) => { wait.push({ o, pts: need, ok, no }); setTimeout(flush, 60); });
     return pts.map((p) => (p ? C.road(o, p) : null));
   };
 
