@@ -149,14 +149,14 @@
   /* Einstellungen und Hilfe (unten auf «Meine») */
   MO.settingsHtml = () => {
     const winter = AP.settings.season === 'winter';
-    const ai = AP.ai?.mode?.() === 'claude' ? 'Claude (eigener Schlüssel)' : AP.ai?.mode?.() === 'server' ? 'Claude (eingebaut)' : 'nicht verbunden';
+    const ai = AP.ai?.stateTxt?.() || '';
     const sw = (id, on, t, s) => `<label class="list-item switch-row" style="margin:0;border:0;border-radius:0"><input type="checkbox" id="${id}" ${on ? 'checked' : ''}><span><b>${t}</b><small>${s}</small></span></label>`;
     const ph = AP.street?.gKey?.() ? 'Google Street View eingeschaltet' : 'Panoramax, Wikimedia Commons';
     const row = (id, ic, t, s) => `<button class="list-item" id="${id}"><div class="li-ic">${AP.ic(ic)}</div><div class="grow"><b>${t}</b><small>${s}</small></div>${AP.ic('next', 18)}</button>`;
     return `<h3 id="setH">${AP.ic('sliders')} Einstellungen und Hilfe</h3>
       <div class="card">
         <div class="sea-in">${AP.setup.cards('mSeason', 'slim')}</div>
-        ${row('mSetup', 'sliders', 'Einrichtung', 'Startort, Können, Anreise, Abo und Gehtempo')}
+        ${row('mSetup', 'sliders', 'Einrichtung', AP.esc(AP.setup.brief()))}
         ${row('mOrigin', 'home', 'Startort', AP.esc(AP.home()?.name || 'nicht gewählt'))}
         ${row('mAi', 'spark', 'Planungs-KI', ai)}
         ${row('mPhotos', 'camera', 'Fotos und Street View', ph)}
@@ -164,7 +164,8 @@
         ${sw('mWake', AP.mytour?.wakeOn?.(), 'Display wachhalten', 'Bildschirm bleibt an, solange «Unterwegs» läuft')}
         ${row('mInstall', 'dl', MO.deferred ? 'App jetzt installieren' : 'App aufs Handy', MO.deferred ? 'Ein Klick, dann ist die App auf dem Gerät' : 'QR-Code, Android-APK oder iPhone')}
         ${MO.deferred ? row('mPhone', 'dl', 'App aufs Handy', 'QR-Code, Android-APK oder iPhone') : ''}
-        ${row('mHelp', 'info', 'So funktioniert die App', 'Kurze Einführung')}
+        ${row('mBack', 'share', 'Sichern und übertragen', 'Merkliste und Routen aufs andere Gerät')}
+        ${row('mHelp', 'info', 'Hilfe', 'Fragen und Antworten, kurze Einführung')}
       </div>
       <div class="label">Rechtliches</div>
       <div class="card">
@@ -186,7 +187,8 @@
     on('mPhone', AP.setup.phone);
     const sh = AP.$('#mSharp', el); if (sh) sh.onchange = (e) => { AP.map.setSharp(e.target.checked); AP.toast(e.target.checked ? 'Karte in voller Schärfe' : 'Karte passt die Schärfe automatisch an'); };
     const wk = AP.$('#mWake', el); if (wk) wk.onchange = (e) => AP.mytour.setWake(e.target.checked);
-    on('mHelp', () => MO.intro(true));
+    on('mBack', () => AP.help.backup());
+    on('mHelp', () => AP.help.open());
     AP.$$('[data-legal]', el).forEach((b) => (b.onclick = () => MO.legal(b.dataset.legal)));
   };
   MO.render = (el) => AP.mytour.render(el);
@@ -289,7 +291,7 @@
   window.addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); MO.deferred = e; AP.emit('installable', true); });
   window.addEventListener('appinstalled', () => { MO.deferred = null; AP.toast('All in Alps ist installiert'); });
 
-  MO.help = () => MO.intro(true);
+  MO.help = () => AP.help.open();
 
   MO.legal = (k) => {
     const B = {

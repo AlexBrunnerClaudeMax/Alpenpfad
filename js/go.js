@@ -56,7 +56,7 @@
     const own = AP.store.get('own', []);
     return `<h3 id="mtOwnH">${AP.ic('route')} Meine Routen</h3>
       <div class="card">${own.length ? own.map((t) => AP.discover.rowHtml(t)).join('') : '<p class="muted" style="margin:0 0 8px">Noch keine eigene Route. Plane frei auf der Karte (der Weg folgt den Wanderwegen) oder lade eine GPX-Datei.</p>'}
-      <div class="row" style="gap:8px;margin-top:8px"><button class="btn grow" data-plan>${AP.ic('plus', 18)} Neue Route planen</button><button class="btn grow" data-gpxin>${AP.ic('dl', 18)} GPX importieren</button></div></div>`;
+      <div class="row" style="gap:8px;margin-top:8px"><button class="btn grow" data-plan>${AP.ic('plus', 18)} Neue Route</button><button class="btn grow" data-gpxin>${AP.ic('dl', 18)} GPX laden</button></div></div>`;
   };
   MT.bindOwn = (el) => {
     AP.$$('[data-tour]', el).forEach((b) => (b.onclick = () => AP.data.loadFor(b.dataset.tour).then(() => AP.tour.open(b.dataset.tour))));

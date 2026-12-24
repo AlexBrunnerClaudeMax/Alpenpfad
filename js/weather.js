@@ -593,7 +593,7 @@
         <button class="lg-orb primary" id="rPlay" aria-label="Abspielen">${AP.ic('play', 18)}</button>
         <div class="grow" style="min-width:0">
           <div class="row" style="justify-content:space-between;align-items:center;gap:6px"><span class="rt num" id="rTime"></span><div class="row" style="gap:4px"><button type="button" class="lg-mini" data-rj="0">Jetzt</button><button type="button" class="lg-mini" data-rj="3">+3h</button><button type="button" class="lg-mini" data-rj="12">+12h</button></div></div>
-          <input type="range" class="lg-range" id="rSlider" min="0" max="${R.frames.length - 1}" value="${R.idx}" style="--past:${pct}%">
+          <input type="range" class="lg-range" id="rSlider" aria-label="Zeitpunkt des Regenradars" min="0" max="${R.frames.length - 1}" value="${R.idx}" style="--past:${pct}%">
           <div class="r-axis">${(() => { const N = R.frames.length - 1 || 1; const at = (ms) => { let bi = 0, bd = 1e15; R.frames.forEach((f, i) => { const dd = Math.abs(f.time - ms); if (dd < bd) { bd = dd; bi = i; } }); return (bi / N) * 100; }; const now = Date.now(); const L = []; const jn = at(now); if (nPast && jn > 14) L.push([0, `−${Math.round((now - R.frames[0].time) / 36e5)} h`]); L.push([jn, 'jetzt']); if (R.frames.length > nPast) { L.push([at(now + 12 * 36e5), '+12 h']); L.push([at(now + 24 * 36e5), '+24 h']); L.push([at(now + 48 * 36e5), '+48 h']); } return L.map(([p, t]) => `<span style="left:${p}%">${t}</span>`).join(''); })()}</div>
           <div class="radar-legend"><i style="flex:1;background:#7DD3FC"></i><i style="flex:1;background:#38B6FF"></i><i style="flex:1;background:#1D74F5"></i><i style="flex:1;background:#153E90"></i><i style="flex:1;background:#FACC15"></i><i style="flex:1;background:#F97316"></i><i style="flex:1;background:#DC2626"></i><i style="flex:.9;background:#A21CAF"></i></div>
           <div class="row muted" style="justify-content:space-between;font-size:9.5px;margin-top:2px"><span>schwach</span><span>mässig</span><span>stark</span><span>heftig</span></div>
@@ -675,7 +675,7 @@
         <button class="lg-orb primary" id="cPlay" aria-label="Abspielen">${AP.ic('play', 18)}</button>
         <div class="grow" style="min-width:0">
           <div class="row" style="justify-content:space-between;align-items:center;gap:6px"><span class="rt num" id="cTime"></span><div class="row" style="gap:4px"><button type="button" class="lg-mini" data-cj="0">Jetzt</button><button type="button" class="lg-mini" data-cj="3">+3h</button><button type="button" class="lg-mini" data-cj="12">+12h</button></div></div>
-          <input type="range" class="lg-range" id="cSlider" min="0" max="${Math.max(0, CL.frames.length - 1)}" value="${CL.idx}">
+          <input type="range" class="lg-range" id="cSlider" aria-label="Zeitpunkt der Wolkenprognose" min="0" max="${Math.max(0, CL.frames.length - 1)}" value="${CL.idx}">
           <div class="row muted" style="justify-content:space-between;font-size:10.5px;margin-top:2px"><span>klar</span><span>aufgelockert</span><span>dicht</span>${AP.see.btn()}</div>
         </div>
         <button class="lg-orb" id="cClose" aria-label="Schliessen">${AP.ic('close', 17)}</button>

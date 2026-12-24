@@ -51,6 +51,7 @@
       return { coords: c.map((x) => [x[0], x[1]]), alt: true };
     } catch { return null; }
   };
+  PL.route2 = route2;
   const allCoords = () => PL.segs.flatMap((s, i) => (i ? s.coords.slice(1) : s.coords));
   const lenKm = (c) => c.reduce((a, p, i) => (i ? a + AP.dist(c[i - 1], p) : 0), 0) / 1000;
 

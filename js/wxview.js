@@ -260,7 +260,7 @@
         const snowTot = h12.reduce((a, h) => a + (h.snow || 0), 0);
         const intensity = (mm) => mm >= 4 ? 'stark' : mm >= 1.2 ? 'mässig' : 'leicht';
         const sum = !wet ? (ppTop >= 40 ? `Einzelne Schauer möglich (bis ${Math.round(ppTop)} %), aber kaum Niederschlag.` : 'In den nächsten 12 Stunden bleibt es voraussichtlich trocken.')
-          : `${snowTot > 0.2 ? 'Schneefall' : 'Regen'} erwartet ab ca. <b>${String(wet.hr).padStart(2, '0')}:00 Uhr</b> (${intensity(Math.max(...h12.map((x) => x.prec || 0)))}, gesamt ${tot.toFixed(1)} mm${snowTot > 0.2 ? ` / ${snowTot.toFixed(1)} cm Schnee` : ''}).`;
+          : `${(wet.snow || 0) > 0 ? 'Schneefall' : 'Regen'} erwartet ab ca. <b>${String(wet.hr).padStart(2, '0')}:00 Uhr</b> (${intensity(Math.max(...h12.map((x) => x.prec || 0)))}, gesamt ${tot.toFixed(1)} mm${snowTot > 0.2 ? `, ${(wet.snow || 0) > 0 ? '' : 'später '}rund ${snowTot.toFixed(1)} cm Schnee` : ''}).`;
         return `<p id="wv12Sum" ${wet ? '' : 'data-dry="1" '}style="margin:0 0 10px;font-size:13.5px;line-height:1.4">${sum}</p>
           <div class="r12-bars">${h12.map((h) => {
             const mm = h.prec || 0, pct = Math.min(100, Math.round((mm / 5) * 100));

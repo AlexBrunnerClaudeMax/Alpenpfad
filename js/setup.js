@@ -48,6 +48,8 @@
   const LVL = { 1: 'Einfache Wege, höchstens etwa 4 Stunden', 2: 'Bergwege und ganze Tage sind kein Problem', 3: 'Alpine Wege, lange Tage, Schneeschuh- und Skitouren' };
   const MODE = [['oev', 'ÖV', 'train'], ['auto', 'Auto', 'car'], ['any', 'Beides', 'route']];
   const RAD = [[15, '15'], [30, '30'], [50, '50'], [100, '100'], [200, '200']];
+  // Was gerade eingestellt ist, in einer Zeile
+  S.brief = () => { const f = (l, v) => l.find((x) => String(x[0]) === String(v))?.[1]; return [f(AP.dayplan.LEVEL, AP.settings.level), 'Anreise ' + (f(MODE, AP.discover.mode?.()) || 'Beides'), f(ABO, AP.cost.abo()), 'Tempo ' + (f(TEMPO, AP.settings.tempo) || 'Normal').toLowerCase()].filter(Boolean).join(', '); };
   S.needed = () => !AP.store.get(KEY);
   S.open = (at = 0) => {
     if (document.querySelector('.intro')) return;

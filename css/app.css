@@ -3368,3 +3368,36 @@ body.season-winter .panel .season-seg button.on { background: #2563C9 !important
 @media (max-width: 480px) { #mtFavs .fav-row .li-ic { display: none; } #mtFavs .fav-row .list-item > .ic:last-child { display: none; } }
 /* Einrichtung am Laptop: ganze Fläche abdunkeln, die Leiste mit dem Notruf bleibt darüber */
 @media (min-width: 860px) { .intro { inset: 0; } body:has(.intro) .tabbar { z-index: 1200 !important; } }
+/* 3.77: Hinkommen auf der Ortsseite, Wegzeiten auf den Ausflugskarten */
+.pl-trip .t-way { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.pl-trip .tw-r { padding: 9px; border-radius: 13px; background: color-mix(in srgb, var(--accent) 5%, #fff); }
+.pl-trip .tw-r.warn { background: #FFF7E8; }
+.sg-way { display: flex; gap: 14px; margin-top: 8px; font-size: 12.8px; font-weight: 700; color: var(--ink); } .sg-way span { display: inline-flex; align-items: center; gap: 5px; } .sg-way .ic { color: var(--accent); }
+.t-days .day-card.gone { opacity: .5; }
+.hp-list { margin: 4px 0 14px; }
+.hp { border-bottom: 1px solid var(--line); }
+.hp summary { display: flex; align-items: center; gap: 10px; min-height: 48px; padding: 8px 2px; font-weight: 650; cursor: pointer; list-style: none; }
+.hp summary::-webkit-details-marker { display: none; }
+.hp summary svg { flex: none; color: var(--ink-2); transition: transform .18s; }
+.hp[open] summary svg { transform: rotate(90deg); }
+.hp p { margin: 0 2px 10px; line-height: 1.5; color: var(--ink-2); }
+.hp .btn { margin: 0 0 14px; }
+/* Knöpfe auf weissen Karten bekommen einen Rand, sonst sieht man sie kaum */
+.card .btn:not(.primary):not(.danger), .modal-card .btn:not(.primary):not(.danger) { border: 1px solid rgba(14, 31, 24, .13); }
+.wa-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+@media (max-width: 360px) {
+  .wa-grid .wa-ic { display: none; }
+  .ml-card { gap: 8px !important; padding-left: 9px !important; padding-right: 6px !important; }
+  .ml-card .ml-ic { width: 28px !important; height: 28px !important; border-radius: 9px; flex: none; }
+  .ml-card b, .ml-card small { white-space: normal !important; overflow-wrap: anywhere; hyphens: auto; }
+  .stat { padding-left: 3px; padding-right: 3px; }
+  .stat b { font-size: 16px; white-space: nowrap; }
+  .tcard h3, .tcard b { hyphens: auto; }
+  .tabbar button { font-size: 10px; letter-spacing: -0.02em; }
+}
+/* Kleine Knöpfe: grössere Tippfläche, ohne dass sich das Aussehen ändert */
+.back, .linkb, .lg-mini, .chip.sm { position: relative; }
+.back::after, .linkb::after, .lg-mini::after, .chip.sm::after { content: ''; position: absolute; inset: -10px -4px; }
+.back::after { inset: -13px -12px; }
+.dep-to > .dep-nm { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+@media (max-width: 350px) { .act-pill.route { max-width: 150px; } }

@@ -61,7 +61,7 @@
               <div class="muted">${dayLbl(st.day, di)} · Ganzer Tag${Number.isFinite(ele) ? ` · auf ${AP.fmtNum(Math.round(ele))} m` : ''}</div>
             </div>
           </div>
-          <div class="srf-slots" style="margin-top:10px">${slot(8, 'Morgen')}${slot(13, 'Mittag')}${slot(18, 'Abend')}</div>
+          <div class="srf-slots" style="margin-top:10px">${slot(9, 'Vormittag')}${slot(13, 'Mittag')}${slot(18, 'Abend')}</div>
           <div class="wa-grid" style="margin-top:10px">
             ${cell('Niederschlag', (precSum >= 0.2 ? (precSum < 1 ? precSum.toFixed(1) : Math.round(precSum)) + ' mm' : 'trocken') + (ppMax != null ? ` <small>${Math.round(ppMax)}%</small>` : ''))}
             ${cell('Sonne', sunHrs >= 0.1 ? sunHrs + ' h' : 'kaum')}

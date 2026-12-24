@@ -258,13 +258,13 @@
     const hin = lo && oK.length ? { k: oK, n: C.nice(lo.from), ic: oK[oK.length - 1] } : null, ret = lb && bK.length ? { k: bK, n: C.nice(lb.to), ic: bK[0] } : null;
     const p = planOf(t);
     return `<div class="tflow${p ? ' timed' : ''}">
-      <div class="fl-h"><span>${p ? 'Dein Tagesplan' : 'So läuft die Tour'}</span><span class="tag ${mtn ? 'orange' : 'green'}">${mtn ? 'mit Bergbahn' : 'ohne Bergbahn'}</span></div>
-      ${stepRow(p)}${ss ? `<div class="fl">${tm(p, p?.leave)}<span class="fl-ic">${ic(hin ? hin.ic : up)}</span><div><b>Hin mit ${AP.esc(kindsTxt(hin ? hin.k : fl.outKinds, up))}</b><small>bis ${AP.esc(hin ? hin.n : ss.name)}${!hin && ss.d > 150 ? `, dann ${AP.fmtNum(ss.d)} m zu Fuss zum Start` : ''}${fl.outLine ? ` · ${AP.esc(fl.outLine)}` : ''}</small></div></div>` : `<div class="fl">${tm(p)}<span class="fl-ic">${AP.ic('car', 18)}</span><div><b>Keine ÖV-Haltestelle in der Nähe</b><small>Anreise mit dem Auto oder zu Fuss</small></div></div>`}
+      <div class="fl-h"><span>${p ? 'Dein Tagesplan' : 'So läuft die Tour'}</span>${T.cur?.noOv ? '<span class="tag orange">kein ÖV an diesem Tag</span>' : `<span class="tag ${mtn ? 'orange' : 'green'}">${mtn ? 'mit Bergbahn' : 'ohne Bergbahn'}</span>`}</div>
+      ${stepRow(p)}${ss && T.cur?.noOv ? `<div class="fl"><span class="fl-ic">${AP.ic('alert', 18)}</span><div><b class="no">Kein ÖV bis ${AP.esc(ss.name)}</b><small>${T.cur.noOv.later ? `Die nächste Verbindung fährt am ${AP.transit.whenTxt(T.cur.noOv.later)}.` : 'Für diesen Tag steht nichts im Fahrplan. Manche Bergbahnen und Busse fahren nur in der Saison.'}${ss.d > 1000 ? ` Von dort wären es noch ${(ss.d / 1000).toFixed(1)} km bis zum Start.` : ''}</small></div></div>` : ss ? `<div class="fl">${tm(p, p?.leave)}<span class="fl-ic">${ic(hin ? hin.ic : up)}</span><div><b>Hin mit ${AP.esc(kindsTxt(hin ? hin.k : fl.outKinds, up))}</b><small>bis ${AP.esc(hin ? hin.n : ss.name)}${!hin && ss.d > 150 ? `, dann ${AP.fmtNum(ss.d)} m zu Fuss zum Start` : ''}${fl.outLine ? ` · ${AP.esc(fl.outLine)}` : ''}</small></div></div>` : `<div class="fl">${tm(p)}<span class="fl-ic">${AP.ic('car', 18)}</span><div><b>Keine ÖV-Haltestelle in der Nähe</b><small>Anreise mit dem Auto oder zu Fuss</small></div></div>`}
       ${T.cur?.way?.mode === 'oev' ? liftRows() : ''}
       <div class="fl">${tm(p, p?.start)}<span class="fl-ic">${AP.ic('walk', 18)}</span><div><b>${AP.esc(shape)}</b><small>${walkTxt}</small></div></div>
       ${topRow(t, p)}${endRow(t, p)}
       ${T.cur?.way?.mode === 'oev' ? liftRows(true) : ''}
-      ${es && T.cur?.way?.mode === 'oev' && !T.cur.way.back ? `<div class="fl">${tm(p)}<span class="fl-ic">${AP.ic('alert', 18)}</span><div><b class="no">Zurück fährt dann nichts mehr</b><small>ab ${AP.esc(es.name)} gibt es an diesem Tag keine passende Verbindung, Näheres unter Anreise</small></div></div>` : es ? `<div class="fl">${tm(p, p?.backDep)}<span class="fl-ic">${ic(ret ? ret.ic : dn)}</span><div><b>Zurück mit ${AP.esc(kindsTxt(ret ? ret.k : fl.backKinds, dn))}</b><small>ab ${AP.esc(ret ? ret.n : es.name)}${ret ? '' : same ? ' (gleiche Haltestelle wie beim Start)' : ''}${!ret && es.d > 150 && !same ? `, ${AP.fmtNum(es.d)} m vom Ziel` : ''}${fl.backLine && !p ? ` · ${AP.esc(ret ? `Talfahrt ${fl.backLine}` : fl.backLine)}` : ret && p?.backDep ? `, Talfahrt um ${AP.fmtTime(p.backDep)}` : ''}</small></div></div>` : ''}
+      ${es && T.cur?.way?.mode === 'oev' && !T.cur.way.back ? `<div class="fl">${tm(p)}<span class="fl-ic">${AP.ic('alert', 18)}</span><div><b class="no">Zurück fährt dann nichts mehr</b><small>ab ${AP.esc(es.name)} gibt es an diesem Tag keine passende Verbindung, Näheres unter Anreise</small></div></div>` : es && !T.cur?.noOv ? `<div class="fl">${tm(p, p?.backDep)}<span class="fl-ic">${ic(ret ? ret.ic : dn)}</span><div><b>Zurück mit ${AP.esc(kindsTxt(ret ? ret.k : fl.backKinds, dn))}</b><small>ab ${AP.esc(ret ? ret.n : es.name)}${ret ? '' : same ? ' (gleiche Haltestelle wie beim Start)' : ''}${!ret && es.d > 150 && !same ? `, ${AP.fmtNum(es.d)} m vom Ziel` : ''}${fl.backLine && !p ? ` · ${AP.esc(ret ? `Talfahrt ${fl.backLine}` : fl.backLine)}` : ret && p?.backDep ? `, Talfahrt um ${AP.fmtTime(p.backDep)}` : ''}</small></div></div>` : ''}
       ${homeRow(p)}${T.cur?.way?.mode === 'oev' ? costRow() : ''}${foot(t, p)}
     </div>`;
   };
@@ -692,12 +692,14 @@
     const WD = ['So', 'Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa'];
     const days = Array.from({ length: 10 }, (_, i) => { const d = new Date(); d.setDate(d.getDate() + i); return { i, iso: AP.isoDate(d), top: i === 0 ? 'Heute' : i === 1 ? 'Morgen' : WD[d.getDay()], num: d.getDate() }; });
     let wx = [];
+    // Für heute zu spät (ausser man ist mit dieser Tour schon unterwegs): der Tag bleibt sichtbar, ist aber als vorbei markiert
+    const gone = AP.mytour.get()?.key !== t.key && AP.discover.tooLate(t, 0, 0);
     const draw = () => {
       if (!box.isConnected) return;
       const x0 = box.scrollLeft;
-      box.innerHTML = days.map((d) => { const w = wx.find((x) => x.date === d.iso); return `<button type="button" class="day-card ${d.iso === cur ? 'on' : ''}" data-i="${d.i}" aria-pressed="${d.iso === cur}"><em>${d.top}</em><b>${d.num}</b>${w && w.code != null ? `${AP.wxIcon(w.code, 'wxi sm')}<small class="num">${Math.round(w.tmax)}°</small><i class="td-dot ${w.risk}"></i>` : '<small class="muted">–</small>'}</button>`; }).join('');
+      box.innerHTML = days.map((d) => { const w = wx.find((x) => x.date === d.iso); return `<button type="button" class="day-card ${d.iso === cur ? 'on' : ''}${d.i === 0 && gone && d.iso !== cur ? ' gone' : ''}" data-i="${d.i}" aria-pressed="${d.iso === cur}"><em>${d.top}</em><b>${d.num}</b>${d.i === 0 && gone && d.iso !== cur ? '<small>zu spät</small>' : w && w.code != null ? `${AP.wxIcon(w.code, 'wxi sm')}<small class="num">${Math.round(w.tmax)}°</small><i class="td-dot ${w.risk}"></i>` : '<small class="muted">–</small>'}</button>`; }).join('');
       box.scrollLeft = x0;
-      AP.$$('[data-i]', box).forEach((b) => (b.onclick = () => { const d = days[+b.dataset.i]; if (d.iso === cur) return; AP.haptic(5); cur = d.iso; AP.discover.setDay(d.i); draw(); onPick(cur); }));
+      AP.$$('[data-i]', box).forEach((b) => (b.onclick = () => { const d = days[+b.dataset.i]; if (d.iso === cur) return; if (d.i === 0 && gone) return AP.toast(`Für heute ist es zu spät. Spätestens um ${AP.fmtTime(AP.dayplan.latest(t, d.iso))} hättest du losgehen müssen.`, 4500); AP.haptic(5); cur = d.iso; AP.discover.setDay(d.i); draw(); onPick(cur); }));
     };
     draw();
     const on = AP.$('.on', box); if (on) box.scrollLeft = Math.max(0, on.offsetLeft - box.offsetLeft - 90);
@@ -709,7 +711,7 @@
     const box = AP.$('#tTravel', el);
     if (!box) return;
     const mode = T.travelMode();
-    if (T.cur?.t === t) { T.cur.way = null; T.cur.plan = null; T._shift = null; }
+    if (T.cur?.t === t) { T.cur.way = null; T.cur.plan = null; T.cur.noOv = null; T._shift = null; }
     const seg = `<div class="seg" id="tMode" style="margin-bottom:10px"><button data-v="oev" class="${mode === 'oev' ? 'on' : ''}">${AP.ic('train', 16)} ÖV</button><button data-v="auto" class="${mode === 'auto' ? 'on' : ''}">${AP.ic('car', 16)} Auto</button></div>`;
     const bindSeg = () => AP.$$('#tMode button', box).forEach((b) => (b.onclick = () => { if (b.classList.contains('on')) return; AP.tour._picked = b.dataset.v; AP.store.set('travelMode', b.dataset.v); chooseTravel(el, t, o, date); if (T.cur?.t === t) { T.drawFlow(el, t); AP.map.showRoute(T.cur.coords || t.g, t); } }));
     if (!mode) { box.innerHTML = seg + `<p class="muted" style="margin:0">Wie kommst du hin? Wähle oben, dann zeige ich dir Verbindungen oder die Fahrt.</p>`; bindSeg(); return; }
@@ -837,6 +839,7 @@
     const { from, outC, first, arrive, endT, stopT, wOut, back, last, netErr } = res;
     if (T.cur?.t === t) {
       T.cur.plan = first ? AP.dayplan.fromTrip(t, t.trip) : null;
+      T.cur.noOv = !first && !netErr ? { later: outC.later || null } : null;
       T._shift = async (dir, btn) => {
         if (!first || T.cur?.t !== t) return;
         AP.$$('[data-dep]', el).forEach((b) => (b.disabled = true));

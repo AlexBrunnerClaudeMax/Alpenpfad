@@ -48,6 +48,14 @@
     if (/^sk-ant-/.test(k)) return 'claude';
     return AI.srv ? 'server' : 'free';
   };
+  // Text für die Einstellungen: solange noch niemand gefragt hat, ist der Stand offen
+  AI.stateTxt = () => {
+    const m = AI.mode();
+    if (m === 'claude') return 'Claude mit eigenem Schlüssel';
+    if (m === 'gemini') return 'Gemini mit eigenem Schlüssel';
+    if (m === 'server') return 'Claude, eingebaut';
+    return navigator.onLine === false ? 'braucht Internet' : AI.srv === false ? 'gerade nicht erreichbar' : 'Claude, eingebaut';
+  };
 
   // ---------- Werkzeuge ----------
   async function where(input) {
@@ -79,12 +87,14 @@
       if (i.loop_only) list = list.filter((t) => t.loop);
       if (i.max_minutes) list = list.filter((t) => AP.data.time(t) <= i.max_minutes);
       if (i.min_minutes) list = list.filter((t) => AP.data.time(t) >= i.min_minutes);
+      const o = AP.home(), whole = (t) => Math.round((2 * AP.discover.estOev(o, t) + AP.dayplan.walk(t)) / 5) * 5;
+      if (i.max_total_minutes && o) list = list.filter((t) => t.ss !== null && whole(t) <= i.max_total_minutes);
       if (i.max_ascent_m) list = list.filter((t) => t.up <= i.max_ascent_m);
       if (i.min_top_m) list = list.filter((t) => (t.max || 0) >= i.min_top_m);
       if (i.text) { const q = i.text.toLowerCase(); list = list.filter((t) => (t.name + ' ' + t.fromTo).toLowerCase().includes(q)); }
       let out = c ? list.map((t) => ({ t, d: AP.dist(c.ll, t.s) })).filter((o) => o.d <= R).sort((a, b) => (b.t.loop - a.t.loop) * 3000 + ((b.t.l === 'kl') - (a.t.l === 'kl')) * 6000 + a.d - b.d) : list.map((t) => ({ t, d: null }));
       out = out.slice(0, Math.min(i.limit || 8, 15));
-      return { bezug: c?.name || null, anzahl_gefunden: out.length, touren: out.map((o) => tourBrief(o.t, o.d)) };
+      return { bezug: c?.name || null, anzahl_gefunden: out.length, touren: out.map((x) => ({ ...tourBrief(x.t, x.d), ...(o ? { tuer_zu_tuer_min_geschaetzt: whole(x.t) } : {}) })) };
     },
     async tour_details(i) {
       await AP.data.ready;
@@ -146,7 +156,7 @@
       const out = { tour: t.name, datum: date, routenart: C.shape(t).k, startort: o.name };
       if (tr?.first) {
         const b = tr.back[0] || null, s = C.sum(tr.first, b, date, one, i.ticket), con = (c) => ({ ab: hm(c.dep), an: hm(c.arr), dauer_min: c.min, umsteigen: c.transfers, linien: c.prods.map((p) => p.label).join(' → '), von: c.from, nach: c.to });
-        out.oev = { hin: con(tr.first), zu_fuss_zum_start_m: t.ss.d, am_ziel_um: AP.fmtTime(tr.endT), zurueck: b ? con(b) : 'An diesem Tag keine passende Rückfahrt gefunden', letzte_rueckfahrt: hm(tr.last?.dep),
+        out.oev = { hin: con(tr.first), zu_fuss_zum_start_m: t.ss.d, tour_beginnt_um: AP.fmtTime(new Date(+new Date(tr.first.arr) + t.ss.d / 65 * 6e4)), tour_fertig_um_mit_pausen: AP.fmtTime(tr.endT), zurueck: b ? con(b) : 'An diesem Tag keine passende Rückfahrt gefunden', letzte_rueckfahrt: hm(tr.last?.dep),
           tuer_zu_tuer_min: b ? Math.round((new Date(b.arr) - new Date(tr.first.dep)) / 6e4) : null,
           kosten_pro_erwachsene_person_chf_ca: Math.round(s.total), kinder: 'unter 6 Jahren gratis, 6 bis 16 Jahre zum halben Preis, mit Junior-Karte gratis in Begleitung eines Elternteils', kosten_gelten_fuer: s.one ? 'nur Hinfahrt' : 'hin und zurück', billett: { voll: 'ohne Abo', halb: 'Halbtax', ga: 'GA' }[s.abo], nicht_in_den_kosten: [...s.open.map((x) => 'Bergbahn ' + C.nice(x.l.to)), ...(s.boat ? ['Schiff'] : [])] };
         out.bergbahnen = await Promise.all(s.items.concat(s.open).slice(0, 4).map(async ({ l, ret, v, p }) => {
@@ -200,7 +210,21 @@
       } catch (e) { if (a >= 2) throw e; await new Promise((r) => setTimeout(r, 1200 + a * 1500)); }
     }
   };
+  // Antwortet der Wegdienst nicht rechtzeitig: Fusswege aus OpenStreetMap mit Höhen von swisstopo, dafür ohne Schwierigkeit
+  async function viaAlt(lls) {
+    const segs = await Promise.all(lls.slice(1).map((b, k) => AP.plan.route2(lls[k], b)));
+    if (segs.some((s) => !s)) return null;
+    const c = segs.flatMap((s, k) => (k ? s.coords.slice(1) : s.coords)), p = await AP.tour.profile(c).catch(() => null);
+    return { c: c.map((x) => [+x[0].toFixed(6), +x[1].toFixed(6)]), ele: p?.length > 2 ? AP.tour.elevations(c, p) : c.map(() => null), T: null, marked: null, hard: null };
+  }
   async function brouterVia(lls) {
+    const main = brouterMain(lls);
+    main.catch(() => {});
+    const r = await Promise.race([main.catch(() => null), new Promise((res) => setTimeout(res, 8000, null))]);
+    return r || await viaAlt(lls).catch(() => null) || main;
+  }
+  const techTxt = (r) => (r.T ? 'T' + r.T : 'Schwierigkeit nicht bekannt');
+  async function brouterMain(lls) {
     // ganze Route in einem Stück, sonst Teilstück für Teilstück (der Server bricht lange Rechnungen ab)
     let fs;
     try { fs = [await brOne(lls)]; } catch {
@@ -240,14 +264,14 @@
     const [ss, es] = await Promise.all([nearStop(c[0]), roundtrip || back ? null : nearStop(c[c.length - 1])]);
     const id = 'r' + Date.now().toString(36).slice(-5) + Math.random().toString(36).slice(2, 4);
     const nm = name || (roundtrip ? `Rundtour ab ${pts[0].name}` : back ? `${pts[0].name} – ${pts[pts.length - 1].name} und zurück` : `${pts[0].name} – ${pts[pts.length - 1].name}`) + (!roundtrip && pts.length > 2 ? ` über ${pts.slice(1, -1).map((p) => p.name).join(', ')}` : roundtrip && pts.length > 1 ? ` über ${pts.slice(1).map((p) => p.name).join(', ')}` : '');
-    const rt = { id, name: nm.slice(0, 90), c, ele: ok ? ele : null, km: +km.toFixed(2), up: Math.round(cl.up), dn: Math.round(cl.dn), min: AP.plan.din(km, cl.up, cl.dn), max: hs.length ? Math.round(Math.max(...hs)) : null, mn: hs.length ? Math.round(Math.min(...hs)) : null, T: r.T, marked: Math.round(r.marked * 100), hard: Math.round(r.hard * 100), loop: !!roundtrip, back: !!back, ss: ss || null, es: roundtrip || back ? ss || null : es || null, via: pts.map((p) => p.name), vpts: pts.map((p) => ({ ll: p.ll, name: p.name })) };
+    const rt = { id, name: nm.slice(0, 90), c, ele: ok ? ele : null, km: +km.toFixed(2), up: Math.round(cl.up), dn: Math.round(cl.dn), min: AP.plan.din(km, cl.up, cl.dn), max: hs.length ? Math.round(Math.max(...hs)) : null, mn: hs.length ? Math.round(Math.min(...hs)) : null, T: r.T, marked: r.marked == null ? null : Math.round(r.marked * 100), hard: r.hard == null ? null : Math.round(r.hard * 100), loop: !!roundtrip, back: !!back, ss: ss || null, es: roundtrip || back ? ss || null : es || null, via: pts.map((p) => p.name), vpts: pts.map((p) => ({ ll: p.ll, name: p.name })) };
     AI.routes[id] = rt;
     // nur die letzten 12 merken (für den Chat-Verlauf)
     const keep = Object.values(AI.routes).slice(-12); AI.routes = Object.fromEntries(keep.map((x) => [x.id, x]));
     try { AP.store.set('aiRoutes', AI.routes); } catch {}
     return rt;
   };
-  const routeBrief = (r) => ({ route_id: r.id, name: r.name, km: +r.km.toFixed(1), gehzeit_min: r.min, aufstieg_m: r.up, abstieg_m: r.dn, hoechster_punkt_m: r.max, schwierigkeit: 'T' + r.T, anteil_markierte_wanderwege_prozent: r.marked, anteil_hartbelag_prozent: r.hard, rundtour: r.loop, start_haltestelle: r.ss?.name || null, start_haltestelle_zu_fuss_m: r.ss?.d ?? null, ziel_haltestelle: r.es?.name || null, ziel_haltestelle_zu_fuss_m: r.es?.d ?? null, anzeigen_mit: `{{route:${r.id}}}` });
+  const routeBrief = (r) => ({ route_id: r.id, name: r.name, km: +r.km.toFixed(1), gehzeit_min: r.min, aufstieg_m: r.up, abstieg_m: r.dn, hoechster_punkt_m: r.max, schwierigkeit: r.T ? 'T' + r.T : 'nicht bekannt, sag das dazu: der Weg stammt aus einem Ersatzdienst, vor dem Losgehen auf der Karte prüfen', anteil_markierte_wanderwege_prozent: r.marked, anteil_hartbelag_prozent: r.hard, rundtour: r.loop, start_haltestelle: r.ss?.name || null, start_haltestelle_zu_fuss_m: r.ss?.d ?? null, ziel_haltestelle: r.es?.name || null, ziel_haltestelle_zu_fuss_m: r.es?.d ?? null, anzeigen_mit: `{{route:${r.id}}}` });
   // Route auf der Karte zeigen (Linie, A/B, Haltestellen) und hinzoomen
   AI.showRoute = (r, focus = true) => {
     if (!r?.c) return;
@@ -263,7 +287,7 @@
   AI.saveRoute = async (r) => {
     const t = await AP.plan.fromGpx({ name: r.name, pts: r.c.map((c, i) => ({ c, ele: r.ele ? r.ele[i] : null })), parts: 1 }, r.name);
     const own = AP.store.get('own', []), x = own.find((o) => o.key === t.key);
-    if (x) { x.fromTo = `Von der KI geplant · ${r.loop ? 'Rundtour' : r.back ? 'Hin und zurück' : r.via[0] + ' → ' + r.via[r.via.length - 1]}`; x.gpx = false; x.ai = true; x.tech = 'T' + r.T; AP.store.set('own', own); }
+    if (x) { x.fromTo = `Von der KI geplant · ${r.loop ? 'Rundtour' : r.back ? 'Hin und zurück' : r.via[0] + ' → ' + r.via[r.via.length - 1]}`; x.gpx = false; x.ai = true; x.tech = r.T ? 'T' + r.T : ''; AP.store.set('own', own); }
     return x || t;
   };
   // kleine Karte der Route als Bild (SVG) für den Chat
@@ -755,7 +779,7 @@
   const modeOf = (st) => { const ic = { train: 'Zug', bus: 'Bus', tram: 'Tram', ship: 'Schiff', cableway: 'Bergbahn' }[st?.icon]; if (ic) return ic; const k = AP.map.guessStop?.(st?.name || '') || 'bus'; return { cable: 'Bergbahn', funi: 'Standseilbahn', chair: 'Sesselbahn', train: 'Zug', boat: 'Schiff', bus: 'Bus' }[k] || 'ÖV'; };
   async function routeAnswer(r, wish, dayLbl, day) {
     const hrs = AP.fmtMin(r.min);
-    const lvl = r.T >= 4 ? `**T${r.T}, alpin**: nur mit Erfahrung, Trittsicherheit und guter Ausrüstung.` : r.T === 3 ? '**T3, anspruchsvoller Bergweg**: trittsicher und schwindelfrei sein.' : r.T === 2 ? '**T2, Bergweg** (weiss-rot-weiss): gute Schuhe genügen.' : '**T1, Wanderweg** (gelb): auch für Familien.';
+    const lvl = !r.T ? 'Die **Schwierigkeit kenne ich hier nicht**, der genaue Wegdienst antwortet gerade nicht. Schau den Weg vorher auf der Karte an.' : r.T >= 4 ? `**T${r.T}, alpin**: nur mit Erfahrung, Trittsicherheit und guter Ausrüstung.` : r.T === 3 ? '**T3, anspruchsvoller Bergweg**: trittsicher und schwindelfrei sein.' : r.T === 2 ? '**T2, Bergweg** (weiss-rot-weiss): gute Schuhe genügen.' : '**T1, Wanderweg** (gelb): auch für Familien.';
     const lines = [];
     const o = AP.home();
     let anr = '';
@@ -765,7 +789,7 @@
       if (c) anr = ` (ab ${o.name} ${AP.fmtMin(c.min)}, ${c.transfers ? c.transfers + '× umsteigen' : 'direkt'}${c.prods?.length ? ': ' + c.prods.map((p) => p.label).join(' → ') : ''})`;
     }
     if (r.ss) lines.push(`- **Hin:** mit ${modeOf(r.ss)} bis **${r.ss.name}**${anr}${r.ss.d > 150 ? `, dann ${AP.fmtNum(r.ss.d)} m zu Fuss zum Start` : ''}.`);
-    lines.push(`- **Wandern:** ${AP.fmtKm(r.km)}, ${hrs}, ${AP.fmtNum(r.up)} m ↑ / ${AP.fmtNum(r.dn)} m ↓${r.max ? `, höchster Punkt ${AP.fmtNum(r.max)} m` : ''}. ${r.marked}% auf markierten Wanderwegen${r.hard >= 25 ? `, ${r.hard}% Hartbelag` : ''}.`);
+    lines.push(`- **Wandern:** ${AP.fmtKm(r.km)}, ${hrs}, ${AP.fmtNum(r.up)} m ↑ / ${AP.fmtNum(r.dn)} m ↓${r.max ? `, höchster Punkt ${AP.fmtNum(r.max)} m` : ''}.${r.marked == null ? '' : ` ${r.marked}% auf markierten Wanderwegen${r.hard >= 25 ? `, ${r.hard}% Hartbelag` : ''}.`}`);
     if (r.loop || r.back) lines.push(`- **Zurück:** ${r.loop ? 'Rundtour, du kommst wieder am Start an' : 'auf dem gleichen Weg'}${r.ss ? ` und fährst ab **${r.ss.name}** heim` : ''}.`);
     else if (r.es) lines.push(`- **Zurück:** ab **${r.es.name}** mit ${modeOf(r.es)}${r.es.d > 150 ? ` (${AP.fmtNum(r.es.d)} m vom Ziel)` : ''}.`);
     const bahn = [r.ss, r.es].some((s) => s && /Bergbahn|Standseilbahn|Sesselbahn/.test(modeOf(s)));
@@ -1473,10 +1497,10 @@
     if (kind === 'route') {
       const r = AI.routes[arg.trim()];
       if (!r) return `<div class="ai-card"><span class="aic-ic">${AP.ic('route', 20)}</span><div class="grow"><b>Route</b><small>nicht mehr gespeichert</small></div></div>`;
-      const facts = [AP.fmtMin(r.min), AP.fmtKm(r.km), AP.fmtNum(r.up) + ' m ↑', AP.fmtNum(r.dn) + ' m ↓', 'T' + r.T].join(' · ');
+      const facts = [AP.fmtMin(r.min), AP.fmtKm(r.km), AP.fmtNum(r.up) + ' m ↑', AP.fmtNum(r.dn) + ' m ↓', techTxt(r)].join(' · ');
       const oev = r.ss ? `${AP.ic('train', 13)} Start ${AP.esc(r.ss.name)}${r.ss.d > 150 ? ` (${AP.fmtNum(r.ss.d)} m zu Fuss)` : ''}${r.es && r.es.id !== r.ss.id ? ` · Ziel ${AP.esc(r.es.name)}${r.es.d > 150 ? ` (${AP.fmtNum(r.es.d)} m)` : ''}` : r.loop || r.back ? ' · zurück zum Start' : ''}` : '';
       return `<div class="ai-route" data-rid="${AP.esc(r.id)}">
-        <button class="air-map" data-rshow="${AP.esc(r.id)}" aria-label="Auf der Karte zeigen">${routeSvg(r)}<span class="air-tag">${r.loop ? 'Rundtour' : r.back ? 'Hin und zurück' : 'A → B'} · ${r.marked}% Wanderweg</span></button>
+        <button class="air-map" data-rshow="${AP.esc(r.id)}" aria-label="Auf der Karte zeigen">${routeSvg(r)}<span class="air-tag">${r.loop ? 'Rundtour' : r.back ? 'Hin und zurück' : 'A → B'}${r.marked == null ? '' : ` · ${r.marked}% Wanderweg`}</span></button>
         <div class="air-body"><b>${AP.esc(r.name)}</b><small>${facts}</small>${oev ? `<small class="air-oev">${oev}</small>` : ''}</div>
         <div class="air-btns"><button class="btn sm" data-rshow="${AP.esc(r.id)}">${AP.ic('map', 15)} Auf der Karte</button><button class="btn sm primary" data-rsave="${AP.esc(r.id)}">${AP.ic('route', 15)} Als Tour öffnen</button></div>
       </div>`;

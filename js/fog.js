@@ -235,7 +235,7 @@
         <button class="lg-orb primary" id="fPlay" aria-label="${F.timer ? 'Pause' : 'Abspielen'}">${AP.ic(F.timer ? 'pause' : 'play', 18)}</button>
         <div class="grow" style="min-width:0">
           <div class="row" style="justify-content:space-between;align-items:center;gap:6px">${timeTag}<span class="fog-badge">${label}${F.manual ? ' · Hand' : ''}</span></div>
-          <input type="range" class="lg-range" id="fSlider" min="0" max="${Math.max(0, F.hours.length - 1)}" value="${F.idx}">
+          <input type="range" class="lg-range" id="fSlider" aria-label="Zeitpunkt der Nebelprognose" min="0" max="${Math.max(0, F.hours.length - 1)}" value="${F.idx}">
           <div class="row" style="gap:6px;margin-top:5px;align-items:center">
             <span class="muted fog-lbl" style="font-size:11px;font-weight:700">Obergrenze</span>
             <button type="button" class="lg-mini" id="fDown">−100 m</button>
