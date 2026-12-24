@@ -207,7 +207,7 @@
   // Der Strassendienst ist frei und klein: eine Anfrage nach der andern. Was inzwischen dazukommt, geht gesammelt mit der nächsten
   let wait = [], busy = false;
   const fetchRoads = async (o, pts) => {
-    const u = `https://routing.openstreetmap.de/routed-car/table/v1/driving/${[o, ...pts].map((p) => p[0].toFixed(5) + ',' + p[1].toFixed(5)).join(';')}?sources=0&annotations=duration,distance`;
+    const u = `${AP.osrm}/routed-car/table/v1/driving/${[o, ...pts].map((p) => p[0].toFixed(5) + ',' + p[1].toFixed(5)).join(';')}?sources=0&annotations=duration,distance`;
     const get = () => AP.fetchJSON(u, { ttl: 7 * 864e5, timeout: 12000 });
     const d = await get().catch(() => new Promise((ok) => setTimeout(ok, 1500)).then(get));
     if (d.code !== 'Ok') throw new Error('Strasse');

@@ -45,7 +45,7 @@
   const route2 = async (a, b) => {
     if (navigator.onLine === false) return null;
     try {
-      const d = await AP.fetchJSON(`https://routing.openstreetmap.de/routed-foot/route/v1/foot/${a[0].toFixed(6)},${a[1].toFixed(6)};${b[0].toFixed(6)},${b[1].toFixed(6)}?overview=full&geometries=geojson`, { ttl: 36e5, timeout: 12000 });
+      const d = await AP.fetchJSON(`${AP.osrm}/routed-foot/route/v1/foot/${a[0].toFixed(6)},${a[1].toFixed(6)};${b[0].toFixed(6)},${b[1].toFixed(6)}?overview=full&geometries=geojson`, { ttl: 36e5, timeout: 12000 });
       const c = d.routes?.[0]?.geometry?.coordinates;
       if (!(c?.length > 1) || (d.waypoints || []).some((w) => w.distance > 400)) return null;
       return { coords: c.map((x) => [x[0], x[1]]), alt: true };

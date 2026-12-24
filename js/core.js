@@ -221,6 +221,8 @@
   // Teilen: Link auf die App (aus der Einzeldatei: auf die Online-Version)
   // Gewählter Startort als echter Ort («Ganze Schweiz» ist kein Startort für Fahrplan, Auto oder Wetter)
   AP.home = () => { const o = AP.settings.origin; return o && !o.allCh ? o : null; };
+  // Strassen und Fusswege: auf Netlify über die eigene Adresse (Weiterleitung in _redirects), sonst direkt
+  AP.osrm = /\.netlify\.app$/.test(location.hostname) ? location.origin + '/api/osrm' : 'https://routing.openstreetmap.de';
   AP.appUrl = () => (/^https?:$/.test(location.protocol) && !AP.isApk ? location.origin + location.pathname : 'https://alpenpfad-schweiz.netlify.app/');
   AP.share = (title, hash) => {
     const url = AP.appUrl() + hash;
