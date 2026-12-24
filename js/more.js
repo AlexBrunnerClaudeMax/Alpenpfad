@@ -98,7 +98,7 @@
     const showTours = async () => { await AP.data.ready; if (AP.app.view !== 'map') return; M.showTours(M.showAll ? AP.data.tours.filter((x) => x.winter === winter) : []); setTimeout(tourList, 400); if (M.showAll) AP.where.load().then(tourList).catch(() => {}); };
     const save = () => { AP.store.set('overlays6', M.overlays); M.applyOverlays(); };
     const on = (id, fn) => { const c = AP.$('#' + id, el); if (c) c.onchange = (e) => fn(e.target.checked); };
-    AP.$$('#mvSeason button', el).forEach((b) => (b.onclick = () => { if (AP.settings.season !== b.dataset.s) { AP.settings.season = b.dataset.s; } }));
+    AP.$$('#mvSeason button', el).forEach((b) => (b.onclick = () => AP.setup.apply(b.dataset.s)));
     AP.$('#mvToMap', el).onclick = () => {
       if (!AP.wide()) AP.panel.set('hidden');
       else { document.body.classList.add('map-free'); setTimeout(() => M.gl?.resize?.(), 240); }
@@ -155,13 +155,15 @@
     const row = (id, ic, t, s) => `<button class="list-item" id="${id}"><div class="li-ic">${AP.ic(ic)}</div><div class="grow"><b>${t}</b><small>${s}</small></div>${AP.ic('next', 18)}</button>`;
     return `<h3 id="setH">${AP.ic('sliders')} Einstellungen und Hilfe</h3>
       <div class="card">
-        ${row('mSeason', winter ? 'snow' : 'sun', 'Saison: ' + (winter ? 'Winter' : 'Sommer'), 'Antippen zum Wechseln')}
+        <div class="sea-in">${AP.setup.cards('mSeason', 'slim')}</div>
+        ${row('mSetup', 'sliders', 'Einrichtung', 'Startort, Umkreis, Anreise, Abo und Gehtempo')}
         ${row('mOrigin', 'home', 'Startort', AP.esc(AP.home()?.name || 'nicht gewählt'))}
         ${row('mAi', 'spark', 'Planungs-KI', ai)}
         ${row('mPhotos', 'camera', 'Fotos und Street View', ph)}
         ${sw('mSharp', AP.map.sharp?.(), 'Hohe Kartenschärfe', 'Volle Auflösung, auch auf schwächeren Geräten (braucht mehr Akku)')}
         ${sw('mWake', AP.mytour?.wakeOn?.(), 'Display wachhalten', 'Bildschirm bleibt an, solange «Unterwegs» läuft')}
-        ${row('mInstall', 'dl', MO.deferred ? 'App jetzt installieren' : 'App installieren', MO.deferred ? 'Ein Klick, dann ist die App auf dem Gerät' : 'Auf Startbildschirm oder Computer')}
+        ${row('mInstall', 'dl', MO.deferred ? 'App jetzt installieren' : 'App aufs Handy', MO.deferred ? 'Ein Klick, dann ist die App auf dem Gerät' : 'QR-Code, Android-APK oder iPhone')}
+        ${MO.deferred ? row('mPhone', 'dl', 'App aufs Handy', 'QR-Code, Android-APK oder iPhone') : ''}
         ${row('mHelp', 'info', 'So funktioniert die App', 'Kurze Einführung')}
       </div>
       <div class="label">Rechtliches</div>
@@ -175,11 +177,13 @@
   };
   MO.bindSettings = (el, again) => {
     const on = (id, fn) => { const b = AP.$('#' + id, el); if (b) b.onclick = fn; };
-    on('mSeason', () => { AP.settings.season = AP.settings.season === 'winter' ? 'summer' : 'winter'; again(); });
+    AP.$$('#mSeason [data-s]', el).forEach((b) => (b.onclick = () => AP.setup.apply(b.dataset.s)));
+    on('mSetup', () => AP.setup.open(1));
     on('mOrigin', () => AP.discover.pickOrigin(again));
     on('mAi', () => AP.ai.settings(again));
     on('mPhotos', () => AP.street.settings(again));
     on('mInstall', MO.install);
+    on('mPhone', AP.setup.phone);
     const sh = AP.$('#mSharp', el); if (sh) sh.onchange = (e) => { AP.map.setSharp(e.target.checked); AP.toast(e.target.checked ? 'Karte in voller Schärfe' : 'Karte passt die Schärfe automatisch an'); };
     const wk = AP.$('#mWake', el); if (wk) wk.onchange = (e) => AP.mytour.setWake(e.target.checked);
     on('mHelp', () => MO.intro(true));
@@ -279,12 +283,7 @@
       try { d.prompt(); const r = await d.userChoice; AP.toast(r?.outcome === 'accepted' ? 'App wird installiert' : 'Installation abgebrochen'); } catch {}
       return;
     }
-    if (matchMedia('(display-mode: standalone)').matches) return AP.toast('Die App ist schon installiert.');
-    AP.modal(`<div class="row" style="justify-content:space-between;margin-bottom:8px"><h2 style="margin:0">App installieren</h2><button class="icon-btn" data-close aria-label="Schliessen">${AP.ic('close')}</button></div>
-      <div class="card"><b>iPhone (Safari)</b><p class="muted">Teilen-Knopf antippen, dann «Zum Home-Bildschirm».</p></div>
-      <div class="card"><b>Android (Chrome)</b><p class="muted">Menü ⋮ antippen, dann «App installieren».</p></div>
-      <div class="card"><b>Computer (Chrome oder Edge)</b><p class="muted">Rechts in der Adresszeile auf das Installieren-Symbol klicken.</p></div>
-      <p class="muted">Die installierte App holt sich neue Versionen automatisch.</p>`);
+    AP.setup.phone();
   };
   // 1-Klick-Installation: der Browser meldet, dass die App installierbar ist
   window.addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); MO.deferred = e; AP.emit('installable', true); });

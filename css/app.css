@@ -3293,3 +3293,48 @@ details.wish[open] > :not(summary), details.sn-fold[open] > :not(summary) { anim
 .co-r { display: flex; justify-content: space-between; align-items: baseline; gap: 14px; padding: 8px 0; border-bottom: 1px solid rgba(16, 32, 26, .07); font-size: 14.5px; } .co-r > b { white-space: nowrap; }
 .co-r small { display: block; font-size: 12.5px; line-height: 1.35; color: var(--ink-2); font-weight: 500; } .co-t { border-bottom: 0; font-weight: 750; font-size: 16px; }
 .tflow .fl-sum::before { display: none; }
+
+/* ---------- 3.75: Sommer und Winter klar erkennbar, Einrichtung, App aufs Handy ---------- */
+.sb-season { flex: none; display: inline-flex; align-items: center; gap: 5px; height: 34px; padding: 0 11px 0 9px; margin-right: 5px; border-radius: 17px; font-size: 13px; font-weight: 750; color: #fff; background: #1F7A4D; transition: background 0.25s; }
+body.season-winter .sb-season { background: #2563C9; }
+.sb-season .ic { width: 17px; height: 17px; }
+.searchbar.has-text .sb-season, .searchbar:focus-within .sb-season { display: none; }
+.sea-cards { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.sea-card { position: relative; overflow: hidden; height: 138px; border-radius: 18px; text-align: left; display: flex; flex-direction: column; align-items: stretch; color: #10201A; box-shadow: inset 0 0 0 1px rgba(16, 32, 26, 0.12); transition: transform 0.18s, filter 0.2s; }
+.sea-card > svg { flex: 1; min-height: 0; width: 100%; display: block; }
+.sea-card:not(.on) > svg { filter: saturate(0.55) opacity(0.75); }
+.sea-card:active { transform: scale(0.98); }
+.sea-t { position: relative; width: 100%; padding: 8px 11px 9px; background: rgba(255, 255, 255, 0.92); }
+.sea-t b { display: flex; align-items: center; gap: 6px; font-size: 15.5px; }
+.sea-t small { display: block; margin-top: 1px; font-size: 12px; line-height: 1.25; color: #43564E; }
+.sea-card.on .sea-t { color: #fff; } .sea-card.on .sea-t small { color: rgba(255, 255, 255, 0.92); }
+.sea-card.summer.on .sea-t { background: #1F7A4D; } .sea-card.winter.on .sea-t { background: #2563C9; }
+.sea-card.summer.on { box-shadow: 0 0 0 3px #1F7A4D; } .sea-card.winter.on { box-shadow: 0 0 0 3px #2563C9; }
+.sea-ok { position: absolute; top: 9px; right: 9px; width: 24px; height: 24px; border-radius: 50%; display: none; place-items: center; color: #fff; background: #1F7A4D; box-shadow: 0 0 0 2px #fff; }
+.sea-card.winter .sea-ok { background: #2563C9; } .sea-card.on .sea-ok { display: grid; }
+.sea-cards.slim { margin: 4px 3px 14px; } .sea-cards.slim .sea-card { height: 98px; border-radius: 16px; }
+.sea-cards.slim .sea-t { padding: 6px 10px 7px; } .sea-cards.slim .sea-t b { font-size: 14.5px; } .sea-cards.slim .sea-t small { font-size: 11.5px; }
+.sea-in { padding: 12px 10px 0; }
+.sea-note { display: flex; gap: 8px; margin: 12px 0 0; padding: 10px 12px; border-radius: 12px; background: #FFF4DC; color: #6B4A00; font-size: 13.5px; line-height: 1.4; } .sea-note .ic { flex: none; margin-top: 2px; }
+body .panel .season-seg button.on { color: #fff !important; background: #1F7A4D !important; }
+body.season-winter .panel .season-seg button.on { background: #2563C9 !important; }
+.su-card { align-items: stretch; text-align: left; max-width: 460px; max-height: 100%; padding: 16px 18px; }
+.su-top { display: flex; align-items: center; justify-content: space-between; min-height: 36px; margin-bottom: 4px; } .su-top .intro-dots { margin: 0; }
+.su-card h2 { margin: 0 0 4px; } .su-card > p { min-height: 0; margin: 0 0 14px; }
+.su-body { overflow-y: auto; min-height: 0; padding: 3px; } .su-foot { gap: 8px; margin-top: 16px; flex: none; }
+.su-lbl { font-weight: 700; font-size: 14px; margin: 14px 0 7px; } .su-body > .su-lbl:first-child { margin-top: 0; }
+.su-seg { display: flex; flex-wrap: wrap; gap: 7px; }
+.su-seg button { flex: 1 1 auto; min-height: 46px; padding: 0 12px; border-radius: 14px; display: inline-flex; align-items: center; justify-content: center; gap: 7px; font-size: 14.5px; font-weight: 650; background: #F1F5F3; color: var(--ink); white-space: nowrap; }
+.setup.still .intro-card { animation: none; } .su-lbl small { font-weight: 500; color: var(--ink-2); }
+.su-seg button.on { background: var(--accent); color: #fff; }
+.su-in { display: flex; align-items: center; gap: 8px; height: 50px; padding: 0 14px; border-radius: 15px; border: 1.5px solid #CBD6D0; margin-bottom: 10px; color: var(--ink-3); } .su-in:focus-within { border-color: var(--accent); }
+.su-in input { flex: 1; min-width: 0; border: 0; outline: 0; background: none; font-size: 16px; color: var(--ink); }
+.su-res .list-item { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 46px; text-align: left; } .su-res:not(:empty) { margin-bottom: 10px; }
+.su-home { display: flex; align-items: center; gap: 10px; min-height: 50px; padding: 0 6px 0 14px; border-radius: 15px; background: var(--accent-soft); color: var(--ink); } .su-home b { flex: 1; } .su-home button { width: 44px; height: 44px; display: grid; place-items: center; }
+.su-card .su-p, .su-p { min-height: 0; margin: 6px 0 10px; font-size: 13.5px; line-height: 1.45; }
+.su-row { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 48px; text-align: left; font-size: 14.5px; border-bottom: 1px solid #E6ECE9; } .su-row:last-child { border-bottom: 0; } .su-row span { color: var(--ink-2); width: 68px; } .su-row b { flex: 1; } .su-row .ic:first-child { color: var(--accent); }
+.su-card .su-sos { display: flex; gap: 9px; min-height: 0; margin: 12px 0 0; padding: 10px 12px; border-radius: 12px; background: #FDECEC; color: #8F1D1D; font-size: 13.5px; line-height: 1.4; } .su-sos .ic { flex: none; margin-top: 2px; }
+.su-qrs { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; } .su-qrs .card { margin: 0; text-align: center; padding: 14px 12px; } .su-qrs small { display: block; color: var(--ink-2); font-size: 12.5px; line-height: 1.35; }
+.su-qr { display: block; width: 100%; max-width: 210px; margin: 8px auto; border-radius: 10px; }
+@media (max-width: 420px) { .searchbar input::placeholder { font-size: 14px; } .sb-season { padding: 0 9px 0 7px; } }
+@media (max-height: 620px) { .setup .sea-card { height: 104px; } }

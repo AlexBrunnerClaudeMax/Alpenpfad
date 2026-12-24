@@ -51,8 +51,9 @@
   <!-- Suche wie bei Maps -->
   <div class="searchbar" id="searchBar">
     <span class="sb-ic" id="sbIcon"></span>
-    <input id="sbInput" type="search" placeholder="Ort, Gipfel, Haltestelle, Tour" autocomplete="off" enterkeyhint="search" aria-label="Suchen" />
+    <input id="sbInput" type="search" placeholder="Ort, Gipfel oder Tour" autocomplete="off" enterkeyhint="search" aria-label="Suchen" />
     <button type="button" class="sb-clear" id="sbClear" aria-label="Leeren"></button>
+    <button type="button" class="sb-season" id="sbSeason"></button>
     <button type="button" class="sb-ai" id="sbAi" aria-label="KI fragen" title="KI fragen"></button>
   </div>
   <div class="search-results hidden" id="sbResults"></div>
@@ -103,6 +104,7 @@
   <script defer src="js/pack.js"></script>
   <script defer src="js/go.js"></script>
   <script defer src="js/more.js"></script>
+  <script defer src="js/setup.js"></script>
   <script defer src="js/sos.js"></script>
   <script defer src="js/ai-prompt.js"></script>
   <script defer src="js/ai.js"></script>

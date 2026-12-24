@@ -14,12 +14,9 @@
   window.addEventListener('beforeinstallprompt', function (e) { e.preventDefault(); deferred = e; btn.textContent = 'App jetzt installieren (1 Klick)'; });
   window.addEventListener('appinstalled', function () { deferred = null; btn.textContent = 'Installiert'; show('All in Alps ist jetzt auf deinem Gerät. Du findest das Symbol bei deinen Apps.'); });
   if (window.matchMedia && matchMedia('(display-mode: standalone)').matches) btn.textContent = 'Schon installiert';
-  // Auf der Website liegt keine APK-Datei: dann den Knopf weglassen und die Web-App zuerst anbieten
-  var apk = document.getElementById('apkBtn'), apkHint = document.getElementById('apkHint');
-  if (apk && location.protocol.indexOf('http') === 0) fetch(apk.href, { method: 'HEAD', cache: 'no-store' }).then(function (r) {
-    if (r.ok && !/text\/html/i.test(r.headers.get('content-type') || '')) return;
-    apk.remove(); if (apkHint) apkHint.remove(); btn.classList.remove('ghost'); btn.classList.add('primary');
-  }).catch(function () {});
+  // Vom QR-Code (?apk=1): auf Android startet der Download von selbst
+  var apk = document.getElementById('apkBtn');
+  if (/[?&]apk=1/.test(location.search) && /Android/i.test(ua) && apk) setTimeout(function () { show('Der Download läuft. Danach die Datei antippen und «Installieren» wählen.'); location.href = apk.href; }, 600);
   btn.addEventListener('click', function () {
     if (deferred) { deferred.prompt(); deferred.userChoice.catch(function () {}).then(function () { deferred = null; }); return; }
     if (ios) return show('iPhone und iPad: In Safari unten auf «Teilen» tippen, dann «Zum Home-Bildschirm».');

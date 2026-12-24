@@ -83,6 +83,10 @@
     return riSet;
   };
   // Umkreis oder Startort ausserhalb von Entdecken ändern: gilt danach überall
+  X.radius = () => (AP.home() ? st.radius : 999);
+  X.setMode = (m) => { st.mode = m; save(); AP.emit('trip'); };
+  // Saison wechseln: Tourenarten der anderen Saison passen nicht mehr
+  X.setSeason = (v) => { st.seasonPicked = true; if (st.kind !== 'all') st.kind = st.step === 'results' ? 'all' : null; save(); AP.settings.season = v; };
   X.setRadius = (km) => { st.radius = km; st.by = 'km'; norm(); save(); AP.emit('trip'); };
   X.placedHome = () => { if (!picked().length) st.by = AP.home() ? 'km' : 'reg'; st.radius = AP.home() ? (st.radius >= 999 ? 50 : st.radius) : 999; norm(); save(); AP.emit('trip'); };
   // Mit dem jetzigen Plan direkt zu den Touren
@@ -491,11 +495,8 @@
     el.innerHTML = `
       <div class="dz-top">
         <h1>Entdecken</h1>
-        <div class="seg season-seg" id="seasonSeg" role="group" aria-label="Saison">
-          <button data-s="summer" class="${!winter ? 'on' : ''}">${AP.ic('sun', 17)}<span>Sommer</span></button>
-          <button data-s="winter" class="${winter ? 'on' : ''}">${AP.ic('snow', 17)}<span>Winter</span></button>
-        </div>
       </div>
+      ${AP.setup.cards('seasonSeg', 'slim')}
       <div id="whLead" hidden></div>
       <div id="whNext"></div>
       <section class="card setup-card wh-sec" id="whSec">
@@ -672,12 +673,8 @@
     AP.$$('.setup-card', el).forEach((c) => c.addEventListener('click', (e) => { if (!AP.wide() && AP.panel.get() === 'half' && e.target.closest('button, input, summary') && !e.target.closest('#dayStrip, #whBox, #whSel, #byPick, #whPick')) AP.panel.set('full'); }));
     AP.$('#wish', el).ontoggle = (e) => { wishOpen = e.target.open; };
     AP.$$('#seasonSeg button', el).forEach((b) => (b.onclick = () => {
-      AP.haptic(6);
-      const prevS = AP.settings.season;
-      st.seasonPicked = true;
-      if (prevS !== b.dataset.s && st.kind !== 'all') st.kind = null;
-      save();
-      AP.settings.season = b.dataset.s;
+      if ((b.dataset.s === 'winter') === winter) return;
+      AP.setup.season(b.dataset.s);
       X.render(el);
     }));
 
@@ -1040,7 +1037,7 @@
 
     AP.$('#editSetup', el).onclick = () => { AP.haptic(6); X.toStep('filter'); };
     AP.$('#originBtn', el).onclick = () => { AP.haptic(6); X.toStep('filter'); };
-    AP.$$('#seasonSeg button', el).forEach((b) => (b.onclick = () => { AP.settings.season = b.dataset.s; X.render(el); }));
+    AP.$$('#seasonSeg button', el).forEach((b) => (b.onclick = () => { if ((b.dataset.s === 'winter') === winter) return; AP.setup.season(b.dataset.s); X.render(el); }));
     AP.$$('#dzTabs button', el).forEach((b) => (b.onclick = () => { st.view = b.dataset.v; save(); X.render(el); }));
 
     AP.$$('[data-rr]', el).forEach((b) => (b.onclick = () => { if (st.radius === +b.dataset.rr) return; AP.haptic(5); st.radius = +b.dataset.rr; st.area = null; norm(); save(); ringFit = true; X.render(el); }));
@@ -1123,7 +1120,7 @@
     const offN = winter ? 0 : results.filter((r) => AP.data.offSeason(r.t, X.date())).length;
     if (offN > results.length / 3) {
       AP.$('#lateNote', el).insertAdjacentHTML('afterbegin', `<div class="late-bar">${AP.ic('snow', 15)}<span>Sommerwege oft verschneit</span><button id="toWinter">Wintertouren</button></div>`);
-      AP.$('#toWinter', el).onclick = () => { AP.settings.season = 'winter'; X.render(el); };
+      AP.$('#toWinter', el).onclick = () => { AP.setup.season('winter'); X.render(el); };
     }
     const tt = AP.$('#toTomorrow', el); if (tt) tt.onclick = () => { X.setDay(1); X.render(el); };
     wxDone = false;

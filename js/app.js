@@ -231,6 +231,7 @@
     safe('panel', () => AP.panel.init());
     safe('map', () => AP.map.init());
     safe('search', () => AP.search.init());
+    safe('setup', () => AP.setup.init());
     AP.$('#sbAi').innerHTML = AP.ic('spark', 20);
     AP.$('#sbAi').onclick = () => AP.ai.open();
     AP.$('#myTourDot').classList.toggle('hidden', !AP.mytour.get());
@@ -428,7 +429,7 @@
     A.go(start[0], again ? again.params : start[1], { fromHistory: true, id: A.eid, tab: again?.tab || VIEWS[start[0]]?.tab || 'discover', ...(back0 ? { back: back0, fromBack: true, restoreCam: back0.cam, restoreScroll: back0.scroll } : {}) });
     // Noch kein Startort: die ganze Schweiz im freien Teil der Karte zeigen (neben oder über dem Blatt)
     if (!AP.home() && ['discover', 'map'].includes(start[0])) AP.map.showCH?.(0);
-    setTimeout(() => AP.more.intro(), 900);
+    if (AP.setup.needed()) setTimeout(() => { if (!document.querySelector('#modal:not(.hidden)')) AP.setup.open(); }, 700);
     // Handy drehen: Blatt und Seitenleiste wechseln, die Karte passt sich dem neuen Platz an
     let wide0 = AP.wide(), layT = 0;
     window.addEventListener('resize', () => {
