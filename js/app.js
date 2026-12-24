@@ -2,7 +2,7 @@
 (function () {
   'use strict';
   const AP = window.AP;
-  const A = (AP.app = { view: null, params: {}, tab: 'discover', stack: [] });
+  const A = (AP.app = { view: null, params: {}, tab: 'discover', snaps: {}, eid: null });
   // 3.64: Zurück-Knopf und Handy-Zurück gehen denselben Weg (sonst sprang die Handy-Taste danach nochmals auf dieselbe Seite)
   A.back = () => {
     if (AP.whenSettled(() => A.back())) return;
@@ -74,6 +74,40 @@
   }
   const needsPrep = (view, p) => (view === 'tour' && !AP.data.get(p.key)) || (view === 'station' && (!p.ll || !p.name)) || (view === 'place' && p.sight && !AP.data.sightById?.get(p.sight));
   let goTok = 0;
+  /* 3.73: Jeder Schritt im Verlauf hat eine eigene Momentaufnahme: Kartenausschnitt, Stelle in der Liste, Blatthöhe,
+     liegen gebliebene Route und eingeschaltete Ebenen. Zurück und Vorwärts landen damit genau dort, wo man war,
+     auch nach dem Neuladen der Seite. */
+  const newId = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+  const camNow = () => { const g = AP.map?.gl; return g && !AP.map.noGL && g.getCenter ? { center: g.getCenter().toArray(), zoom: g.getZoom(), pitch: g.getPitch(), bearing: g.getBearing() } : null; };
+  const LAY = ['snow', 'fog', 'clouds', 'radar', 'webcams'];
+  const capture = () => ({
+    at: Date.now(), view: A.view, cam: camNow(), scroll: AP.$('#panelScroll')?.scrollTop || 0, snap: AP.panel.get(), wide: AP.wide(),
+    free: document.body.classList.contains('map-free'), kept: A.kept ? A.kept.t.key : null,
+    lay: LAY.filter((k) => AP[k]?.on), disc: A.view === 'discover' ? AP.discover._saved : null
+  });
+  const keepSnap = () => {
+    if (!A.view || !A.eid) return;
+    A.snaps[A.eid] = capture();
+    const ids = Object.keys(A.snaps); if (ids.length > 40) ids.sort((a, b) => A.snaps[a].at - A.snaps[b].at).slice(0, ids.length - 40).forEach((i) => delete A.snaps[i]);
+  };
+  // Liegen gebliebene Route: Linie im Speicher, damit sie auch nach mehreren Schritten wieder da ist
+  const lines = new Map();
+  const keepRoute = (c) => { if (!c?.t || !(c.coords?.length > 1)) return null; const k = { t: c.t, coords: c.coords }; lines.set(c.t.key, k); if (lines.size > 12) lines.delete(lines.keys().next().value); return k; };
+  A.dropRoute = () => {
+    const k = A.kept; if (!k) return;
+    A.kept = null; AP.map.clearRoute?.(); AP.emit('kept');
+    AP.toast('Route von der Karte genommen. Antippen holt sie zurück.', 5000, () => { if (A.kept || A.view === 'tour') return; A.kept = k; if (STAY.includes(A.view)) AP.map.showRoute(k.coords, k.t, { keep: true }); AP.emit('kept'); });
+  };
+  const STAY = ['map', 'weather', 'avalanche', 'radar', 'webcams', 'place', 'station'];
+  // Stelle in der Seite wiederfinden, auch wenn der Inhalt erst nach und nach erscheint; eigenes Scrollen hat Vorrang
+  const backTo = (top, my) => {
+    const sc = AP.$('#panelScroll'); if (!sc || !top) return;
+    let stop = false; const free = () => { stop = true; };
+    ['touchstart', 'wheel', 'pointerdown', 'keydown'].forEach((e) => sc.addEventListener(e, free, { once: true, passive: true }));
+    const t0 = Date.now();
+    const step = () => { if (stop || my !== goTok) return; if (Math.abs(sc.scrollTop - top) > 2) sc.scrollTop = top; if (Date.now() - t0 < 2600 && Math.abs(sc.scrollTop - top) > 2) setTimeout(step, 120); };
+    requestAnimationFrame(step);
+  };
 
   A.go = (view, params = {}, opts = {}) => {
     if (!VIEWS[view]) view = 'discover';
@@ -107,25 +141,18 @@
     } else if (DETAIL.includes(A.view) && !DETAIL.includes(view)) {
       if (A.home && !opts.restoreCam && !params.ll && !['plan', 'ai', 'mytour', 'more'].includes(view)) { homeCam = A.home.cam; if (A.home.view === view) backHome = view; }
       // 3.57: egal wie man die Tour/den Ort verlässt (Zurück-Knopf, Handy-Zurück, Wischen, Tab): sanft zurückfliegen
-      if (!params.ll && !['plan', 'ai', 'mytour', 'more'].includes(view)) flyBack = (A.home && A.home.cam) || opts.restoreCam || null;
+      if (!params.ll && !['plan', 'ai', 'mytour', 'more'].includes(view)) flyBack = opts.restoreCam || (A.home && A.home.cam) || null;
       A.home = null;
     }
     // Beim Verlassen von Entdecken Scroll-Position & Kartenkamera merken
-    if (A.view === 'discover' && view !== 'discover') AP.discover.saveView?.();
-    // Vorherige Ansicht + exakte Kartenkamera & Scroll-Position auf den Zurück-Stapel legen
-    if (A.view && !same && !opts.replace && !opts.fromBack && !opts.fromHistory) {
-      const top = A.stack[A.stack.length - 1];
-      if (!top || top.view !== A.view || JSON.stringify(top.params) !== JSON.stringify(A.params)) {
-        const g = AP.map?.gl;
-        const cam = g && !AP.map.noGL && g.getCenter ? { center: g.getCenter().toArray(), zoom: g.getZoom(), pitch: g.getPitch(), bearing: g.getBearing() } : null;
-        const sc = AP.$('#panelScroll');
-        A.stack.push({ view: A.view, params: A.params || {}, tab: A.tab, cam, scroll: sc ? sc.scrollTop : 0 });
-        if (A.stack.length > 30) A.stack.shift();
-      }
-    }
+    if (A.view === 'discover' && (view !== 'discover' || opts.fromHistory)) AP.discover.saveView?.();
+    // Momentaufnahme der alten Ansicht für Zurück und Vorwärts
+    if (!same || opts.fromHistory) keepSnap();
+    if (opts.fromHistory && view === 'discover') { if (opts.back?.disc) AP.discover.resume(opts.back.disc); else { AP.discover._saved = null; if (params.step) AP.discover.state.step = params.step; } }
     const depth = history.state?.n || 0;
-    if (opts.replace || (same && !opts.fromHistory)) history.replaceState({ view, params: safe, tab, n: depth }, '', hashFor(view, params));
-    else if (!opts.fromHistory) history.pushState({ view, params: safe, tab, n: depth + 1 }, '', hashFor(view, params));
+    if (opts.replace || (same && !opts.fromHistory)) history.replaceState({ view, params: safe, tab, n: depth, id: (A.eid = A.eid || newId()) }, '', hashFor(view, params));
+    else if (!opts.fromHistory) history.pushState({ view, params: safe, tab, n: depth + 1, id: (A.eid = newId()) }, '', hashFor(view, params));
+    if (opts.fromHistory) A.eid = opts.id || A.eid || newId();
     if (A.view === 'plan' && view !== 'plan') AP.plan.leave();
     if (A.view === 'weather' && view !== 'weather' && AP.weather.pinsOn && !AP.radar.on) AP.weather.pins(false);
     AP.map.stopOrbit?.();
@@ -137,13 +164,17 @@
     A.tab = tab;
     AP.$$('.tabbar [data-tab]').forEach((b) => { const on = view !== 'ai' && b.dataset.tab === A.tab; b.classList.toggle('active', on); if (on) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current'); });
     A.syncLens?.(true);
-    // 3.66: Von der Tour zur Karte, zum Wetter oder zu den Lawinen: die Route bleibt liegen, bis man sie wegtippt.
-    // So kann man Schnee, Nebel oder Webcams einschalten und sieht, was das für die Route heisst.
-    if (!['tour', 'mytour'].includes(view)) {
-      const c = AP.tour?.cur, stay = ['map', 'weather', 'avalanche', 'radar', 'webcams', 'place', 'station'].includes(view);
-      if (fromView === 'tour' && stay && c?.coords?.length > 1 && !opts.fromBack && !opts.fromHistory) A.kept = { t: c.t, coords: c.coords };
-      if (A.kept && stay) AP.map.showRoute(A.kept.coords, A.kept.t, { keep: true }); else { A.kept = null; AP.map.clearRoute?.(); }
-    } else A.kept = null;
+    // Von der Tour in einen anderen Bereich: die Route bleibt liegen, bis man sie wegtippt oder eine andere Tour öffnet.
+    // Auf Entdecken, beim Planen und in der KI ist sie nur ausgeblendet. Mit Zurück gilt der Stand von damals.
+    if (view === 'tour') A.kept = null;
+    else {
+      if (opts.fromHistory) A.kept = opts.back ? lines.get(opts.back.kept) || null : A.kept || null;
+      else if (fromView === 'tour' && AP.tour?.cur) A.kept = keepRoute(AP.tour.cur) || A.kept || null;
+      else if (fromView === 'mytour' && !A.kept) A.kept = keepRoute(AP.mytour.line?.());
+      if (view === 'mytour') { /* zeigt die eigene Route selbst */ }
+      else if (A.kept && STAY.includes(view)) AP.map.showRoute(A.kept.coords, A.kept.t, { keep: true });
+      else AP.map.clearRoute?.();
+    }
     // Zusatzebenen nur dort, wo sie hingehören
     if (!['map', 'radar', 'weather', 'place'].includes(view) && AP.radar.on) AP.radar.toggle(false);
     if (!['map', 'weather', 'place', 'station', 'tour', 'mytour'].includes(view) && AP.clouds?.on) AP.clouds.toggle(false);
@@ -156,10 +187,13 @@
     if (view !== 'webcams' && AP.webcams.auto) { AP.webcams.auto = false; if (AP.webcams.on) AP.webcams.toggle(false); }
     const el = AP.$('#view');
     el.innerHTML = '';
-    const isRestore = !!(view === 'discover' && (opts.fromBack || opts.fromHistory || backHome === 'discover'));
+    const isRestore = !!(view === 'discover' && AP.discover.canResume?.());
+    if (isRestore && flyBack && !opts.restoreCam) flyBack = AP.discover._saved.cam || flyBack;
+    if (AP.wide()) { const f = !!opts.back?.free; if (document.body.classList.contains('map-free') !== f) { document.body.classList.toggle('map-free', f); setTimeout(() => AP.map.gl?.resize?.(), 240); } }
     if (!isRestore) AP.panel.scrollTop();
-    const snap = AP.wide() ? 'full' : v.snap;
-    if (AP.panel.get() !== snap && !(view === 'tour' && AP.panel.get() === 'full')) AP.panel.set(snap);
+    const old = opts.back && !opts.back.wide && opts.back.snap;
+    const snap = AP.wide() ? 'full' : old && (old !== 'hidden' || view === 'map') ? old : v.snap;
+    if (AP.panel.get() !== snap && !(view === 'tour' && !old && AP.panel.get() === 'full')) AP.panel.set(snap);
     // Sanfter Übergang zwischen den Seiten
     el.classList.remove('enter'); void el.offsetWidth; el.classList.add('enter');
     // Nie ein leeres Blatt stehen lassen: Fehler beim Aufbau abfangen
@@ -169,7 +203,7 @@
     // dann neu einpassen, sonst liegt das Land unter dem Blatt und man sieht nur dunkle Fläche.
     const wide = (z) => z != null && z < (AP.map.minZ || 6) + 1;
     // Die Route liegt noch auf der Karte: dort bleiben, nicht zur Landesübersicht fliegen
-    const keepCam = !!A.kept && ['tour', 'weather'].includes(fromView) && ['map', 'radar', 'webcams', 'avalanche'].includes(view) && !params.ll;
+    const keepCam = !!A.kept && !opts.restoreCam && ['tour', 'weather', 'discover', 'mytour'].includes(fromView) && ['map', 'radar', 'webcams', 'avalanche'].includes(view) && !params.ll;
     if (keepCam) { flyBack = homeCam = null; A.camHandled = Date.now(); setTimeout(() => { if (A.view === view && A.kept) AP.map.fit(A.kept.coords); }, fromView === 'tour' ? 380 : 120); }
     else if ((flyBack && wide(flyBack.zoom)) || (!flyBack && homeCam && wide(homeCam.zoom))) { flyBack = homeCam = null; A.camHandled = Date.now(); AP.map.showCH(900); }
     else if (['map', 'radar', 'mytour'].includes(view) && !flyBack && !homeCam && !opts.restoreCam && AP.map.gl?.getZoom && !AP.map.noGL && wide(AP.map.gl.getZoom())) AP.map.showCH(600);
@@ -182,9 +216,11 @@
       setTimeout(() => { if (A.view === view && AP.map.gl && !AP.map.noGL) AP.map.gl.easeTo({ ...cam, duration: 420 }); }, 60);
     }
     if (!flyBack && homeCam && (view !== 'discover' || !(isRestore && AP.discover._saved?.cam && AP.settings.origin))) setTimeout(() => { if (A.view === view && AP.map.gl && !AP.map.noGL) AP.map.gl.flyTo({ ...homeCam, duration: AP.map.glideMs ? AP.map.glideMs(homeCam.center, homeCam.zoom) : 900, curve: 1.3, essential: true }); }, 60);
-    if (opts.fromBack && opts.restoreScroll && view !== 'discover') {
-      requestAnimationFrame(() => { const sc = AP.$('#panelScroll'); if (sc) sc.scrollTop = opts.restoreScroll; });
-    }
+    if (opts.fromBack && opts.restoreScroll && view !== 'discover') backTo(opts.restoreScroll, my);
+    // Angefangene Route: mit Zurück direkt weiterzeichnen
+    if (opts.fromBack && view === 'plan' && AP.plan.draft?.()) setTimeout(() => A.view === 'plan' && !AP.plan.pts.length && AP.plan.resume(), 60);
+    // Ebenen, die auf der Karte an waren
+    if (opts.fromBack && view === 'map') (opts.back?.lay || []).forEach((k) => { if (AP[k] && !AP[k].on) AP[k].toggle(true); });
   };
 
   function init() {
@@ -344,7 +380,7 @@
     const renderActivePills = () => {
       const M = AP.map; if (!M) return;
       const items = [];
-      if (A.kept) items.push(['route', AP.esc(A.kept.t.name), () => { A.kept = null; M.clearRoute(); }]);
+      if (A.kept && [...STAY, 'discover'].includes(A.view)) items.push(['route', AP.esc(A.kept.t.name), A.dropRoute]);
       if (M.is3d) items.push(['3d', '3D', () => M.set3d(false)]);
       if (AP.snow?.on && !document.querySelector('.map-leg')) items.push(['snow', 'Schnee live', () => AP.snow.toggle(false)]);
       if (AP.webcams?.on) items.push(['cams', 'Webcams', () => AP.webcams.toggle(false)]);
@@ -362,7 +398,7 @@
       if (rp) { rp.classList.add('route'); rp.title = 'Zurück zur Tour'; }
       items.forEach(([id, , fn]) => { const b = pillBox.querySelector(`[data-ap="${id}"]`); if (b) b.onclick = (e) => { AP.haptic(5); if (id === 'route' && !e.target.closest('b')) return AP.tour.open(A.kept.t.key); fn(); renderActivePills(); }; });
     };
-    ['3d', 'overlays', 'snow', 'snow:off', 'fog', 'clouds', 'webcams', 'avalanche', 'view'].forEach((ev) => AP.on(ev, () => setTimeout(renderActivePills, 30)));
+    ['3d', 'overlays', 'snow', 'snow:off', 'fog', 'clouds', 'webcams', 'avalanche', 'view', 'kept'].forEach((ev) => AP.on(ev, () => setTimeout(renderActivePills, 30)));
     setTimeout(renderActivePills, 600);
     AP.on('season', (v) => {
       // Winter-Ebenen nicht in den Sommer mitnehmen
@@ -376,18 +412,20 @@
       AP.closeModal(true);
       // Ohne gespeicherten Zustand (Adresse von Hand geändert): aus der Adresse lesen
       const [view, params] = s?.view ? [s.view, s.params || {}] : A.parseHash(location.hash);
-      // Zurück: Kamera und Scroll-Position der Ansicht wiederherstellen
-      const want = JSON.stringify(params);
-      let back = null;
-      for (let i = A.stack.length - 1; i >= 0; i--) {
-        const x = A.stack[i];
-        if (x.view === view && JSON.stringify(x.params) === want) { back = x; A.stack.length = i; break; }
-      }
-      A.go(view, params, { fromHistory: true, tab: s?.tab, ...(back ? { fromBack: true, restoreCam: back.cam, restoreScroll: back.scroll } : {}) });
+      const back = (s?.id && A.snaps[s.id]) || null;
+      A.go(view, params, { fromHistory: true, tab: s?.tab, id: s?.id, ...(back ? { back, fromBack: true, restoreCam: back.cam, restoreScroll: back.scroll } : {}) });
     });
     const start = A.parseHash(location.hash);
-    history.replaceState({ view: start[0], params: start[1], tab: VIEWS[start[0]]?.tab || 'discover', n: 0 }, '', location.hash || '#discover');
-    A.go(start[0], start[1], { fromHistory: true, tab: VIEWS[start[0]]?.tab || 'discover' });
+    // Neu geladen (auch nach einem Update): gleicher Schritt im Verlauf, gleiche Stelle, gleiche Karte
+    const hs = history.state, again = hs?.view === start[0] && hs.id ? hs : null;
+    try { A.snaps = JSON.parse(sessionStorage.getItem('ap_steps') || '{}') || {}; } catch { A.snaps = {}; }
+    const back0 = again && A.snaps[again.id];
+    A.eid = again?.id || newId();
+    history.replaceState({ view: start[0], params: again ? again.params : start[1], tab: again?.tab || VIEWS[start[0]]?.tab || 'discover', n: again?.n || 0, id: A.eid }, '', location.hash || '#discover');
+    const saveSteps = () => { keepSnap(); try { sessionStorage.setItem('ap_steps', JSON.stringify(A.snaps)); } catch {} };
+    window.addEventListener('pagehide', saveSteps);
+    document.addEventListener('visibilitychange', () => document.hidden && saveSteps());
+    A.go(start[0], again ? again.params : start[1], { fromHistory: true, id: A.eid, tab: again?.tab || VIEWS[start[0]]?.tab || 'discover', ...(back0 ? { back: back0, fromBack: true, restoreCam: back0.cam, restoreScroll: back0.scroll } : {}) });
     // Noch kein Startort: die ganze Schweiz im freien Teil der Karte zeigen (neben oder über dem Blatt)
     if (!AP.home() && ['discover', 'map'].includes(start[0])) AP.map.showCH?.(0);
     setTimeout(() => AP.more.intro(), 900);

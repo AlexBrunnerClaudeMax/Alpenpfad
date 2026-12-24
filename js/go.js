@@ -61,7 +61,8 @@
     AP.$$('[data-tour]', el).forEach((b) => (b.onclick = () => AP.data.loadFor(b.dataset.tour).then(() => AP.tour.open(b.dataset.tour))));
     AP.$$('[data-plan]', el).forEach((b) => (b.onclick = () => AP.plan.start()));
     AP.$$('[data-gpxin]', el).forEach((b) => (b.onclick = () => AP.plan.importGpx(() => MT.render(el))));
-    AP.$$('[data-unfav]', el).forEach((b) => (b.onclick = (e) => { e.stopPropagation(); MT.toggleFav(b.dataset.unfav); MT.render(el); }));
+    AP.$$('[data-unfav]', el).forEach((b) => (b.onclick = (e) => { e.stopPropagation(); const k = b.dataset.unfav, at = MT.favs().indexOf(k); MT.toggleFav(k); MT.render(el);
+      AP.toast('Aus der Merkliste genommen. Antippen holt die Tour zurück.', 6000, () => { const f = MT.favs(); if (f.includes(k)) return; f.splice(Math.max(0, at), 0, k); AP.store.set('fav', f); if (AP.app.view === 'mytour') MT.render(AP.$('#view')); }); }));
   };
   const lastTrackHtml = () => {
     const d = AP.store.get('trkDone', null);
@@ -158,6 +159,8 @@
   AP.on('trip', async () => { const h = AP.$('#mtFavs'); if (!h || !AP.$$('[data-unfav]', h).length) return; h.innerHTML = await MT.favHtml(); MT.bindOwn(h); });
 
   let renderSeq = 0;
+  // Geplante Tour als Linie: bleibt beim Wechsel zur Karte oder zum Wetter liegen
+  MT.line = () => { const k = MT.get()?.key, t = k && AP.data.get(k), c = MT.coords?.length > 1 ? MT.coords : t?.g; return t && MT._lineKey === k && c?.length > 1 ? { t, coords: c } : null; };
   MT.render = async (el) => {
     const my = ++renderSeq;
     const plan = MT.get();
@@ -235,7 +238,7 @@
     MT.bindOwn(el); bindLastTrack(el); AP.offline.bindList(el, () => MT.render(el));
     const coords = await AP.tour.geometry(t);
     if (my !== renderSeq) return;
-    MT.coords = coords;
+    MT.coords = coords; MT._lineKey = t.key;
     // Linie neu geladen: Distanzen neu rechnen (sonst «NaN km»)
     if (MT.active && MT.t?.key === t.key) prep(MT.t);
     if (AP.app.view === 'mytour') { AP.map.showTours([]); AP.map.showRoute(coords, t); if (!going) AP.map.fit(coords); }

@@ -92,7 +92,7 @@
     norm(); X._saved = null; ringFit = true; save(); AP.app.go('discover');
   };
   // Zum Formular mit Umkreis und Regionen
-  X.openFilter = () => { st.step = 'filter'; X._saved = null; save(); AP.app.go('discover'); };
+  X.openFilter = () => { if (AP.app.view === 'discover' && st.step !== 'filter') return X.toStep('filter'); st.step = 'filter'; X._saved = null; save(); AP.app.go('discover'); };
   const wider = () => { st.radius = (RADII.find(([km]) => km > (st.radius || 0)) || [999])[0]; };
   const pickReg = (id) => { st.by = 'reg'; st.regs = id ? [id] : []; norm(); save(); };
   const toggleReg = (id) => { st.by = 'reg'; st.regs = picked().includes(id) ? picked().filter((x) => x !== id) : [...picked(), id]; norm(); save(); };
@@ -319,21 +319,35 @@
     return (f || t.area || t.r || '') + (t.loop ? ' · Rundweg' : ' · Start = Ziel');
   };
   const KIND_IC = { hike: 'walk', winterhike: 'walk', snowshoe: 'snowshoe', skitour: 'peak' };
+  // 3.73: Hinkommen auf einen Blick: Routenart, ÖV, Auto, Bähnli und Kosten
+  const wRow = (ic, a, b, cls = '') => `<div class="tw-r ${cls}">${AP.ic(ic, 17)}<span>${a}${b ? `<small>${b}</small>` : ''}</span></div>`;
   function ovHtml(r, i) {
-    const t = r.t, c = r.conn, mode = X.mode(), o = AP.home();
-    return !o
-      ? `<div class="t-ov">${AP.ic(mode === 'auto' ? 'car' : 'pin', 18)}<span class="grow">${AP.esc(mode !== 'auto' && t.ss?.name ? 'Start: ' + t.ss.name : (t.area || t.r || t.region || 'Schweiz') + (mode === 'auto' ? ' · Parkplatz am Start' : ''))}</span></div>`
-      : mode === 'any'
-      ? `<div class="t-ov">${AP.ic('pin', 18)}<span class="grow">ca. <b class="num">${Math.round(kmTo(o, t))} km</b> von ${AP.esc(o.name)}</span></div>`
-      : mode === 'auto'
-      ? `<div class="t-ov">${AP.ic('car', 18)}<span class="grow">ca. <b class="num">${AP.fmtMin(estCar(o, t))}</b> mit dem Auto</span><span class="muted">${Math.round(kmTo(o, t))} km</span></div>`
-      : c
-      ? `<div class="t-ov">${AP.ic('train', 18)}<span class="tv-t"><b class="num">${AP.fmtTime(c.dep)}</b> ab · <b class="num">${AP.fmtMin(c.min)}</b>${c.transfers ? ` · ${c.transfers}× umst.` : ' · direkt'}</span><span class="muted ell">${AP.esc(t.ss?.name || '')}</span></div>`
-      : r.noDay
-      ? `<div class="t-ov warn">${AP.ic('train', 18)}<span class="grow">An diesem Tag kein ÖV, erst wieder ${AP.transit.whenTxt(r.noDay)}</span></div>`
-      : r.connErr
-      ? `<div class="t-ov">${AP.ic('train', 18)}<span class="grow">ca. ${AP.fmtMin(r.est)} Anreise</span></div>`
-      : `<div class="t-ov loading" data-conn="${i}">${AP.ic('train', 18)}<span class="grow">ca. ${AP.fmtMin(r.est)} Anreise …</span></div>`;
+    const t = r.t, c = r.conn, mode = X.mode(), o = AP.home(), C = AP.cost, sh = C.shape(t, true), abo = C.abo();
+    const rows = [wRow(sh.ic, `<b>${sh.k}</b>`, AP.esc(sh.x))];
+    const road = o && t.s ? C.road(o.ll, t.s) : null, nocar = accOf(t) === 'n';
+    if (!o) rows.push(wRow('pin', t.ss?.name ? `Start: <b>${AP.esc(t.ss.name)}</b>` : `Start in ${AP.esc(t.area || t.r || t.region || 'der Schweiz')}`, 'Mit einem Startort siehst du Fahrzeit und Kosten'));
+    if (o && mode !== 'auto') {
+      const s = r.sum && r.sumAbo === abo ? r.sum : c ? (r.sumAbo = abo, r.sum = C.sum(c, null, r.connDate, !AP.tour.endsAtStart(t))) : null;
+      if (c) {
+        const k = s && (abo === 'ga' && !s.items.length ? 'mit GA inbegriffen' : `${s.one ? 'Hinfahrt ' : ''}ca. <b class="num">${C.chf(Math.round(s.total))}</b>${s.one ? '' : ' hin und zurück'}${abo === 'halb' ? ' (Halbtax)' : abo === 'ga' ? ' (GA)' : ''}`);
+        rows.push(wRow('train', `<b class="num">${AP.fmtMin(c.min)}</b> mit ÖV, ${c.transfers ? `${c.transfers}× umsteigen` : 'direkt'}`, `ab ${AP.fmtTime(c.dep)}${k ? ' · ' + k : ''}${s && !s.sure ? s.open.length ? ', ohne Bergbahn' : ', ohne Schiff' : ''}`));
+        C.lifts(c).slice(0, 2).forEach((l, n) => {
+          const it = s?.items.find((x) => x.l.to === l.to), h = r.hrs?.[n], nm = AP.esc(C.nice(l.to));
+          const p = it ? `${C.chf(it.v)} ${it.ret ? 'retour' : 'einfach'}${it.p?.noH || it.noH ? ', Halbtax bei der Bahn prüfen' : ''}` : 'Preis bei der Bahn prüfen';
+          rows.push(wRow('cable', `Mit ${C.kindTxt(l.parts[0])} <b>${nm}</b>`, `${h ? (h.n ? `fährt ab ${AP.fmtTime(h.first)}${h.last ? `, letzte Talfahrt ${AP.fmtTime(h.last)}` : ''}` : 'Talfahrt an diesem Tag nicht im Fahrplan') + ' · ' : ''}${p}`, 'lift'));
+        });
+      } else if (r.noDay) rows.push(wRow('train', 'An diesem Tag kein ÖV', `erst wieder ${AP.transit.whenTxt(r.noDay)}`, 'warn'));
+      else if (accOf(t) === 'o') rows.push(wRow('train', 'Keine Haltestelle beim Start', 'besser mit dem Auto'));
+      else rows.push(wRow('train', `ca. <b class="num">${AP.fmtMin(estOev(o, t))}</b> mit ÖV`, r.connErr ? 'Fahrplan gerade nicht erreichbar, Zeit geschätzt' : 'geschätzt, Fahrplan wird geladen …', r.connErr ? '' : 'loading'));
+    }
+    if (o && mode !== 'oev') {
+      const l0 = c && C.lifts(c)[0], base = l0?.fromLl ? C.road(o.ll, l0.fromLl) : null, cf = nocar && AP.tour.carFree?.(t.s);
+      const km = (x) => `<b class="num">${AP.fmtMin(x.min)}</b> mit dem Auto, <b class="num">${Math.round(x.km)} km</b>`, fu = (x) => `Benzin ca. ${C.chf(Math.round(C.fuel(x.km) * 2))} hin und zurück`;
+      if (nocar || (l0 && road?.off > 400)) rows.push(base ? wRow('car', km(base), `bis ${AP.esc(C.nice(l0.from) || l0.from)}, dann Bergbahn · ${fu(base)}`) : wRow('car', 'Mit dem Auto nur bis zur Talstation', cf ? `Parkplatz: ${AP.esc(cf[3])}` : 'danach weiter mit der Bergbahn'));
+      else if (road) rows.push(wRow('car', km(road), `${fu(road)}, ohne Parkgebühr`));
+      else rows.push(wRow('car', `ca. <b class="num">${AP.fmtMin(estCar(o, t))}</b> mit dem Auto`, `${Math.round(kmTo(o, t))} km Luftlinie`));
+    }
+    return `<div class="t-ov t-way" data-conn="${i}">${rows.join('')}</div>`;
   }
   function cardHtml(r, i) {
     const t = r.t, ov = ovHtml(r, i);
@@ -344,7 +358,6 @@
       r.wxv === 'r' ? '<span class="tag red">Wetter ungünstig</span>' : '',
       t.l === 'kl' ? `<span class="tag pop">${AP.ic('fire', 13)} Beliebt</span>` : '',
       t.tech ? `<span class="tag ${t.effort <= 1 ? 'green' : t.effort === 2 ? '' : 'orange'}">${t.effortText}</span>` : '',
-      t.loop ? `<span class="tag">${AP.ic('route', 13)} Rundweg</span>` : t.back ? `<span class="tag">${AP.ic('swap', 13)} Hin & zurück</span>` : X.mode() === 'auto' ? `<span class="tag">${AP.ic('swap', 13)} Zurück zum Auto</span>` : '',
       ...[['g', 'flag', 'Gipfel'], ['h', 'hut', 'Hütte'], ['s', 'drop', 'See'], ['w', 'route', 'Höhenweg']].filter(([c]) => (t.tg || '').includes(c)).slice(0, 2).map(([, ic, l]) => `<span class="tag">${AP.ic(ic, 13)} ${l}</span>`),
     ].filter(Boolean).join('');
     return `<button class="tcard vis-card" data-key="${t.key}">
@@ -363,8 +376,8 @@
         ${spark(t.p, r.snw)}
         ${snowRow(r)}
         <div class="row t-tags">${tags}</div>
-        ${ov}
       </div>
+      ${ov}
     </button>`;
   }
 
@@ -738,10 +751,8 @@
     const showResults = () => {
       AP.haptic(8);
       norm();
-      st.step = 'results'; st.view = 'tours'; st.area = null; save(); ringFit = true;
-      if (!AP.wide()) AP.panel.set('half');
-      const sc = AP.$('#panelScroll'); if (sc) sc.scrollTop = 0;
-      X.render(el);
+      st.view = 'tours'; st.area = null; ringFit = true;
+      X.toStep('results');
     };
     AP.$('#dzAiForm', el).onsubmit = (e) => { e.preventDefault(); const q = AP.$('#dzAiIn', el).value.trim(); AP.ai.open(q || undefined); };
   }
@@ -938,14 +949,22 @@
   }
 
   X._saved = null;
-  X.saveView = () => {
+  // Gleiche Auswahl wie damals? Nur dann stimmen Stelle in der Liste und Kartenausschnitt noch
+  const sig = () => JSON.stringify([AP.settings.season, AP.home()?.name || '', st.step, st.view, st.kind, st.day, st.by, st.radius, st.regs, st.dur, st.climb, st.rt, st.km, st.mode, st.sort, st.snow, st.areaName || '']);
+  X.canResume = () => !!X._saved && X._saved.sig === sig();
+  // Zurück im Verlauf: Formular oder Treffer, je nachdem, was damals offen war
+  X.resume = (d) => { X._saved = d; if (d.step && d.step !== st.step) { st.step = d.step; save(); } if (d.view && d.view !== st.view) st.view = d.view; };
+  // Formular <-> Treffer ist ein eigener Schritt, damit Zurück dorthin führt
+  X.toStep = (step) => { st.step = step; save(); if (AP.app.view === 'discover') { X.saveView(step === 'filter' ? 'results' : 'filter'); } AP.app.go('discover', { step }, { step: true }); };
+  X.saveView = (was) => {
     const g = AP.map?.gl;
     const sc = AP.$('#panelScroll');
     X._saved = {
       scroll: sc ? sc.scrollTop : 0,
       cam: g && !AP.map.noGL && g.getCenter ? { center: g.getCenter().toArray(), zoom: g.getZoom(), pitch: g.getPitch(), bearing: g.getBearing() } : null,
-      hlKey: AP.map.hlKey || null
+      hlKey: AP.map.hlKey || null, step: was || st.step, view: st.view, sig: null
     };
+    { const now = st.step; if (was) st.step = was; X._saved.sig = sig(); st.step = now; }
   };
 
   // Regionen über der Trefferliste: gewählte zuerst, dann die schönsten am gewählten Tag
@@ -962,7 +981,7 @@
     const winter = AP.settings.season === 'winter';
     const token = ++renderToken;
     // Schritt 1: Zuerst Filter & Reichweite wählen – erst nach Bestätigung kommen die Ergebnisse!
-    if (!o || st.step !== 'results') { lastMapArea = ''; return renderSetup(el, winter, token); }
+    if (!o || st.step !== 'results') { lastMapArea = ''; await renderSetup(el, winter, token); if (saved?.scroll && token === renderToken) { const sc = AP.$('#panelScroll'); if (sc) sc.scrollTop = saved.scroll; } return; }
     await WH.ready;
     norm();
     if (AP.app.view === 'discover') WH.circle(ring());
@@ -1019,8 +1038,8 @@
       <div id="resHead" class="res-head"></div>
       <div class="tlist" id="tlist"><div class="skeleton sk-card"></div></div>`;
 
-    AP.$('#editSetup', el).onclick = () => { AP.haptic(6); st.step = 'filter'; save(); X.render(el); };
-    AP.$('#originBtn', el).onclick = () => { AP.haptic(6); st.step = 'filter'; save(); X.render(el); };
+    AP.$('#editSetup', el).onclick = () => { AP.haptic(6); X.toStep('filter'); };
+    AP.$('#originBtn', el).onclick = () => { AP.haptic(6); X.toStep('filter'); };
     AP.$$('#seasonSeg button', el).forEach((b) => (b.onclick = () => { AP.settings.season = b.dataset.s; X.render(el); }));
     AP.$$('#dzTabs button', el).forEach((b) => (b.onclick = () => { st.view = b.dataset.v; save(); X.render(el); }));
 
@@ -1135,7 +1154,7 @@
       wxDone = true;
       if (scrolledIn) swapAll(el, results); else drawList(el, true);
     } catch { /* ohne Wetter weiter */ }
-    if (X.mode() === 'oev' && AP.home()) loadConnections(el, token, date);
+    if (AP.home()) loadConnections(el, token, date);
   };
 
   // Wetter am höchsten Punkt für mehrere Touren in einer Anfrage
@@ -1525,6 +1544,8 @@
     c.classList.add('flash'); setTimeout(() => c.classList.remove('flash'), 1200);
   });
 
+  let wayIo = null;
+  AP.on('abo', () => { if (AP.app.view === 'discover' && st.step === 'results') X.render(AP.$('#view')); });
   async function loadConnections(el, token, date) {
     const o = AP.home();
     if (!o) return;
@@ -1535,40 +1556,59 @@
     if (st.day === 0 && X.depTime() && +X.depTime().slice(0, 2) < now.getHours()) time = AP.fmtTime(now);
     // Abends: typische Verbindung am nächsten Morgen zeigen statt Nachtverbindungen
     if (st.day === 0 && now.getHours() >= 15) { const tm = new Date(); tm.setDate(tm.getDate() + 1); date = AP.isoDate(tm); time = '07:30'; }
-    // drei Abfragen gleichzeitig statt nacheinander (lädt viel schneller)
-    // nur die Anreise-Zeile austauschen: Foto, Markierung und Mausverhalten der Karte bleiben, nichts flackert
-    const swap = (r, i) => {
+    // nur die Anreise austauschen: Foto, Markierung und Mausverhalten der Karte bleiben, nichts flackert
+    const swap = (r) => {
       const slot = AP.$(`.tcard[data-key="${CSS.escape(r.t.key)}"] .t-ov`, el); if (!slot) return;
-      const tmp = document.createElement('div'); tmp.innerHTML = cardHtml(r, i);
-      const n = AP.$('.t-ov', tmp); if (n) slot.replaceWith(n);
+      const tmp = document.createElement('div'); tmp.innerHTML = ovHtml(r, results.indexOf(r)); slot.replaceWith(tmp.firstElementChild);
     };
-    let next = 0;
-    const one = async () => {
-      while (next < Math.min(results.length, 10)) {
-        const i = next++;
-        if (token !== renderToken) return;
-        const r = results[i];
-        if (r.conn || r.connErr) continue;
-        await AP.tour.stops(r.t);
-        if (!r.t.ss || !from) { r.connErr = true; swap(r, i); continue; }
-        try {
-          const cs = await AP.transit.connections(from.id, r.t.ss.id, { date, time, limit: 3 });
-          const best = cs.sort((a, b) => a.min - b.min)[0];
-          if (best) { r.conn = best; r.est = best.min; } else { r.connErr = true; r.noDay = cs.later || null; }
-        } catch { r.connErr = true; }
-        if (token !== renderToken) return;
-        swap(r, i);
-      }
+    const mode = X.mode(), roadsFor = async (rs, pt) => {
+      if (mode === 'oev') return;
+      const l = rs.map((r) => [r, pt(r)]).filter((x) => x[1] && !AP.cost.road(o.ll, x[1])); if (!l.length) return;
+      await AP.cost.roads(o.ll, l.map((x) => x[1])).catch(() => {});
+      if (token === renderToken) l.forEach((x) => swap(x[0]));
     };
-    // Touren, zu denen an dem Tag nichts fährt, rutschen nach unten (nur solange man noch nicht in der Liste blättert)
-    for (let pass = 0; pass < 3; pass++) {
-      next = 0;
-      await Promise.all([one(), one(), one()]);
-      if (token !== renderToken || !results.slice(0, 10).some((r) => r.noDay)) break;
+    // Bergbahn: Strasse bis zur Talstation und Fahrzeiten vom Tag
+    const extra = async (r) => {
+      const ls = r.conn ? AP.cost.lifts(r.conn) : []; if (!ls.length) return;
+      if (ls[0].fromLl) roadsFor([r], () => ls[0].fromLl);
+      if (r.hrs) return swap(r);
+      r.hrs = await Promise.all(ls.slice(0, 2).map((l) => AP.cost.hours(l.toId, l.parts[l.parts.length - 1].from, date).catch(() => null)));
+      if (token === renderToken) swap(r);
+    };
+    const one = async (r) => {
+      if (r.conn) return extra(r);
+      if (r.connErr || r.noDay || mode === 'auto') return;
+      await AP.tour.stops(r.t);
+      if (!r.t.ss || !from) { r.connErr = true; return swap(r); }
+      try {
+        const cs = await AP.transit.connections(from.id, r.t.ss.id, { date, time, limit: 3 });
+        const best = cs.sort((a, b) => a.min - b.min)[0];
+        if (best) { r.conn = best; r.est = best.min; r.connDate = date; } else if (cs.later) r.noDay = cs.later; else r.connErr = true;
+      } catch { r.connErr = true; }
+      if (token !== renderToken) return;
+      swap(r);
+      if (!r.conn) return;
+      return extra(r);
+    };
+    // Was man sieht, wird geladen, höchstens drei Anfragen gleichzeitig: Fahrplan und Akku werden geschont
+    const queue = []; let busy = 0, done = 0;
+    const pump = () => { while (busy < 3 && queue.length && token === renderToken && done < 60) { const r = queue.shift(); if (!r._vis) { r._q = 0; continue; } busy++; done++; one(r).catch(() => {}).then(() => { busy--; pump(); if (!busy && !queue.length) sink(); }); } };
+    // Mit ÖV: Touren, zu denen an dem Tag nichts fährt, rutschen nach unten, solange man noch nicht in der Liste blättert
+    let sunk = false;
+    const sink = () => {
       const sc = AP.$('#panelScroll'), hdr = AP.$('#resHead', el);
-      if (sc && hdr && sc.scrollTop > hdr.offsetTop - 40) break;
-      results = arrange(results); drawList(el, true);
-    }
+      if (sunk || mode !== 'oev' || token !== renderToken || !results.some((r) => r.noDay) || (sc && hdr && sc.scrollTop > hdr.offsetTop - 40)) return;
+      sunk = true; results = arrange(results); drawList(el, true);
+    };
+    wayIo?.disconnect();
+    wayIo = new IntersectionObserver((es) => {
+      const rs = [];
+      es.forEach((e) => { const r = X.all.find((x) => x.t.key === e.target.dataset.key); if (!r) return; r._vis = e.isIntersecting; if (e.isIntersecting) { rs.push(r); if (r._q !== token) { r._q = token; queue.push(r); } } });
+      if (rs.length) { roadsFor(rs, (r) => (accOf(r.t) === 'n' ? null : r.t.s)); setTimeout(pump, 350); }
+    }, { root: AP.$('#panelScroll'), rootMargin: '120px' });
+    const watch = () => AP.$$('#tlist .tcard[data-key]', el).forEach((c) => { if (!c._way) { c._way = 1; wayIo.observe(c); } });
+    watch();
+    const list = AP.$('#tlist', el); if (list) { const mo = new MutationObserver(() => { if (token !== renderToken) return mo.disconnect(); watch(); }); mo.observe(list, { childList: true }); }
   }
   // Kompakte Zeile (Ortsansicht, Suche)
   X.rowHtml = (t, wx = '') => `<button class="list-item" data-tour="${t.key}"><div class="li-ic" style="background:color-mix(in srgb, var(--accent) 14%, #fff);color:var(--accent)">${AP.ic(t.loop ? 'route' : 'walk')}</div><div class="grow"><b>${AP.esc(t.name)}</b><small>${AP.fmtMin(AP.data.time(t))} · ${AP.fmtKm(t.km)} · ${AP.fmtNum(t.up)} m auf${t.loop ? ' · Rundtour' : ''}</small></div>${wx}${AP.ic('next', 18)}</button>`;
@@ -1618,6 +1658,7 @@
     } catch {}
   }
 
+  X.noCar = (t) => accOf(t) === 'n';
   X.connFor = (key) => results.find((r) => r.t.key === key)?.conn || null;
 
   // ---------- Startort ----------

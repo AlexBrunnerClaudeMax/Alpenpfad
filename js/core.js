@@ -5,7 +5,7 @@
   // 3.59: Capacitor-App (https://localhost) zählt auch als App: dort gibt es keinen Service Worker
   AP.isNative = !!(window.Capacitor && typeof window.Capacitor.isNativePlatform === 'function' && window.Capacitor.isNativePlatform());
   AP.isApk = AP.isNative || location.host === 'appassets.androidplatform.net';
-  AP.VERSION = '3.72.0';
+  AP.VERSION = '3.73.0';
 
   AP.$ = (sel, root = document) => root.querySelector(sel);
   AP.$$ = (sel, root = document) => Array.from(root.querySelectorAll(sel));
@@ -177,6 +177,24 @@
   AP.whenSettled = (fn) => (skipPop ? (afterPop.push(fn), true) : false);
   // Zurück geht immer exakt zur vorherigen Ansicht (echter App-Verlauf statt Sprung zu Entdecken)
   AP.back = () => (AP.app?.back ? AP.app.back() : history.state?.n > 0 ? history.back() : AP.app.go('discover', {}, { replace: true }));
+  // Hinweis wegwischen (nach oben, unten oder zur Seite): er verschwindet, ohne dass etwas ausgelöst wird
+  document.addEventListener('DOMContentLoaded', () => {
+    const t = AP.$('#toast'); let s = null;
+    t.addEventListener('pointerdown', (e) => { s = { x: e.clientX, y: e.clientY }; try { t.setPointerCapture(e.pointerId); } catch {} });
+    t.addEventListener('pointermove', (e) => { if (!s) return; const dx = e.clientX - s.x, dy = e.clientY - s.y; if (Math.hypot(dx, dy) > 6) { t.style.translate = `${dx}px ${dy}px`; t.style.opacity = String(Math.max(0.2, 1 - Math.hypot(dx, dy) / 160)); } });
+    const end = (e) => { if (!s) return; const far = Math.hypot(e.clientX - s.x, e.clientY - s.y); s = null; t.style.translate = t.style.opacity = ''; if (far > 6) { const old = t.onclick; t.onclick = null; if (far > 36) { t.classList.add('hidden'); clearTimeout(toastT); } else setTimeout(() => { t.onclick = old; }, 60); } };
+    t.addEventListener('pointerup', end); t.addEventListener('pointercancel', () => { s = null; t.style.translate = t.style.opacity = ''; });
+    // Fenster am Handy nach unten wegwischen: gleich wie das Kreuz
+    const m = AP.$('#modal'), c = AP.$('#modalCard'); let d = null;
+    c.addEventListener('touchstart', (e) => { d = null; if (AP.wide() || e.touches.length > 1 || e.target.closest('input, textarea, select, [data-noswipe], canvas')) return; let n = e.target; while (n && n !== c.parentNode) { if (n.scrollTop > 0) return; n = n.parentNode; } d = { x: e.touches[0].clientX, y: e.touches[0].clientY, t: performance.now(), on: false }; }, { passive: true });
+    c.addEventListener('touchmove', (e) => {
+      if (!d) return; const dx = e.touches[0].clientX - d.x, dy = e.touches[0].clientY - d.y;
+      if (!d.on) { if (dy > 10 && dy > Math.abs(dx) * 1.4) { d.on = true; c.classList.add('swiping'); } else if (Math.abs(dx) > 10 || dy < -6) { d = null; return; } else return; }
+      e.preventDefault(); d.dy = Math.max(0, dy); c.style.translate = `0 ${d.dy}px`;
+    }, { passive: false });
+    const drop = () => { if (!d) return; const q = d; d = null; c.classList.remove('swiping'); if (!q.on) return; const gone = q.dy > 110 || q.dy / (performance.now() - q.t) > 0.6 && q.dy > 40; if (gone) { c.style.translate = '0 105%'; setTimeout(() => { AP.closeModal(); c.style.translate = ''; }, 170); } else c.style.translate = '0 0'; };
+    c.addEventListener('touchend', drop); c.addEventListener('touchcancel', drop);
+  });
   let modalClose = null;
   AP.closeModal = (noBack) => modalClose && modalClose(noBack);
   AP.modal = (html, onMount) => {

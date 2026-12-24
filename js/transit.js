@@ -40,9 +40,18 @@
     if (!sec.journey) return null;
     const j = sec.journey;
     const cat = (j.category || '').toUpperCase();
-    const kind = T.kind(cat);
-    return { label: (j.category || '') + (j.number && !/^\d{3,}$/.test(j.number) ? j.number : ''), kind, to: j.to };
+    let kind = T.kind(cat), sk = null, rack = false;
+    // Viele Bergbahnen kommen ohne Kategorie: dann sagt die Art der beiden Stationen, was fährt
+    const ks = [sec.departure, sec.arrival].map((x) => AP.map.stopKind(x?.station?.id));
+    const up = ks[0] === ks[1] ? ks[0] : !cat ? ks.find((k) => ['cable', 'funi', 'chair'].includes(k)) : null;
+    if (!cat && ['cable', 'funi', 'chair'].includes(up)) { kind = 'cab'; sk = { cable: 'Seilbahn', funi: 'Standseilbahn', chair: 'Sesselbahn' }[up]; }
+    else if (!cat && ks[1] === 'boat') kind = 'boat';
+    else if (!cat && ks[1] === 'bus') kind = 'bus';
+    if (kind === 'train' && /^(WAB|JB|SPB|GGB|RB|BRB|PB|MG|GN|RhW)\b/i.test(j.operator || '')) rack = true;
+    return { label: (j.category || '') + (j.number && !/^\d{3,}$/.test(j.number) ? j.number : ''), kind, sk, rack, op: j.operator || '', to: j.to };
   }
+  const llOf = (s) => (s?.coordinate?.x ? [s.coordinate.y, s.coordinate.x] : null);
+  const pathOf = (x) => { const l = (x.journey?.passList || []).map((p) => llOf(p.station)).filter(Boolean); return l.length > 1 ? l : [llOf(x.departure?.station), llOf(x.arrival?.station)].filter(Boolean); };
   T.summarize = (c) => {
     const secs = c.sections || [];
     const prods = secs.map(product).filter(Boolean);
@@ -57,7 +66,7 @@
       to: c.to.station?.name,
       platform: c.from.platform,
       // Abschnitte für die aufklappbare Ansicht: Linie, Ab/An mit Zeit, Fusswege
-      legs: secs.map((x) => x.journey ? { kind: 'ride', label: product(x)?.label || '', pk: product(x)?.kind, to: x.journey.to, from: x.departure?.station?.name, dep: x.departure?.departure, at: x.arrival?.station?.name, arr: x.arrival?.arrival, platform: x.departure?.platform } : x.walk ? { kind: 'walk', min: Math.round((x.walk.duration || 0) / 60), from: x.departure?.station?.name, at: x.arrival?.station?.name } : null).filter(Boolean)
+      legs: secs.map((x) => x.journey ? { kind: 'ride', label: product(x)?.label || '', pk: product(x)?.kind, sk: product(x)?.sk, rack: product(x)?.rack, op: product(x)?.op, to: x.journey.to, from: x.departure?.station?.name, fromId: x.departure?.station?.id, fromLl: llOf(x.departure?.station), dep: x.departure?.departure, at: x.arrival?.station?.name, atId: x.arrival?.station?.id, arr: x.arrival?.arrival, path: pathOf(x), platform: x.departure?.platform } : x.walk ? { kind: 'walk', min: Math.round((x.walk.duration || 0) / 60), from: x.departure?.station?.name, at: x.arrival?.station?.name } : null).filter(Boolean)
     };
   };
 
@@ -135,7 +144,7 @@
     ? `<li class="leg-walk"><span class="leg-rail walk"></span><div class="leg-body"><span class="muted">Fussweg${l.min ? ` ca. ${l.min} min` : ''}${l.at ? ` bis ${AP.esc(l.at)}` : ''}</span></div></li>`
     : `<li class="leg-ride"><span class="leg-rail" style="--c:${SEG_COL[l.pk] || SEG_COL.train}"></span><div class="leg-body">
         <div class="row" style="gap:6px;flex-wrap:wrap"><b class="num">${AP.fmtTime(l.dep)}</b><span>${AP.esc(l.from || '')}</span>${l.platform ? `<span class="plat">Gl. ${AP.esc(l.platform)}</span>` : ''}</div>
-        <div class="leg-mid"><span class="line-badge ${l.pk || ''}">${AP.esc(l.label || (l.pk === 'bus' ? 'Bus' : 'Bahn'))}</span>${l.to ? `<span class="muted">Richtung ${AP.esc(l.to)}</span>` : ''}</div>
+        <div class="leg-mid"><span class="line-badge ${l.pk || ''}">${AP.esc(l.label || (l.pk === 'bus' ? 'Bus' : l.pk === 'cab' ? 'Bergbahn' : 'Bahn'))}</span>${l.to ? `<span class="muted">Richtung ${AP.esc(l.to)}</span>` : ''}</div>
         <div class="row" style="gap:6px"><b class="num">${AP.fmtTime(l.arr)}</b><span>${AP.esc(l.at || '')}</span></div>
       </div></li>`).join('');
   T.connHtml = (c) => c.legs?.length ? `<details class="conn-d"><summary>${connRow(c)}</summary><ol class="conn-legs vis">${legsHtml(c)}</ol></details>` : connRow(c);
@@ -146,6 +155,6 @@
         <div class="vc-mid"><span class="vc-dur num">${AP.fmtMin(c.min)}</span>${timelineBar(c)}<span class="vc-tr">${c.transfers ? `${c.transfers}× umsteigen` : 'direkt'}</span></div>
         <div class="vc-t right num"><b>${AP.fmtTime(c.arr)}</b></div>
       </div>
-      <div class="meta">${c.prods.slice(0, 5).map((p) => `<span class="line-badge ${p.kind}">${AP.esc(p.label || (p.kind === 'bus' ? 'Bus' : 'Bahn'))}</span>`).join('')}</div>
+      <div class="meta">${c.prods.slice(0, 5).map((p) => `<span class="line-badge ${p.kind}">${AP.esc(p.label || (p.kind === 'bus' ? 'Bus' : p.kind === 'cab' ? 'Bergbahn' : 'Bahn'))}</span>`).join('')}</div>
     </div>`;
 })();

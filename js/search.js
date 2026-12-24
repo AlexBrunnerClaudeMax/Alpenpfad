@@ -150,6 +150,11 @@
     AP.app.go('place', { ll: r.ll, name: r.name, type: typ });
   };
 
+  // Offene Trefferliste ist eine eigene Ebene: Zurück schliesst zuerst die Liste, nicht die Seite dahinter
+  let open = false;
+  const layer = () => { open = false; AP.$('#sbResults').classList.add('hidden'); AP.$('#searchBar').classList.remove('focus'); AP.$('#sbInput').blur(); };
+  const show = () => { AP.$('#sbResults').classList.remove('hidden'); if (!open) { open = true; AP.layerPush(layer); } };
+  const hide = () => { AP.$('#sbResults').classList.add('hidden'); if (open) { open = false; AP.layerDone(layer); } };
   S.init = () => {
     const bar = AP.$('#searchBar'), inp = AP.$('#sbInput'), out = AP.$('#sbResults');
     AP.$('#sbIcon').innerHTML = AP.ic('search', 20);
@@ -160,32 +165,32 @@
       const my = ++tok;
       if (q.trim().length < 2) { showRecent(); return; }
       // bei langsamem Netz zeigen, dass etwas passiert
-      const wait = setTimeout(() => { if (my === tok) { out.innerHTML = '<p class="muted" style="padding:12px;margin:0">Suche läuft…</p>'; out.classList.remove('hidden'); } }, 500);
+      const wait = setTimeout(() => { if (my === tok) { out.innerHTML = '<p class="muted" style="padding:12px;margin:0">Suche läuft…</p>'; show(); } }, 500);
       res = await S.query(q).catch(() => []);
       clearTimeout(wait);
       if (my !== tok) return;
       out.innerHTML = res.length ? res.map(S.rowHtml).join('') + (AP.ai ? `<button class="list-item ai-row" data-ai>${AP.ic('spark')}<div class="grow"><b>KI fragen</b><small>«${AP.esc(q)}»</small></div></button>` : '') : `<p class="muted" style="padding:12px;margin:0">${navigator.onLine === false ? 'Ohne Internet finde ich nur Touren, Skigebiete und Ausflugsziele. Dazu gab es keinen Treffer.' : `Keine Treffer für «${AP.esc(q.trim())}». Prüfe die Schreibweise oder versuche es kürzer.`}</p>`;
       if (document.activeElement !== inp) return;
-      out.classList.remove('hidden');
+      show();
       AP.$$('[data-i]', out).forEach((b) => (b.onclick = () => S.open(res[+b.dataset.i])));
       const ai = AP.$('[data-ai]', out); if (ai) ai.onclick = () => { S.close(); AP.ai.open(q); };
     };
     const showRecent = () => {
       const rec = S.recent();
-      if (!rec.length || document.activeElement !== inp) { out.classList.add('hidden'); return; }
+      if (!rec.length || document.activeElement !== inp) { hide(); return; }
       res = rec;
       out.innerHTML = `<div class="sr-head"><span>Zuletzt gesucht</span><button type="button" class="linkbtn" id="srClr">Leeren</button></div>` + rec.map(S.rowHtml).join('');
-      out.classList.remove('hidden');
+      show();
       AP.$$('[data-i]', out).forEach((b) => (b.onclick = () => S.open(rec[+b.dataset.i])));
-      AP.$('#srClr', out).onclick = () => { AP.store.set(REC, []); out.classList.add('hidden'); inp.focus(); };
+      AP.$('#srClr', out).onclick = () => { AP.store.set(REC, []); hide(); inp.focus(); };
     };
     inp.addEventListener('input', () => { bar.classList.toggle('has-text', !!inp.value); clearTimeout(tm); tm = setTimeout(run, 220); });
-    inp.addEventListener('focus', () => { bar.classList.add('focus'); if (inp.value.trim().length >= 2) out.classList.remove('hidden'); else showRecent(); });
+    inp.addEventListener('focus', () => { bar.classList.add('focus'); if (inp.value.trim().length >= 2) show(); else showRecent(); });
     inp.addEventListener('keydown', (e) => { if (e.key === 'Enter' && res[0]) S.open(res[0]); if (e.key === 'Escape') S.close(); });
-    AP.$('#sbClear').onclick = () => { inp.value = ''; bar.classList.remove('has-text'); out.classList.add('hidden'); inp.focus(); showRecent(); };
-    document.addEventListener('pointerdown', (e) => { if (!e.target.closest('#searchBar, #sbResults')) { out.classList.add('hidden'); bar.classList.remove('focus'); } });
+    AP.$('#sbClear').onclick = () => { inp.value = ''; bar.classList.remove('has-text'); hide(); inp.focus(); showRecent(); };
+    document.addEventListener('pointerdown', (e) => { if (!e.target.closest('#searchBar, #sbResults')) { hide(); bar.classList.remove('focus'); } });
   };
-  S.close = () => { AP.$('#sbResults').classList.add('hidden'); AP.$('#searchBar').classList.remove('focus'); AP.$('#sbInput').blur(); };
+  S.close = () => { hide(); AP.$('#searchBar').classList.remove('focus'); AP.$('#sbInput').blur(); };
 
   // Auswahl-Dialog (z. B. Ziel für Verbindung)
   S.pick = (title, done, opts = {}) => {

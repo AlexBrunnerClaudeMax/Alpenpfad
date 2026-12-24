@@ -1852,7 +1852,12 @@ Sicherheit geht vor: Bei Gewitter, Sturm, Lawinenstufe 3 oder höher, Dunkelheit
         <div class="row" style="gap:8px;margin-top:12px"><button class="btn ghost grow" data-close>Schliessen</button></div>`, (c, close) => {
         c.addEventListener('click', (e) => {
           const d = e.target.closest('[data-del]');
-          if (d) { AP.store.set(HIST, AI.history().filter((y) => y.id !== d.dataset.del)); d.closest('.aih-row').remove(); return; }
+          if (d) {
+            const all = AI.history(), at = all.findIndex((y) => y.id === d.dataset.del), gone = all[at], row = d.closest('.aih-row'), next = row.nextSibling, par = row.parentNode;
+            AP.store.set(HIST, all.filter((y) => y.id !== d.dataset.del)); row.remove();
+            AP.toast('Gespräch gelöscht. Antippen holt es zurück.', 6000, () => { const l = AI.history(); if (!gone || l.some((y) => y.id === gone.id)) return; l.splice(Math.max(0, at), 0, gone); AP.store.set(HIST, l); if (par.isConnected) par.insertBefore(row, next?.isConnected ? next : null); });
+            return;
+          }
           const b = e.target.closest('[data-h]'); if (!b) return;
           const x = AI.history().find((y) => y.id === b.dataset.h); if (!x) return;
           AI.archive();
