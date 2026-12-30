@@ -22,7 +22,7 @@
     const m = AP.store.get('aiModel', '') || '', list = AI.modelsFor(AI.key() || (AI.srv ? 'sk-ant-' : ''));
     return list.some(([id]) => id === m) ? m : list[0][0];
   };
-  const { system: SYSTEM, systemNoWeb: SYSTEM_FREE, tools: TOOL_DEFS, reqOpts } = window.AP_PROMPT;
+  const { system: SYSTEM, systemNoWeb: SYSTEM_FREE, tools: TOOL_DEFS, reqOpts } = window.AP_PROMPT || globalThis.AP_PROMPT;
   AI.reqOpts = (m) => reqOpts(m, true);
   AI.key = () => AP.store.get('aiKey', '') || '';
   // Server der App: auf Netlify und am eigenen Server gleich daneben, von überall sonst (GitHub, PC-Datei, Handy-App) über die Netlify-Adresse
@@ -72,7 +72,38 @@
     if (o) return { ll: o.ll, name: o.name };
     throw new Error('Kein Ort angegeben und kein Startort gesetzt');
   }
-  const tourBrief = (t, d) => ({ key: t.key, name: t.name, route: t.fromTo, gehzeit_min: AP.data.time(t), km: +t.km.toFixed(1), aufstieg_m: t.up, abstieg_m: t.dn, hoechster_punkt_m: t.max, rundtour: !!t.loop, hin_und_zurueck: !!t.back, quelle: t.src, beliebt: t.l === 'kl', ...(t.desc && t.l === 'kl' ? { beschreibung: t.desc } : {}), art: t.kind, start_haltestelle: t.ss?.name || null, ...(d != null ? { distanz_km: +(d / 1000).toFixed(1) } : {}) });
+  const tourBrief = (t, d) => ({
+    key: t.key,
+    name: t.name,
+    region: t.r || '',
+    route: t.fromTo,
+    gehzeit_min: AP.data.time(t),
+    km: +t.km.toFixed(1),
+    aufstieg_m: t.up,
+    abstieg_m: t.dn,
+    hoechster_punkt_m: t.max,
+    sac_skala: t.sacScale || ('T' + (AP.discover?.sacNum ? AP.discover.sacNum(t) : AP.data.techLevel(t) || 2)),
+    verkehrsmittel: t.transLabels || [],
+    rundtour: !!t.loop,
+    hin_und_zurueck: !!t.back,
+    quelle: t.src,
+    beliebt: t.l === 'kl',
+    ...(t.desc && t.l === 'kl' ? { beschreibung: t.desc } : {}),
+    art: t.kind,
+    start_haltestelle: t.ss?.name || null,
+    ...(d != null ? { distanz_km: +(d / 1000).toFixed(1) } : {})
+  });
+
+  /* Die Berg-KI urteilt wie Liste und Tour-Seite (js/check.js). Lädt, was für den Tag noch fehlt, und ordnet: erst was passt, «Eher nicht» am Schluss.
+     Zurück: [{ t, v, why, wx }], in jeder Gruppe in der Reihenfolge von tours */
+  async function judged(tours, iso) {
+    const CK = AP.check;
+    await Promise.all([CK.load(tours, iso), CK.base(tours.some((t) => t.winter)), AP.where.load().catch(() => {})]).catch(() => {});
+    return tours.map((t, n) => { const p = CK.parts(t, iso), v = AP.judge.sum(p); return { t, n, v, why: CK.reason(v, p.wx), wx: p.wx?.v || null }; })
+      .sort((a, b) => AP.judge.group(a.v) - AP.judge.group(b.v) || a.n - b.n);
+  }
+  const verdictBrief = (x, iso) => ({ urteil_der_app: x.v.head, gruende: x.v.why.length ? x.v.why : [x.why || 'nichts spricht dagegen'], ...(AP.judge.note(x.t, AP.check.avaN(x.t, iso)) ? { sicherheit: AP.judge.note(x.t, AP.check.avaN(x.t, iso)) } : {}) });
+  const tourDay = (i) => (/^\d{4}-\d\d-\d\d$/.test(i.date || '') ? i.date : AP.trip.get().iso);
 
   const TOOLS = {
     async search_tours(i) {
@@ -81,20 +112,58 @@
       await AP.data.all.catch(() => {});
       const season = i.season || (i.kind === 'skitour' || i.kind === 'snowshoe' || i.kind === 'winterhike' ? 'winter' : AP.settings.season);
       const c = await where(i).catch(() => null);
-      const R = (i.radius_km || 25) * 1000;
-      let list = AP.data.tours.filter((t) => (season === 'winter') === t.winter);
-      if (i.kind && i.kind !== 'any') list = list.filter((t) => t.kind === i.kind);
-      if (i.loop_only) list = list.filter((t) => t.loop);
-      if (i.max_minutes) list = list.filter((t) => AP.data.time(t) <= i.max_minutes);
-      if (i.min_minutes) list = list.filter((t) => AP.data.time(t) >= i.min_minutes);
+      const baseKm = i.radius_km || 40;
       const o = AP.home(), whole = (t) => Math.round((2 * AP.discover.estOev(o, t) + AP.dayplan.walk(t)) / 5) * 5;
-      if (i.max_total_minutes && o) list = list.filter((t) => t.ss !== null && whole(t) <= i.max_total_minutes);
-      if (i.max_ascent_m) list = list.filter((t) => t.up <= i.max_ascent_m);
-      if (i.min_top_m) list = list.filter((t) => (t.max || 0) >= i.min_top_m);
-      if (i.text) { const q = i.text.toLowerCase(); list = list.filter((t) => (t.name + ' ' + t.fromTo).toLowerCase().includes(q)); }
-      let out = c ? list.map((t) => ({ t, d: AP.dist(c.ll, t.s) })).filter((o) => o.d <= R).sort((a, b) => (b.t.loop - a.t.loop) * 3000 + ((b.t.l === 'kl') - (a.t.l === 'kl')) * 6000 + a.d - b.d) : list.map((t) => ({ t, d: null }));
-      out = out.slice(0, Math.min(i.limit || 8, 15));
-      return { bezug: c?.name || null, anzahl_gefunden: out.length, touren: out.map((x) => ({ ...tourBrief(x.t, x.d), ...(o ? { tuer_zu_tuer_min_geschaetzt: whole(x.t) } : {}) })) };
+      const allSrc = () => {
+        const own = (AP.data.own?.() || []).filter((t) => t && t.s);
+        if (!own.length) return AP.data.tours;
+        const seen = new Set(own.map((t) => t.key));
+        return own.concat(AP.data.tours.filter((t) => !seen.has(t.key)));
+      };
+      const filterBy = (kind) => {
+        let list = allSrc().filter((t) => (season === 'winter') === !!t.winter && (t.own || (t.min || AP.data.time(t) || 0) >= 45));
+        if (kind && kind !== 'any') list = list.filter((t) => t.kind === kind);
+        if (i.loop_only) list = list.filter((t) => t.loop);
+        if (i.transport && i.transport !== 'any' && AP.discover?.trHas) list = list.filter((t) => AP.discover.trHas(t, i.transport));
+        if (i.sac_scale && i.sac_scale !== 'any') {
+          const wantN = +(String(i.sac_scale).match(/(\d)/)?.[1] || 0);
+          if (wantN) list = list.filter((t) => (AP.discover?.sacNum ? AP.discover.sacNum(t) : AP.data.techLevel(t) || 2) === wantN);
+        }
+        if (i.max_minutes) list = list.filter((t) => AP.data.time(t) <= i.max_minutes);
+        if (i.min_minutes) list = list.filter((t) => AP.data.time(t) >= i.min_minutes);
+        if (i.max_total_minutes && o) list = list.filter((t) => t.ss !== null && whole(t) <= i.max_total_minutes);
+        if (i.max_ascent_m) list = list.filter((t) => t.up <= i.max_ascent_m);
+        if (i.min_top_m) list = list.filter((t) => (t.max || 0) >= i.min_top_m);
+        if (i.text) { const q = i.text.toLowerCase(); list = list.filter((t) => (t.name + ' ' + (t.fromTo || '') + ' ' + (t.r || '')).toLowerCase().includes(q)); }
+        return list;
+      };
+      const inRad = (list, km) => (c ? list.map((t) => ({ t, d: AP.dist(c.ll, t.s) })).filter((x) => x.d <= km * 1000).sort((a, b) => (b.t.loop - a.t.loop) * 3000 + ((b.t.l === 'kl') - (a.t.l === 'kl')) * 6000 + a.d - b.d) : list.map((t) => ({ t, d: null })));
+      let usedKm = baseKm, usedKind = i.kind || 'any';
+      let out = inRad(filterBy(usedKind), usedKm);
+      // 0 Treffer: zuerst Radius verdoppeln, sonst Art wechseln
+      if (!out.length && c) { usedKm = baseKm * 2; out = inRad(filterBy(usedKind), usedKm); }
+      if (!out.length && usedKind !== 'any' && season === 'winter') {
+        const altKind = usedKind === 'snowshoe' ? 'winterhike' : 'snowshoe';
+        const altOut = inRad(filterBy(altKind), usedKm);
+        if (altOut.length) { usedKind = altKind; out = altOut; }
+      }
+      const iso = tourDay(i), far = new Map(out.map((x) => [x.t, x.d]));
+      let jd = await judged(out.slice(0, 24).map((x) => x.t), iso);
+      let safe = jd.filter((x) => x.v.l !== 'r');
+      if (!safe.length && c && usedKm < baseKm * 2) {
+        usedKm = baseKm * 2;
+        out = inRad(filterBy(usedKind), usedKm);
+        out.forEach((x) => far.set(x.t, x.d));
+        jd = await judged(out.slice(0, 24).map((x) => x.t), iso);
+        safe = jd.filter((x) => x.v.l !== 'r');
+      }
+      const l = safe.slice(0, Math.min(i.limit || 8, 15));
+      return {
+        bezug: c?.name || null, datum: iso, suchradius_km: usedKm, art: usedKind, anzahl_gefunden: out.length, anzahl_empfehlbar: safe.length,
+        ...(jd.length && !safe.length ? { alle_abgeraten: true, haeufigster_grund: jd[0]?.v?.why?.[0] || 'ungünstige Bedingungen' } : {}),
+        hinweis: 'Empfiehl nie eine Tour mit dem Urteil «Eher nicht». Zeige 2 bis 3 passende Touren und nenne bei «Mit Vorsicht» den Grund.',
+        touren: l.map((x) => ({ ...tourBrief(x.t, far.get(x.t)), ...verdictBrief(x, iso), ...(o ? { tuer_zu_tuer_min_geschaetzt: whole(x.t) } : {}) }))
+      };
     },
     async tour_details(i) {
       await AP.data.ready;
@@ -102,7 +171,8 @@
       const t = AP.data.get(i.key);
       if (!t) throw new Error('Tour nicht gefunden');
       await AP.tour.stops(t);
-      return { ...tourBrief(t), tiefster_punkt_m: t.mn, ziel_haltestelle: t.es?.name || null, start_zu_fuss_m: t.ss?.d ?? null, kondition: t.effortText, schwierigkeit: t.tech || null, info: AP.tour.url(t), start_koordinaten: t.s };
+      const iso = tourDay(i), g = AP.data.grade(t), [x] = await judged([t], iso);
+      return { ...tourBrief(t), datum: iso, ...verdictBrief(x, iso), tiefster_punkt_m: t.mn, ziel_haltestelle: t.es?.name || null, start_zu_fuss_m: t.ss?.d ?? null, kondition: t.effortText, schwierigkeit: `${g.word}, ${g.code}`, info: AP.tour.url(t), start_koordinaten: t.s };
     },
     async find_place(i) {
       const r = await AP.search.query(i.query);
@@ -134,8 +204,16 @@
     },
     async snow_and_avalanche(i) {
       const c = await where(i);
-      const [st, ava] = await Promise.all([AP.snow.near(c.ll, 3, 40).catch(() => []), AP.avalanche.at(c.ll).catch(() => null)]);
-      return { ort: c.name, schneehoehe_messstationen: st.map((s) => ({ station: s.name, hoehe_m: s.ele, schnee_cm: s.cm, neuschnee_24h_cm: s.fresh ?? null, distanz_km: +s.d.toFixed(1) })), lawinengefahr: ava ? { stufe: ava.r?.n, text: ava.r?.label } : 'kein Bulletin oder nicht erreichbar' };
+      const [st, ava] = await Promise.all([AP.snow.near(c.ll, 3, 45).catch(() => []), AP.avalanche.at(c.ll).catch(() => null)]);
+      const n = ava?.r?.n || null;
+      const hang = n >= 3 ? `Stufe ${n} (${ava?.r?.label || 'erheblich'}): nur als «Mit Vorsicht» empfehlen; abseits gesicherter, offener Winterwege meiden, Hänge ab 30 Grad und Triebschnee beachten.`
+        : n === 2 ? 'Stufe 2 (mässig): steile Schatten- und Triebschneehänge ab 35 Grad oberhalb der Waldgrenze vorsichtig beurteilen.'
+        : n === 1 ? 'Stufe 1 (gering): allgemein günstige Lawinenlage, extrem steiles Gelände einzeln beurteilen.' : null;
+      return {
+        ort: c.name,
+        schneehoehe_messstationen: st.map((s) => ({ station: s.name, hoehe_m: s.ele, schnee_cm: s.cm, neuschnee_24h_cm: s.fresh ?? null, distanz_km: +s.d.toFixed(1) })),
+        lawinengefahr: ava ? { stufe: n, text: ava.r?.label, hang_und_schnee: hang } : 'kein Bulletin oder nicht erreichbar'
+      };
     },
     async app_action(i) { return AI.act(i); },
     async best_weather(i) {
@@ -143,7 +221,7 @@
       if (!AP.where.has(i.date)) return { fehler: 'Für diesen Tag gibt es noch keine Prognose (höchstens etwa 9 Tage voraus)' };
       const o = AP.home(), km = (r) => (o ? Math.round(AP.dist(o.ll, r.c) / 1000) : null);
       const l = AP.where.rank(i.date).filter((x) => !i.max_km || !o || km(x.r) <= i.max_km), v = (p) => ({ sonne_h: p.sun != null ? +p.sun.toFixed(1) : null, tmax: p.tmax != null ? Math.round(p.tmax) : null });
-      return { datum: i.date, gebiete: l.slice(0, i.limit || 8).map(({ r, w }) => ({ gebiet: r.n, lat: +r.c[1].toFixed(3), lon: +r.c[0].toFixed(3), km_vom_startort: km(r), wetter: w.txt, tal: v(w.low), berg: v(w.high), regen_mm: +w.mm.toFixed(1), neuschnee_cm: Math.round(w.snow), boeen_kmh: Math.round(w.gust), ...(w.split === 'up' ? { hinweis: 'oben Sonne, im Tal Nebel oder Hochnebel' } : {}) })), am_schlechtesten: l.slice(-3).map((x) => x.r.n) };
+      return { datum: i.date, gebiete: l.slice(0, i.limit || 8).map(({ r, w }) => ({ gebiet: r.n, lat: +r.c[1].toFixed(3), lon: +r.c[0].toFixed(3), km_vom_startort: km(r), wetter: w.txt, urteil: w.risk === 'r' ? 'nicht empfehlen' : AP.where.nice(w) ? 'schön' : 'mässig', warnungen: w.warn.map((x) => x[1]), tal: v(w.low), berg: v(w.high), regen_mm: +w.mm.toFixed(1), neuschnee_cm: Math.round(w.snow), boeen_kmh: Math.round(w.gust), ...(w.split === 'up' ? { hinweis: 'oben Sonne, im Tal Nebel oder Hochnebel' } : {}) })), am_schlechtesten: l.slice(-3).map((x) => x.r.n) };
     },
     async trip(i) {
       await AP.data.ready; await AP.data.loadFor(i.tour_key).catch(() => {});
@@ -152,12 +230,13 @@
       if (!o) throw new Error('Kein Startort gesetzt. Frag den Nutzer, wo er startet, und nimm dann connections.');
       const date = i.date || AP.trip.get().iso, one = !AP.tour.endsAtStart(t), hm = (x) => (x ? String(x).slice(11, 16) : null);
       await AP.tour.stops(t);
-      const [tr, rd] = await Promise.all([t.ss && t.es ? AP.tour.trip(t, o, date, i.time || AP.dayplan.leave(t, date, AP.discover.estOev(o, t))) : null, C.roads(o.ll, [t.s]).then((x) => x[0]).catch(() => null)]);
-      const out = { tour: t.name, datum: date, routenart: C.shape(t).k, startort: o.name };
+      const [tr, rd] = await Promise.all([t.ss && t.es ? AP.tour.trip(t, o, date, i.time || null) : null, C.roads(o.ll, [AP.data.door(t)]).then((x) => x[0]).catch(() => null)]);
+      const [vj] = await judged([t], date), out = { tour: t.name, datum: date, ...verdictBrief(vj, date), routenart: C.shape(t).k, startort: o.name }, ft = AP.dayplan.foot(t, AP.discover.mode() === 'auto', date);
+      if (ft.over) out.kein_tagesausflug = `Mit Pausen und dem Weg zum Start ca. ${AP.fmtMin(ft.min)} zu Fuss, nur mit Übernachtung. Uhrzeiten für einen einzigen Tag nicht nennen.`;
       if (tr?.first) {
         const b = tr.back[0] || null, s = C.sum(tr.first, b, date, one, i.ticket), con = (c) => ({ ab: hm(c.dep), an: hm(c.arr), dauer_min: c.min, umsteigen: c.transfers, linien: c.prods.map((p) => p.label).join(' → '), von: c.from, nach: c.to });
-        out.oev = { hin: con(tr.first), zu_fuss_zum_start_m: t.ss.d, tour_beginnt_um: AP.fmtTime(new Date(+new Date(tr.first.arr) + t.ss.d / 65 * 6e4)), tour_fertig_um_mit_pausen: AP.fmtTime(tr.endT), zurueck: b ? con(b) : 'An diesem Tag keine passende Rückfahrt gefunden', letzte_rueckfahrt: hm(tr.last?.dep),
-          tuer_zu_tuer_min: b ? Math.round((new Date(b.arr) - new Date(tr.first.dep)) / 6e4) : null,
+        out.oev = { hin: con(tr.first), zu_fuss_zum_start_min: AP.data.inn(t, false), ...(t.z?.h ? { start_bei_huette: t.z.h } : {}), ...(AP.data.lift(t) || AP.data.lift(t, true) ? { bergbahn_nicht_im_fahrplan: { von_nach: (AP.data.lift(t) || AP.data.lift(t, true)).map(C.nice).join(' bis '), hinweis: 'Betrieb, letzte Talfahrt und Preis selber beim Betreiber prüfen, Fahrzeit steckt in den Minuten zu Fuss' } } : {}), tour_beginnt_um: AP.fmtTime(new Date(+new Date(tr.first.arr) + AP.data.inn(t, false) * 6e4)), zu_fuss_vom_ziel_zur_haltestelle_min: AP.data.out(t, false), tour_fertig_um_mit_pausen: AP.fmtTime(tr.endT), zurueck: b ? con(b) : 'An diesem Tag keine passende Rückfahrt gefunden', letzte_rueckfahrt: hm(tr.last?.dep),
+          tuer_zu_tuer_min: b ? Math.round((new Date(b.arr) - new Date(tr.first.dep)) / 6e4) : null, ...(b ? { tuer_zu_tuer_heisst: `Der ganze Ausflug dauert ${AP.fmtMin(Math.round((new Date(b.arr) - new Date(tr.first.dep)) / 6e4))}: Hinfahrt, Tour mit Pausen und Rückfahrt zusammen, nicht nur die Fahrt` } : {}),
           kosten_pro_erwachsene_person_chf_ca: Math.round(s.total), kinder: 'unter 6 Jahren gratis, 6 bis 16 Jahre zum halben Preis, mit Junior-Karte gratis in Begleitung eines Elternteils', kosten_gelten_fuer: s.one ? 'nur Hinfahrt' : 'hin und zurück', billett: { voll: 'ohne Abo', halb: 'Halbtax', ga: 'GA' }[s.abo], nicht_in_den_kosten: [...s.open.map((x) => 'Bergbahn ' + C.nice(x.l.to)), ...(s.boat ? ['Schiff'] : [])] };
         out.bergbahnen = await Promise.all(s.items.concat(s.open).slice(0, 4).map(async ({ l, ret, v, p }) => {
           const a = l.parts[0], z = l.parts[l.parts.length - 1], [up, dn] = await Promise.all([C.hours(l.fromId, a.at, date).catch(() => null), ret ? C.hours(l.toId, z.from, date).catch(() => null) : null]);
@@ -165,7 +244,7 @@
         }));
       } else out.oev = tr?.outC?.later ? { hinweis: 'An diesem Tag fährt nichts dorthin', naechste_verbindung: AP.transit.whenTxt(tr.outC.later) } : 'keine Verbindung gefunden';
       const cf = AP.tour.carFree(t.s);
-      out.auto = AP.discover.noCar(t) || cf ? { hinweis: `Start mit dem Auto nicht erreichbar${cf ? `, Parkplatz: ${cf[3]}` : ', nur bis zur Talstation'}` } : rd ? { km: Math.round(rd.km), dauer_min: rd.min, benzin_hin_und_zurueck_chf_ca: Math.round(C.fuel(rd.km) * 2), parkgebuehr: 'unbekannt', ...(one ? { hinweis: 'Tour endet nicht beim Auto' } : {}) } : 'nicht erreichbar';
+      out.auto = AP.discover.noCar(t) || cf ? { hinweis: `Start mit dem Auto nicht erreichbar${cf ? `, Parkplatz: ${cf[3]}` : ', nur bis zur Talstation'}` } : C.shutOn(t, date) || (rd && rd.min == null) ? { hinweis: `${C.shutOn(t, date) || rd.via} im Winter meist gesperrt, mit dem Auto nicht erreichbar` } : rd ? { km: Math.round(rd.km), dauer_min: rd.min, ...(rd.via ? { umweg: `${rd.via} ist im Winter meist gesperrt` } : {}), ...(AP.data.inn(t, true) ? { danach_zu_fuss_min: AP.data.inn(t, true) } : {}), benzin_hin_und_zurueck_chf_ca: Math.round(C.fuel(rd.km) * 2), parkgebuehr: 'unbekannt', ...(one ? { hinweis: 'Tour endet nicht beim Auto' } : {}) } : 'nicht erreichbar';
       return out;
     },
     async plan_route(i) {
@@ -279,8 +358,8 @@
       AP.map.showTours?.([], {});
       const k = (st) => ({ train: 'train', bus: 'bus', tram: 'tram', ship: 'boat', cableway: 'cable' }[st?.icon] || null);
       AP.map.showRoute(r.c, { loop: r.loop, ss: r.ss, es: r.es, flow: { upKind: k(r.ss), downKind: k(r.es) } });
-      AP.map.fit(r.c, { maxZoom: 14.2, duration: 600 });
       if (focus && !AP.wide()) AP.panel.set('peek');
+      setTimeout(() => AP.map.fitRoute(r.c, { duration: 960 }), 40);
     } catch {}
   };
   // Route als eigene Tour speichern und öffnen (Höhenprofil, Wetter, ÖV, Packliste …)
@@ -315,34 +394,34 @@
   // ---------- KI steuert die App: Ebenen, Karte, 3D, Orte, Touren, Wetter, Saison ----------
   const LAYER_VIEW = { radar: 'radar', webcams: 'webcams', avalanche: 'avalanche' };
   AI.act = async (a = {}) => {
-    const later = (fn, ms = 500) => setTimeout(() => { try { fn(); } catch (e) { console.warn('KI-Aktion', e); } }, ms);
+    const later = (fn, ms = 500) => setTimeout(() => { try { fn(); } catch (e) { console.warn('KI-Aktion', e); } }, ms)?.unref?.();
     const done = [];
-    if (a.season === 'summer' || a.season === 'winter') { if (AP.settings.season !== a.season) { AP.settings.season = a.season; done.push(a.season === 'winter' ? 'Winter-Modus an' : 'Sommer-Modus an'); } }
-    if (a.base && ['photo', 'map', 'modern'].includes(a.base)) { AP.map.setBase(a.base); done.push({ photo: 'Luftbild', map: 'Landeskarte', modern: 'moderne Karte' }[a.base] + ' gewählt'); }
-    if (typeof a.three_d === 'boolean') { AP.map.set3d(a.three_d); done.push(a.three_d ? '3D an' : '3D aus'); }
+    if (a.season === 'summer' || a.season === 'winter') { if (AP.settings.season !== a.season) { AP.settings.season = a.season; done.push(a.season === 'winter' ? 'auf Winter gestellt' : 'auf Sommer gestellt'); } }
+    if (a.base && ['photo', 'map', 'modern'].includes(a.base)) { AP.map.setBase?.(a.base); done.push({ photo: 'Luftbild', map: 'Landeskarte', modern: 'moderne Karte' }[a.base] + ' gewählt'); }
+    if (typeof a.three_d === 'boolean') { AP.map.set3d?.(a.three_d); done.push(a.three_d ? '3D an' : '3D aus'); }
     let where_ = null;
     if (a.place) { where_ = await resolvePt(a.place).catch(() => null); if (!where_) throw new Error(`Ort «${a.place}» nicht gefunden`); }
     const L = a.layer;
-    if (L === 'none') { ['radar', 'clouds', 'fog', 'snow'].forEach((k) => AP[k]?.on && AP[k].toggle(false)); if (AP.avalanche.mapOn) AP.avalanche.toggleMap(false); if (AP.webcams.on) AP.webcams.toggle(false); done.push('Wetter-Ebenen aus'); }
+    if (L === 'none') { ['radar', 'clouds', 'fog', 'snow'].forEach((k) => AP[k]?.on && AP[k].toggle(false)); if (AP.avalanche?.mapOn) AP.avalanche.toggleMap(false); if (AP.webcams?.on) AP.webcams.toggle(false); done.push('Wetter-Ebenen aus'); }
     else if (L && a.off) {
       const NM = { radar: 'Regenradar', clouds: 'Wolken', fog: 'Nebel', snow: 'Schneehöhe', avalanche: 'Lawinenkarte', webcams: 'Webcams' };
       later(() => {
-        if (LAYER_VIEW[L] === AP.app.view) AP.back();
-        if (L === 'avalanche') { if (AP.avalanche.mapOn) AP.avalanche.toggleMap(false); } else if (AP[L]?.on) AP[L].toggle(false);
+        if (LAYER_VIEW[L] === AP.app?.view) AP.back?.();
+        if (L === 'avalanche') { if (AP.avalanche?.mapOn) AP.avalanche.toggleMap(false); } else if (AP[L]?.on) AP[L].toggle(false);
       });
       done.push(`${NM[L]} aus`);
     }
-    else if (L === 'clouds' || L === 'fog' || L === 'snow') { later(() => { AP.app.go('map'); AP[L].toggle(true); if (where_) AP.map.flyTo(where_.ll, 10); }); done.push({ clouds: 'Wolken', fog: 'Nebel', snow: 'Schneehöhe' }[L] + ' auf der Karte'); }
-    else if (LAYER_VIEW[L]) { later(() => AP.app.go(LAYER_VIEW[L], where_ ? { ll: where_.ll, name: where_.name } : {})); done.push({ radar: 'Regenradar', webcams: 'Webcams', avalanche: 'Lawinenkarte' }[L] + ' geöffnet'); }
-    if (a.open === 'weather') { const w = where_ || (AP.home() && { ll: AP.home().ll, name: AP.home().name }); later(() => AP.app.go('weather', w ? { ll: w.ll, name: w.name } : {})); done.push(`Wetter${w ? ' für ' + w.name : ''} geöffnet`); }
+    else if (L === 'clouds' || L === 'fog' || L === 'snow') { later(() => { AP.app?.go?.('map'); AP[L]?.toggle?.(true); if (where_) AP.map.flyTo?.(where_.ll, 10); }); done.push({ clouds: 'Wolken', fog: 'Nebel', snow: 'Schneehöhe' }[L] + ' auf der Karte'); }
+    else if (LAYER_VIEW[L]) { later(() => AP.app?.go?.(LAYER_VIEW[L], where_ ? { ll: where_.ll, name: where_.name } : {})); done.push({ radar: 'Regenradar', webcams: 'Webcams', avalanche: 'Lawinenkarte' }[L] + ' geöffnet'); }
+    if (a.open === 'weather') { const w = where_ || (AP.home() && { ll: AP.home().ll, name: AP.home().name }); later(() => AP.app?.go?.('weather', w ? { ll: w.ll, name: w.name } : {})); done.push(`Wetter${w ? ' für ' + w.name : ''} geöffnet`); }
     else if (a.open === 'tour' && (a.tour_key || a.tour_name)) {
       let key = a.tour_key;
       if (!key) { const r = (await AP.search.query(a.tour_name)).find((x) => x.kind === 'tour'); key = r?.key; }
       if (!key) throw new Error('Tour nicht gefunden');
       await AP.data.loadFor(key).catch(() => {});
-      later(() => AP.tour.open(key)); done.push(`Tour «${AP.data.get(key)?.name || a.tour_name}» geöffnet`);
-    } else if (where_ && !L && !a.open) { later(() => AP.app.go('place', { ll: where_.ll, name: where_.name })); done.push(`${where_.name} auf der Karte`); }
-    else if (a.open === 'place' && where_) { later(() => AP.app.go('place', { ll: where_.ll, name: where_.name })); done.push(`${where_.name} geöffnet`); }
+      later(() => AP.tour?.open?.(key)); done.push(`Tour «${AP.data.get(key)?.name || a.tour_name}» geöffnet`);
+    } else if (where_ && !L && !a.open) { later(() => AP.app?.go?.('place', { ll: where_.ll, name: where_.name })); done.push(`${where_.name} auf der Karte`); }
+    else if (a.open === 'place' && where_) { later(() => AP.app?.go?.('place', { ll: where_.ll, name: where_.name })); done.push(`${where_.name} geöffnet`); }
     if (a.tour_key && (typeof a.save_tour === 'boolean' || a.plan_date)) {
       await AP.data.loadFor(a.tour_key).catch(() => {});
       const t = AP.data.get(a.tour_key); if (!t) throw new Error('Tour nicht gefunden');
@@ -353,13 +432,14 @@
   };
   // Steuer-Wünsche im Text erkennen (Berg-KI ohne Schlüssel)
   function actWish(t) {
-    const s = t.toLowerCase();
+    const s = t.toLowerCase().trim();
+    if (/^(lawinen?(karte|lage|bulletin)?|lvs)[?!.\s]*$/i.test(s)) return { layer: 'avalanche' };
     if (!/zeig|öffne|schalte|mach|wechsel|stell|aktivier|einblenden|an\b|aus\b|wo ist|wo liegt|^(regen)?radar|wo regnet|^wolken|^nebel|^webcams?|^3d|^luftbild|^landeskarte/.test(s)) return null;
     const a = {};
     const pm = t.match(/\b(?:in|bei|von|für|um|am|im)\s+([A-ZÄÖÜ][\wäöüéè'.-]+(?:\s+[A-ZÄÖÜ][\wäöüéè'.-]+)?)/);
     if (/regenradar|\bradar\b|wo regnet/.test(s)) a.layer = 'radar';
     else if (/webcam/.test(s)) a.layer = 'webcams';
-    else if (/lawinen(karte|lage|gefahr)?\b.*(karte|zeig|öffne)|(zeig|öffne).*lawinen/.test(s)) a.layer = 'avalanche';
+    else if (/lawinen(karte|lage|gefahr)?\b.*(karte|zeig|öffne)|(zeig|öffne).*(lawinen|lvs)|\blvs\b.*(karte|zeig|öffne)/.test(s)) a.layer = 'avalanche';
     else if (/(zeig|öffne|schalte|einblenden).*wolken|^wolken/.test(s)) a.layer = 'clouds';
     else if (/(zeig|öffne|schalte|einblenden).*nebel|^nebel(karte)?/.test(s)) a.layer = 'fog';
     else if (/(zeig|öffne|schalte|einblenden).*schnee(höhe|karte|lage)?|schneehöhe auf/.test(s)) a.layer = 'snow';
@@ -398,7 +478,7 @@
     const favs = AP.mytour.favs().slice(0, 6).map((k) => AP.data.get(k)).filter(Boolean).map((x) => `${x.name} (${x.key})`);
     const days = Array.from({ length: 8 }, (_, i) => { const d = new Date(); d.setDate(d.getDate() + i); return `${d.toLocaleDateString('de-CH', { weekday: 'short' })} ${AP.isoDate(d)}`; }).join(', ');
     return [`Heute: ${new Date().toLocaleDateString('de-CH', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })}, ${AP.fmtTime(new Date())} Uhr. Nächste Tage: ${days}`,
-      `Saison in der App: ${AP.settings.season === 'winter' ? 'Winter' : 'Sommer'}`, `Können: ${AP.dayplan.LEVEL.find((x) => x[0] === AP.settings.level)[1]} (schlag nichts vor, was klar darüber liegt, ausser es wird verlangt)`, o ? `Startort: ${o.name}` : 'Kein Startort gesetzt', `Plan in «Entdecken»: ${AP.trip.text(p)} (${p.iso})`,
+      `Saison in der App: ${AP.settings.season === 'winter' ? 'Winter' : 'Sommer'}`, `Können: ${AP.dayplan.LEVEL.find((x) => x[0] === AP.dayplan.lvl())?.[1] || 'nicht angegeben, vorsichtig einstufen'} (schlag nichts vor, was klar darüber liegt, ausser es wird verlangt)`, o ? `Startort: ${o.name}` : 'Kein Startort gesetzt', `Plan in «Entdecken»: ${AP.trip.text(p)} (${p.iso})`,
       me ? `GPS-Standort bekannt: ${me[1].toFixed(2)}, ${me[0].toFixed(2)}` : '', `Billett: ${{ voll: 'ohne Abo', halb: 'Halbtax', ga: 'GA' }[AP.cost.abo()]}`, AP.settings.tempo !== 1 ? `Gehtempo: Faktor ${AP.settings.tempo} zur Normzeit` : '',
       t ? `Gerade offen, mit «diese Tour» ist sie gemeint: ${t.name} (${t.key})` : '', mt ? `Gewählte Tour unter «Meine»: ${mt.name} (${mt.key})${my.date ? ' am ' + my.date : ''}` : '', favs.length ? `Merkliste: ${favs.join('; ')}` : ''].filter(Boolean).join('\n');
   }
@@ -583,7 +663,7 @@
       g.done();
       const err = await res.json().catch(() => ({}));
       const why = String(err?.error?.message || '');
-      throw new Error(res.status === 401 || res.status === 403 || (res.status === 400 && /api key/i.test(why)) ? 'Der Google-Schlüssel ist ungültig oder abgelaufen. Unten bei «KI-Schlüssel» prüfen.' : res.status === 429 ? 'Das Gratis-Kontingent deines Google-Schlüssels ist gerade aufgebraucht. Bitte später nochmals versuchen.' : `Die Live-KI ist gerade nicht erreichbar (${res.status}).`);
+      throw new Error(res.status === 401 || res.status === 403 || (res.status === 400 && /api key/i.test(why)) ? 'Der Google-Schlüssel ist ungültig oder abgelaufen. Unten bei «KI-Schlüssel» prüfen.' : res.status === 429 ? 'Das Gratis-Kontingent deines Google-Schlüssels ist gerade aufgebraucht. Bitte später nochmals versuchen.' : `Die KI ist gerade nicht erreichbar (${res.status}).`);
     }
     let d;
     try { d = await res.json(); } catch (e) { if (g.signal.aborted) throw g.err(); throw e; } finally { g.done(); }
@@ -597,7 +677,7 @@
         content.push({ type: 'tool_use', id: 'g_' + Math.random().toString(36).slice(2, 10), name: p.functionCall.name, input: p.functionCall.args || {}, raw: p });
       }
     }
-    if (!content.length) throw new Error('Die Live-KI hat keine Antwort geschickt. Bitte nochmals versuchen.');
+    if (!content.length) throw new Error('Die KI hat keine Antwort geschickt. Bitte nochmals versuchen.');
     return { stop: hasCalls ? 'tool_use' : 'end_turn', content };
   }
   const turn = (onText) => (AI.mode() === 'gemini' ? turnGemini(onText) : AI.mode() === 'claude' ? turnClaude(onText) : turnServer(onText));
@@ -691,7 +771,6 @@
     }
     return [head, ...mids, ...(tail ? [tail] : [])];
   }
-  AI._wish = (t) => routeWish(t, AI.ctx);
   async function routeWish(text, ctx) {
     const t = text.replace(/\s+/g, ' ').trim();
     if (/verbindung|fahrplan|abfahrt|sbb|\bzug\b|\bbus\b/i.test(t) && !/wander|zu fuss|route|tour|laufen|weg\b/i.test(t)) return null;
@@ -793,8 +872,12 @@
     if (r.loop || r.back) lines.push(`- **Zurück:** ${r.loop ? 'Rundtour, du kommst wieder am Start an' : 'auf dem gleichen Weg'}${r.ss ? ` und fährst ab **${r.ss.name}** heim` : ''}.`);
     else if (r.es) lines.push(`- **Zurück:** ab **${r.es.name}** mit ${modeOf(r.es)}${r.es.d > 150 ? ` (${AP.fmtNum(r.es.d)} m vom Ziel)` : ''}.`);
     const bahn = [r.ss, r.es].some((s) => s && /Bergbahn|Standseilbahn|Sesselbahn/.test(modeOf(s)));
-    const intro = pick([`Ich habe dir die Route genau auf den Wanderwegen geplant${bahn ? ', mit Bergbahn' : ''}:`, `So würde ich gehen${bahn ? ' (mit Bergbahn)' : ''}, Schritt für Schritt auf echten Wegen:`, `Hier ist deine eigene Route, so wie du sie selber planen würdest:`]);
-    return `${intro} **${r.name}**\n${lines.join('\n')}\n${lvl}\n{{route:${r.id}}}\nTippe auf **Als Tour öffnen** für Höhenprofil, Wetter ${dayLbl} und Packliste.\n{{fragen:${[r.loop ? 'Hin und zurück' : 'Als Rundtour', 'Über eine Hütte', 'Wetter dort', 'Was mitnehmen?'].join('|')}}}`;
+    // Gleiches Urteil wie für jede andere Tour: Wetter, Tageslicht, Lawinen, Können
+    const winter = AP.settings.season === 'winter', T = { key: 'ai-' + r.id, l: 'own', own: true, name: r.name, g: r.c, s: r.c[0], e: r.c[r.c.length - 1], km: r.km, up: r.up, dn: r.dn, min: r.min, max: r.max, loop: r.loop, back: r.back, tech: r.T ? 'T' + r.T : '', winter, kind: winter ? 'winterhike' : 'hike', ss: r.ss, es: r.es };
+    const [j] = await Promise.race([judged([T], day), new Promise((ok) => setTimeout(() => ok([]), 8000))]).catch(() => []);
+    const day_ = dayLbl[0].toUpperCase() + dayLbl.slice(1), note = AP.judge.note(T, AP.check.avaN(T, day));
+    if (j) lines.unshift(`- **${day_}:** ${j.v.head}${j.v.why.length || j.why ? `, ${j.v.why.slice(0, 2).join(', ') || j.why}` : ''}.`);
+    return `Deine Route auf den Wanderwegen${bahn ? ', mit Bergbahn' : ''}: **${r.name}**\n${lines.join('\n')}\n${lvl}${note ? `\n**Sicherheit:** ${note}` : ''}\n{{route:${r.id}}}\nTippe auf **Als Tour öffnen** für Höhenprofil, Wetter ${dayLbl} und Packliste.\n{{fragen:${[r.loop ? 'Hin und zurück' : 'Als Rundtour', 'Über eine Hütte', 'Wetter dort', 'Was mitnehmen?'].join('|')}}}`;
   }
   const pick = (a) => a[Math.floor(Math.random() * a.length)];
   // ---------- Intelligenter Berg-Berater (Gesprächs-Gedächtnis, Tagesplan, Ausrüstung, Schnee/Lawinen, ÖV, Hütten, 122 Orte & 5'640 Touren) ----------
@@ -850,22 +933,42 @@
     now.setDate(now.getDate() + 1); return AP.isoDate(now);
   };
   const dayName = (iso) => { const x = AP.fmtDay(new Date(iso + 'T12:00')); return x === 'Heute' ? 'heute' : x === 'Morgen' ? 'morgen' : x; };
-  const activeFilters = (c) => [c.maxMin && `höchstens ${AP.fmtMin(c.maxMin)}`, c.minMin && `mindestens ${AP.fmtMin(c.minMin)}`, c.maxKm && `bis ${Math.round(c.maxKm)} km`, c.minKm && `ab ${Math.round(c.minKm)} km`, c.maxUp && `höchstens ${AP.fmtNum(c.maxUp)} m Aufstieg`, c.minTop && `höher als ${AP.fmtNum(c.minTop)} m`, c.loop && 'nur Rundtouren', c.kids && 'mit Kindern', c.level === 'easy' && !c.kids && 'leicht', c.noExpose && 'nicht ausgesetzt', c.oevOnly && 'mit ÖV', c.aboveFog && 'über dem Nebel', { snowshoe: 'Schneeschuh', skitour: 'Skitour', winterhike: 'Winterwandern' }[c.kind], c.maxDistKm && `im Umkreis von ${c.maxDistKm} km`].filter(Boolean);
-  const whyTour = (t, w, ctx) => {
+  const activeFilters = (c) => [c.maxMin && `höchstens ${AP.fmtMin(c.maxMin)}`, c.minMin && `mindestens ${AP.fmtMin(c.minMin)}`, c.maxKm && `bis ${Math.round(c.maxKm)} km`, c.minKm && `ab ${Math.round(c.minKm)} km`, c.maxUp && `höchstens ${AP.fmtNum(c.maxUp)} m Aufstieg`, c.minTop && `höher als ${AP.fmtNum(c.minTop)} m`, c.loop && 'nur Rundtouren', c.kids && 'mit Kindern', c.level === 'easy' && !c.kids && 'leicht', c.noExpose && 'nicht ausgesetzt', c.oevOnly && 'mit ÖV', c.transport && { boat: 'mit Schiff', cable: 'mit Bergbahn', train: 'mit Bahn', bus: 'mit Bus' }[c.transport], c.sacNum && `SAC T${c.sacNum}`, c.minSac && `ab T${c.minSac}`, c.aboveFog && 'über dem Nebel', { snowshoe: 'Schneeschuh', skitour: 'Skitour', winterhike: 'Winterwandern' }[c.kind], c.maxDistKm && `im Umkreis von ${c.maxDistKm} km`].filter(Boolean);
+  // Passt an diesem Tag nichts: ehrlich sagen, woran es liegt, und den besseren Tag nennen
+  const noneTxt = (jd, day, dayLbl, ctx) => {
+    const why = [...new Set(jd.flatMap((x) => x.v.why.slice(0, 1)))].slice(0, 2).join(', '), b = jd.map((x) => AP.check.better(x.t, day)).filter(Boolean).sort((x, y) => AP.judge.group(x.v) - AP.judge.group(y.v) || x.i - y.i)[0];
+    return `**${dayLbl[0].toUpperCase() + dayLbl.slice(1)}** passt${ctx.region ? ' rund um **' + ctx.region + '**' : ''} keine Tour wirklich${why ? `: ${why}` : ''}. Ich empfehle dir darum keine.${b ? `\n**${b.txt}** sieht es besser aus${b.why ? ` (${b.why})` : ''}.` : ''}\n{{fragen:${b ? `Touren ${b.txt.toLowerCase()}|` : ''}Wo ist heute das schönste Wetter?|Andere Region}}`;
+  };
+  const whyTour = (t, ctx) => {
     const pts = [];
-    if (ctx.kids) pts.push('kinderfreundliches Profil');
-    else if (ctx.dog) pts.push('gut machbar mit Hund');
-    else if (t.l === 'kl') pts.push('beliebter Schweizer Klassiker');
-    if (t.loop) pts.push('bequeme Rundtour');
-    if ((t.max || 0) >= 2100) pts.push(`starke Aussicht auf ${AP.fmtNum(t.max)} m`);
-    else if (/see/i.test(t.name)) pts.push('schöne See-Etappe');
-    if (t.ss?.name) pts.push(`ÖV ab ${t.ss.name}`);
-    if (w?.code != null && w.code <= 2) pts.push('freundliches Wetter');
-    return pts.slice(0, 2).join(', ') || 'passt sehr gut zu deinen Angaben';
+    if (t.sacScale) pts.push(t.sacScale);
+    if (t.l === 'kl') pts.push('beliebter Klassiker');
+    if (t.loop) pts.push('Rundtour');
+    if (AP.discover?.trHas?.(t, 'boat')) pts.push('mit Schiff kombinierbar');
+    else if (AP.discover?.trHas?.(t, 'cable')) pts.push('mit Bergbahn');
+    if ((t.max || 0) >= 2100) pts.push(`bis auf ${AP.fmtNum(t.max)} m`);
+    if (t.ss?.name) pts.push(`Start bei ${t.ss.name.replace(/,(\S)/g, ', $1')}`);
+    return pts.length ? pts.slice(0, 3).join(', ').replace(/^./, (c) => c.toUpperCase()) + '.' : '';
+  };
+  const hello = (more = '') => `${new Date().getHours() < 10 ? 'Guten Morgen' : new Date().getHours() < 18 ? 'Hoi' : 'Guten Abend'}! Ich suche dir eine Tour, die am gewählten Tag passt. Dafür schaue ich Wetter, Schnee, Lawinenstufe und Fahrplan an.\n${more || 'Sag mir, **wo** und **wie lange** du unterwegs sein möchtest.'}\n{{fragen:Wo ist heute das schönste Wetter?|Gemütliche Rundtour (2–3 h)|Tagesplan fürs Wochenende|Hütten in der Nähe}}`;
+  /* Ortsnamen, in denen ein Stichwort steckt: «Winterthur» heisst nicht Winter, «in Baden» nicht baden gehen, «bei Zug» nicht die Bahn.
+     townOf findet einen solchen Namen, für die Stichwörter wird er dann ausgeblendet. */
+  const TRICKY = /^(Winterthur|Winterberg|Baden|Zug|Zugerberg|Hund[a-zäöü]+|Regens[a-zäöü]+|Weggis|Wegenstetten|Kandersteg|Morgenberghorn|Schnee[a-zäöü]+|Sonnen[a-zäöü]+|Kurz[a-zäöü]+|Fla+ch[a-zäöü]*|Nebel[a-zäöü]+|Strengelbach|Buss[a-zäöü]+|Buseno|Buswil|Steil[a-zäöü]+|Knie[a-zäöü]*|Rodels)$/;
+  const LEAD = /\b(?:in|bei|beim|um|ab|von|nach|für|richtung|wetter|touren?|rundtour(?:en)?|wanderung(?:en)?|skitour(?:en)?|schneeschuhtour(?:en)?)/i;
+  const isPlace = (n, pt) => !!pt?.ll && (pt.name || '').toLowerCase().split(/[\s,(]+/).join(' ').startsWith(n.toLowerCase()) && (pt.name.length === n.length || !/[a-zäöü]/i.test(pt.name[n.length]));
+  const townOf = async (q) => {
+    const w = q.split(/\s+/).map((x) => x.replace(/^[«"(]+|[»"),.?!:;]+$/g, ''));
+    for (let i = 0; i < w.length; i++) {
+      const n = w[i]; if (!TRICKY.test(n)) continue;
+      const lead = w.length === 1 || new RegExp(LEAD.source + '$', 'i').test(w[i - 1] || '');
+      if (/^(Baden|Zug)$/.test(n)) { if (lead) return n; continue; }
+      if (/^(Winterthur|Kandersteg|Weggis)$/.test(n) || isPlace(n, await resolvePt(n).catch(() => null))) return n;
+    }
+    return null;
   };
   AI.local = async (q = '') => {
     await AP.data.ready;
-    const text = String(q || '').trim();
+    const raw = String(q || '').trim(), town = await townOf(raw), text = !town ? raw : raw.length === town.length || !LEAD.test(raw) ? raw.split(town).join('§') : raw.replace(new RegExp(`(${LEAD.source}\\s+)${town}`, 'gi'), '$1§');
     const ctx = AI.ctx;
     if (/^(neu|reset|von vorn|neustart)\b|filter\s+(zurück|weg|lösch|aus)|ohne\s+filter|zurücksetzen/i.test(text)) {
       Object.keys(ctx).forEach((k) => delete ctx[k]);
@@ -881,22 +984,22 @@
     const season = ctx.season || AP.settings.season;
     const winter = season === 'winter';
 
-    const reg0 = regOf(text);
-    const nearTxt = placeOf(text) || (reg0 && !REGNAME.test(reg0.word) ? reg0.word : null);
+    const reg0 = regOf(raw);
+    const nearTxt = town || placeOf(raw) || (reg0 && !REGNAME.test(reg0.word) ? reg0.word : null);
     const spot = nearTxt && !REGNAME.test(nearTxt) ? await resolvePt(nearTxt).catch(() => null) : null;
     const regHit = spot ? null : reg0;
     if (regHit || spot) { delete ctx.all; delete ctx.activeTour; }
     if (regHit) {
       if (ctx.region && ctx.region !== regHit.name) changes.push(`Region auf **${regHit.name}** gewechselt`);
-      ctx.region = regHit.name; ctx.ll = regHit.ll;
+      ctx.region = regHit.name; ctx.ll = regHit.ll; delete ctx.named;
     } else if (nearTxt) {
       const found = spot;
       if (found) {
         if (ctx.region && ctx.region !== found.name) changes.push(`auf **${found.name}** gewechselt`);
-        ctx.region = found.name; ctx.ll = found.ll;
+        ctx.region = found.name; ctx.ll = found.ll; ctx.named = true;
       }
     }
-    if (/andere region|ganze schweiz|überall/i.test(text)) { delete ctx.region; delete ctx.ll; delete ctx.maxDistKm; ctx.all = true; changes.push('Suche auf die ganze Schweiz geöffnet'); }
+    if (/andere region|ganze schweiz|überall/i.test(text)) { delete ctx.region; delete ctx.ll; delete ctx.maxDistKm; delete ctx.named; ctx.all = true; changes.push('Suche auf die ganze Schweiz geöffnet'); }
     else if (!ctx.ll && !ctx.all && AP.home()?.ll) { ctx.region = AP.home().name; ctx.ll = AP.home().ll; }
 
     const parsedDay = dayOf(text);
@@ -907,6 +1010,7 @@
     const mm = text.match(/(\d+(?:[.,]\d+)?)\s*(?:h\b|std|stunden?)/i);
     if (mm) { const hrs = mm[1].replace(',', '.'); ctx.maxMin = Math.round(parseFloat(hrs) * 60) + 15; delete ctx.minMin; changes.push(`Gehzeit auf max. **${hrs} h** begrenzt`); }
     else if (/noch\s+kürzer|kürzer|kurz|gemütlich|leichter|leicht|einfach|spazier/i.test(text)) { ctx.maxMin = /noch\s+kürzer/.test(text) ? 105 : 150; ctx.level = 'easy'; delete ctx.minMin; changes.push('kürzer und gemütlicher'); }
+    else if (/anfänger|einsteiger|ungeübt|noch\s+nie/i.test(text)) { ctx.level = 'easy'; delete ctx.minMin; changes.push('für den Anfang'); }
     else if (/länger|tagestour|sportlich|anspruchsvoll|knackig|gipfel|streng/i.test(text)) { delete ctx.maxMin; ctx.minMin = 180; ctx.level = 'hard'; changes.push('sportlicher / länger gewählt'); }
     // Streckenlänge in km verstehen ("ca. 10 km", "unter 8 km", "max 12 km", "mindestens 15 km")
     const kmM = text.match(/(?:unter|bis|max\.?|höchstens|ca\.?|etwa|rund|mind\.?|mindestens|über)?\s*(\d+(?:[.,]\d+)?)\s*km\b/i);
@@ -941,21 +1045,35 @@
     if (/hund/i.test(text)) { ctx.dog = true; changes.push('mit Hund, ohne schwierige Stellen'); }
     if (/mit\s+hütte|beizli|einkehr|restaurant/i.test(text)) { ctx.wantHut = true; changes.push('mit Hütte / Einkehr unterwegs'); }
     if (/über\s+(dem\s+|der\s+)?nebel/i.test(text)) { ctx.aboveFog = true; changes.push('oberhalb der Nebelgrenze'); }
+    if (/\b(schiff\w*|dampfer|boot\w*)\b/i.test(text)) { ctx.transport = 'boat'; ctx.oevOnly = true; changes.push('mit Schiff kombinierbar'); }
+    else if (/\b(bergbahn\w*|seilbahn\w*|gondel\w*|sesselbahn\w*|standseilbahn\w*)\b/i.test(text)) { ctx.transport = 'cable'; changes.push('mit Bergbahn / Seilbahn'); }
+    else if (/\b(postauto)\b|mit\s+(dem\s+)?bus\b/i.test(text)) { ctx.transport = 'bus'; ctx.oevOnly = true; changes.push('mit Bus / PostAuto'); }
+    else if (/mit\s+(dem\s+|der\s+)?(zug|bahn)\b|per\s+(zug|bahn)\b/i.test(text)) { ctx.transport = 'train'; ctx.oevOnly = true; changes.push('mit Bahn erreichbar'); }
     if (/mit\s+(dem\s+)?öv|nur\s+öv|ohne\s+auto|guter?\s+öv|per\s+zug|mit\s+(dem\s+)?zug|mit\s+(dem\s+)?bus/i.test(text)) { ctx.oevOnly = true; changes.push('mit gutem ÖV-Anschluss'); }
-    if (/mit\s+(dem\s+)?auto/i.test(text)) { ctx.oevOnly = false; changes.push('auch gut mit dem Auto erreichbar'); }
+    if (/mit\s+(dem\s+)?auto/i.test(text)) { ctx.oevOnly = false; delete ctx.transport; changes.push('auch gut mit dem Auto erreichbar'); }
+    const sacM = text.match(/\bW?T([1-6])\b/i);
+    if (sacM) { ctx.sacNum = +sacM[1]; delete ctx.minSac; changes.push(`Schwierigkeit **${winter ? 'WT' : 'T'}${ctx.sacNum}**`); }
+    else if (/\b(alpin\w*|hochtour\w*|kraxel\w*)\b/i.test(text)) { ctx.minSac = 4; delete ctx.sacNum; ctx.level = 'hard'; changes.push('alpin (ab T4)'); }
     if (!noLoop(text) && /rundtour|rundweg|rundwanderung/i.test(text) && !/egal ob rund/i.test(text)) { ctx.loop = true; changes.push('nur Rundtouren'); }
     else if (noLoop(text) || /a nach b|egal ob rund/i.test(text)) { ctx.loop = false; changes.push('auch Streckentouren (A → B)'); }
     if (/schneeschuh/i.test(text)) { ctx.kind = 'snowshoe'; changes.push('Schneeschuhtouren'); }
     else if (/skitour/i.test(text)) { ctx.kind = 'skitour'; changes.push('Skitouren'); }
     else if (/winterwander/i.test(text)) { ctx.kind = 'winterhike'; changes.push('Winterwanderwege'); }
-    else if (/wander|tour/i.test(text) && !/schneeschuh|skitour/i.test(text)) ctx.kind = winter ? 'winterhike' : 'hike';
+    else if (/wander/i.test(text)) ctx.kind = winter ? 'winterhike' : 'hike'; // «Tour» allein kann auch mit Schneeschuhen sein
     if (/andere\s+vorschläge|noch\s+mehr|weitere/i.test(text)) changes.push('frische Alternativen herausgesucht');
 
     // Kurze Anschlussfrage («Und am Samstag?») zur letzten Wetter- oder Fahrplan-Frage
     const shortNext = /^und\b.{0,36}$/i.test(text) && !/tour|wander|route|zug|bus|öv|hütte|schnee|lawin|zurück/i.test(text) && (parsedDay || nearTxt || regHit) || /^(heute|morgen|übermorgen|(am\s+)?(montag|dienstag|mittwoch|donnerstag|freitag|samstag|sonntag|wochenende))[?!.\s]*$/i.test(text);
 
+    // Wenn «Lawine» oder «LVS» erwähnt wird: Lawinenkarte automatisch auf der Karte einblenden
+    let avaLayerNote = '';
+    if (/\b(lawine\w*|lvs)\b/i.test(raw) && !/\b(aus|weg|ausschalten|ausblenden)\b/i.test(raw)) {
+      await AI.act({ layer: 'avalanche' }).catch(() => {});
+      avaLayerNote = '\nIch habe dir die **Lawinenkarte** direkt auf der Karte geöffnet.';
+    }
+
     // 0. App direkt steuern («zeig mir das Regenradar», «Wolken über dem Wallis», «3D an», «öffne die Tour …», «wo ist der Säntis?»)
-    const act = actWish(text);
+    const act = actWish(raw);
     if (act) {
       if (act.season) { ctx.season = act.season; delete ctx.kind; }
       try {
@@ -967,7 +1085,7 @@
 
     // 1a. Eigene Route nach Wunsch genau auf den Wanderwegen planen
     //     «von A über B nach C», «Rundtour ab A über B», «auf den X ab Y», «diese Tour über X», «als Rundtour / hin und zurück»
-    const wish = await routeWish(text, ctx).catch(() => null);
+    const wish = await routeWish(raw, ctx).catch(() => null);
     if (wish) {
       try {
         let r = await AI.planRoute(wish);
@@ -1000,8 +1118,10 @@
       const nearHut = (t) => hutsAll.find((h) => AP.dist(t.s, [h[2], h[1]]) < 4000 || AP.dist(AP.discover.highPoint(t), [h[2], h[1]]) < 3000);
       const fogInfo = ctx.aboveFog ? await AP.fog?.at?.(Date.now()).catch(() => null) : null;
       const fogMin = fogInfo?.top ? fogInfo.top + 150 : 1500;
-      let pool = AP.data.tours.filter((t) => t.key !== refTour.key && t.winter === refTour.winter && realTour(t) && AP.dist(refTour.s, t.s) <= 35000);
-      if (pool.length < 4) pool = AP.data.tours.filter((t) => t.key !== refTour.key && t.winter === refTour.winter && realTour(t) && AP.dist(refTour.s, t.s) <= 65000);
+      // Gleiche Art wie die bisherige Tour: aus einer Winterwanderung wird nie eine Skitour
+      const inKm = (km) => AP.data.tours.filter((t) => t.key !== refTour.key && t.winter === refTour.winter && t.kind === refTour.kind && realTour(t) && AP.dist(refTour.s, t.s) <= km * 1000);
+      let pool = inKm(35);
+      if (pool.length < 4) pool = inKm(65);
       const wantShorter = /kürzer/i.test(text);
       const wantLonger = /länger|sportlich/i.test(text);
       const wantEasier = /leichter|flacher|weniger\s+höhenmeter|knie|höhenangst/i.test(text);
@@ -1015,50 +1135,49 @@
       if (wantHut) { const m = pool.filter((t) => !!nearHut(t)); if (m.length) pool = m; }
       if (wantAboveFog) { const m = pool.filter((t) => (t.max || 0) >= fogMin); if (m.length) pool = m; }
       pool.sort((a, b) => (AP.dist(refTour.s, a.s) - AP.dist(refTour.s, b.s)) / 1000 - ((b.l === 'kl') - (a.l === 'kl')) * 12);
-      const top = pool.slice(0, 3);
+      const jd = pool.length ? await judged(pool.slice(0, 16), day) : [], good = jd.filter((x) => x.v.l !== 'r').slice(0, 3), top = good.map((x) => x.t);
+      if (jd.length && !top.length) return noneTxt(jd, day, dayLbl, ctx);
       if (top.length) {
         ctx.lastTours = top;
         ctx.activeTour = top[0];
         try { AP.map.showTours(top, { numbered: top }); AP.map.fit(top.flatMap((t) => [t.s, t.e])); } catch {}
-        const wx = await AP.weather.daily(top.map((t) => ({ ll: AP.discover.highPoint(t), ele: t.max })), day).catch(() => []);
-        const goalTxt = [wantShorter && 'kürzer', wantLonger && 'länger', wantEasier && 'leichter / weniger Aufstieg', wantLoop && 'als Rundtour', wantHut && 'mit Hütte unterwegs', wantAboveFog && `über der Nebelgrenze (ab ${AP.fmtNum(fogMin)} m)`].filter(Boolean).join(', ') || 'passend angepasst';
-        const cards = top.map((t, i) => {
-          const w = wx[i];
-          const wt = w?.code != null ? ` · ${AP.wxText(w.code)}, ${Math.round(w.tmax)}°` : '';
+        const goalTxt = [wantShorter && 'kürzer', wantLonger && 'länger', wantEasier && 'leichter', wantLoop && 'als Rundtour', wantHut && 'mit Hütte unterwegs', wantAboveFog && `über dem Nebel, ab ${AP.fmtNum(fogMin)} m`].filter(Boolean).join(', ') || 'ähnliche Tour';
+        const cards = good.map(({ t, v, why }) => {
           const h = wantHut ? nearHut(t) : null;
-          const diff = `${AP.fmtKm(t.km)} (statt ${AP.fmtKm(refTour.km)}) · ${AP.fmtNum(t.up)} m ↑ (statt ${AP.fmtNum(refTour.up)} m)`;
-          return `- **${t.name}** – ${diff}${wt}${h ? ` · Einkehr: **${h[0]}**` : ''}\n{{tour:${t.key}}}`;
+          return `- **${t.name}**: ${AP.fmtKm(t.km)} statt ${AP.fmtKm(refTour.km)}, ${AP.fmtNum(t.up)} statt ${AP.fmtNum(refTour.up)} m hoch${h ? `, mit **${h[0]}** in der Nähe` : ''}. **${v.head}**${why ? `, ${why}` : ''}.\n{{tour:${t.key}}}`;
         }).join('\n');
-        return `Ich habe **${refTour.name}** direkt für dich angepasst (**${goalTxt}**) und die Alternativen in derselben Gegend auf der Karte markiert:\n${cards}\nMöchtest du noch etwas feinjustieren (z. B. *noch kürzer*, *als Rundtour*, *ÖV-Verbindung prüfen*)?\n{{fragen:Noch kürzer|Noch leichter|ÖV-Verbindung prüfen|Was soll ich mitnehmen?}}`;
+        return `Statt **${refTour.name}** (**${goalTxt}**), in derselben Gegend und für **${dayLbl}** geprüft:\n${cards}\nSoll ich noch etwas ändern, zum Beispiel *noch kürzer* oder *als Rundtour*?\n{{fragen:Noch kürzer|Noch leichter|ÖV-Verbindung prüfen|Was soll ich mitnehmen?}}`;
       }
     }
 
     // 2. Offene Begrüssung / Unentschlossenheit / Stimmung -> warm, empathisch & persönlich auf den Nutzer eingehen
     if (/^(hallo|hoi|grüezi|salü|hey|hi|servus|guten\s+(morgen|tag|abend))\b[!.?]*$/i.test(text) || /weiss\s+(noch\s+)?nicht|hilf\s+mir|was\s+soll\s+ich\s+(machen|tun)|berate\s+mich|irgendwas\s+cooles|was\s+kann\s+man\s+machen|mir\s+ist\s+langweilig|habe\s+lust\s+auf/i.test(text)) {
-      const hr = new Date().getHours();
-      const greet = hr < 11 ? 'Guten Morgen' : hr < 17 ? 'Hoi' : 'Guten Abend';
-      const curNote = ctx.activeTour ? `\nDu schaust dir gerade **${ctx.activeTour.name}** (${AP.fmtKm(ctx.activeTour.km)}, ${AP.fmtNum(ctx.activeTour.up)} m ↑) an – soll ich sie für dich anpassen oder bewerten?` : '';
-      return `${greet}! Schön, dass du fragst – ich plane genau nach deiner Lust & Laune.${curNote}\nSag mir einfach kurz, wie du heute drauf bist:\n- **Gemütlich & aussichtsreich** (ca. 6–10 km, evtl. mit See oder Beizli)?\n- **Sportlich & hoch hinaus** (12–18 km, Gipfelgefühl)?\n- Oder soll ich direkt schauen, **wo heute am wenigsten Wolken & am meisten Sonne** sind?\n{{fragen:Wo scheint heute die Sonne?|Gemütliche Rundtour ca. 8 km|Sportliche Gipfeltour|Schöne Seen & Geheimtipps}}`;
+      return hello(ctx.activeTour ? `Du schaust dir gerade **${ctx.activeTour.name}** an. Soll ich eine leichtere oder kürzere Tour in der Nähe suchen?` : '');
     }
 
     // 2a. Persönliche Nachfragen zu Fitness, Stimmung, Wolken, Kälte, Überfüllung, Baden
-    if (/schaffe\s+ich\s+das|bin\s+anfänger|nicht\s+so\s+fit|bin\s+müde|wie\s+kalt|hat\s+es\s+wolken|bewölk|überfüllt|viel\s+los|geheimtipp|wenig\w*\s+leute|\bruhige/i.test(text)) {
+    if (/schaffe\s+ich\s+das|bin\s+anfänger|nicht\s+so\s+fit|bin\s+müde|wie\s+kalt|hat\s+es\s+(?:\w+\s+){0,2}wolken|bewölk|überfüllt|viel\s+los|geheimtipp|wenig\w*\s+leute|\bruhige/i.test(text)) {
       const refT = ctx.activeTour || AP.tour.cur?.t || ctx.lastTours?.[0];
-      if (/hat\s+es\s+wolken|bewölk/i.test(text)) {
+      if (/hat\s+es\s+(?:\w+\s+){0,2}wolken|bewölk/i.test(text)) {
         const ll = refT ? (AP.discover?.highPoint ? AP.discover.highPoint(refT) : refT.s) : ctx.ll || [8.31, 47.05];
         const f = await AP.weather.forecast(ll, refT?.max || null).catch(() => null);
         const hrs = (f?.hours || []).filter((h) => h.day === day && h.hr >= 8 && h.hr <= 18);
         const ccs = hrs.map((h) => h.cc).filter(Number.isFinite);
         const avgC = ccs.length ? Math.round(ccs.reduce((a, c) => a + c, 0) / ccs.length) : null;
-        if (avgC == null) return `Die Prognose für **${refT ? refT.name : ctx.region || 'dein Gebiet'}** ist gerade nicht abrufbar. Versuch es bitte gleich nochmals.\n{{fragen:Hat es dort Wolken?|Wolken zeigen}}`;
+        if (avgC == null) return `Die Prognose für **${refT ? refT.name : ctx.region || 'dein Gebiet'}** ist gerade nicht abrufbar. Versuch es gleich nochmals.\n{{fragen:Hat es dort Wolken?|Wolken zeigen}}`;
         const d = f?.days?.find((x) => x.date === day);
         const sunH = d?.sun != null ? +(d.sun / 3600).toFixed(1) : null;
-        return `Für **${refT ? refT.name : ctx.region || 'dein Gebiet'}** (${dayLbl}) liegt die Bewölkung tagsüber bei ca. **${avgC}%**${sunH != null ? ` mit rund **${sunH} h Sonne**` : ''}.\nTipp: Unter **Karte → Wolken** oder **Wetter → Wolken** siehst du die genaue Wolkenkarte Stunde für Stunde für die ganze Schweiz.\n{{fragen:Wo ist heute am meisten Sonne?|Nebelgrenze prüfen|Passende Tour vorschlagen}}`;
+        return `Für **${refT ? refT.name : ctx.region || 'dein Gebiet'}** (${dayLbl}) liegt die Bewölkung tagsüber bei ca. **${avgC}%**${sunH != null ? ` mit rund **${sunH} h Sonne**` : ''}.\nUnter *Wetter* zeigt dir **Wolken** die ganze Schweiz, Stunde für Stunde.\n{{fragen:Wo ist heute am meisten Sonne?|Nebelgrenze prüfen|Passende Tour vorschlagen}}`;
       }
       if (/schaffe\s+ich|anfänger|nicht\s+so\s+fit|müde/i.test(text) && refT) {
-        const tl = AP.data.techLevel(refT), up = refT.up || 0;
-        const verdict = tl <= 1 && up <= 450 ? `**Ja, absolut!** ${refT.name} ist ein gut machbarer Weg (${AP.fmtKm(refT.km)}, ${AP.fmtNum(up)} m ↑) – ideal auch ohne viel Bergerfahrung.` : tl === 2 && up <= 800 ? `**Gut machbar mit etwas Ausdauer:** ${AP.fmtNum(up)} m Aufstieg merkst du in den Beinen, aber mit gemütlichem Tempo und Pausen klappt das super.` : `**Eher knackig für den Einstieg** (${AP.fmtNum(up)} m ↑, ${refT.tech || 'sportlich'}). Wenn du es heute entspannter möchtest, suche ich dir sofort eine leichtere Alternative in derselben Gegend!`;
-        return `${verdict}\n{{tour:${refT.key}}}\nSoll ich dir direkt eine **leichtere oder kürzere Alternative** raussuchen?\n{{fragen:Mach diese Route leichter|Mach diese Route kürzer|Was soll ich mitnehmen?}}`;
+        const need = AP.dayplan.need(refT), up = refT.up || 0;
+        const g = AP.data.grade(refT), wild = refT.kind === 'skitour' || (refT.kind === 'snowshoe' && refT.sac), facts = `${AP.fmtMin(AP.data.time(refT))} Gehzeit, ${AP.fmtNum(up)} m hoch, ${g.word}`;
+        const [x] = await judged([refT], day);
+        const verdict = wild ? `**Nur mit Erfahrung.** ${refT.name} ist nicht markiert und nicht gesichert (${facts}). Ohne Lawinenwissen und Ausrüstung geh mit einer Bergführerin oder einem Bergführer.`
+          : need === 1 ? `**Vom Weg her ja.** ${refT.name} ist auch ohne Bergerfahrung machbar (${facts}).`
+          : need === 2 ? `**Wenn du geübt bist, ja.** ${refT.name}: ${facts}.${g.note ? ' ' + g.note : ''}`
+          : `**Nur mit Erfahrung und Ausdauer.** ${refT.name}: ${facts}.${g.note ? ' ' + g.note : ''}`;
+        return `${verdict}\n**${dayLbl[0].toUpperCase() + dayLbl.slice(1)}:** ${x.v.head}${x.why ? `, ${x.why}` : ''}.\n{{tour:${refT.key}}}\nSoll ich eine leichtere oder kürzere Tour in der Nähe suchen?\n{{fragen:Mach diese Route leichter|Mach diese Route kürzer|Was soll ich mitnehmen?}}`;
       }
       if (/überfüllt|viel\s+los|ruhig|geheimtipp|wenig\s+leute/i.test(text)) {
         await AP.data.all.catch(() => {});
@@ -1069,10 +1188,11 @@
         const tMax = ctx.level === 'hard' ? 3 : 2, ok = quiet.filter((t) => AP.data.techLevel(t) <= tMax); if (ok.length >= 3) quiet = ok;
         const known = (ctx.seen ||= new Set()), fresh = quiet.filter((t) => !known.has(t.key)); if (fresh.length >= 3) quiet = fresh;
         if (ctx.ll) quiet.sort((a, b) => AP.dist(ctx.ll, a.s) - AP.dist(ctx.ll, b.s));
-        const top = quiet.slice(0, 3);
+        const jd = await judged(quiet.slice(0, 16), day), good = jd.filter((x) => x.v.l !== 'r').slice(0, 3), top = good.map((x) => x.t);
+        if (!top.length) return noneTxt(jd, day, dayLbl, ctx);
         top.forEach((t) => known.add(t.key)); delete ctx.lastRoute;
         ctx.lastTours = top;
-        return `Diese 3 gehören **nicht zu den bekannten Klassikern**, dort ist meist weniger los (Besucherzahlen habe ich keine):\n${top.map((t) => `{{tour:${t.key}}}`).join('\n')}\nTipp: Früh am Morgen und unter der Woche ist es auch auf beliebten Wegen ruhiger.\n{{fragen:Erzähl mehr zu Nr. 1|Noch ruhiger / kürzer|ÖV-Verbindung prüfen}}`;
+        return `${top.length === 1 ? 'Diese Tour gehört' : `Diese ${top.length} gehören`} **nicht zu den bekannten Klassikern**, dort ist meist weniger los (Besucherzahlen habe ich keine):\n${good.map((x) => `- **${x.t.name}:** ${x.v.head}${x.why ? `, ${x.why}` : ''}.\n{{tour:${x.t.key}}}`).join('\n')}\nTipp: Früh am Morgen und unter der Woche ist es auch auf beliebten Wegen ruhiger.\n{{fragen:Erzähl mehr zu Nr. 1|Noch ruhiger / kürzer|ÖV-Verbindung prüfen}}`;
       }
     }
 
@@ -1089,16 +1209,18 @@
       const nearTours = AP.data.tours
         .filter((t) => winter === t.winter && realTour(t) && AP.dist(ctx.ll, t.s) <= 25000)
         .sort((a, b) => AP.dist(ctx.ll, a.s) - AP.dist(ctx.ll, b.s) - ((b.l === 'kl') - (a.l === 'kl')) * 8000)
-        .slice(0, 2);
+        .slice(0, 10);
+      const okNear = nearTours.length ? (await judged(nearTours, day)).filter((x) => x.v.l !== 'r').slice(0, 2) : [];
+      nearTours.splice(0, nearTours.length, ...okNear.map((x) => x.t));
       if (nearTours.length) ctx.lastTours = nearTours;
       const wpTxt = wp?.extract ? wp.extract.split(/(?<=[.!?])\s+/).slice(0, 2).join(' ') : '';
       const wxLine = d ? `\n- **Wetter (${dayLbl}):** ${AP.wxText(d.code)}, **${Math.round(d.tmin)}° bis ${Math.round(d.tmax)}°**${(d.pp || 0) >= 30 ? `, Regenrisiko ${Math.round(d.pp)}%` : ', meist trocken'}.` : '';
-      const tCards = nearTours.map((t) => `{{tour:${t.key}}}`).join('\n');
-      return `**${ctx.region}**\n${wpTxt}${wxLine}\n{{fotos:${ctx.region}|${ctx.ll[1].toFixed(5)}|${ctx.ll[0].toFixed(5)}}}\n${tCards ? '**Passende Touren direkt dort:**\n' + tCards : `{{ort:${ctx.region}|${ctx.ll[1].toFixed(5)}|${ctx.ll[0].toFixed(5)}}}`}\nSoll ich dir eine Route dort anpassen (z. B. *kürzer*, *leichter*, *mit Hütte*) oder die ÖV-Anreise prüfen?\n{{fragen:ÖV nach ${ctx.region}|Hütten in der Nähe|Schnee & Nebel prüfen|Tagesplan in ${ctx.region}}}`;
+      const tCards = okNear.map((x) => `- **${x.t.name}:** ${x.v.head}${x.why ? `, ${x.why}` : ''}.\n{{tour:${x.t.key}}}`).join('\n');
+      return `**${ctx.region}**\n${wpTxt}${wxLine}\n{{fotos:${ctx.region}|${ctx.ll[1].toFixed(5)}|${ctx.ll[0].toFixed(5)}}}\n${tCards ? `**Touren in der Nähe, für ${dayLbl} geprüft:**\n` + tCards : `{{ort:${ctx.region}|${ctx.ll[1].toFixed(5)}|${ctx.ll[0].toFixed(5)}}}`}\nSoll ich dir eine Route dort anpassen (z. B. *kürzer*, *leichter*, *mit Hütte*) oder die ÖV-Anreise prüfen?\n{{fragen:ÖV nach ${ctx.region}|Hütten in der Nähe|Schnee & Nebel prüfen|Tagesplan in ${ctx.region}}}`;
     }
 
     // 2c. Einfache Wetter-Frage: «Wie wird das Wetter morgen in Zermatt?», «Wetter dort», «Und am Samstag?»
-    if ((/wetter|temperatur|regnet|\bregen\b|gewitter|\bwind|sonnig|wie\s+(kalt|warm)/i.test(text) && !/schönst|beste\w*\s+wetter|wo\s+(ist|scheint|hat|gibt|bleibt)|bei\s+regen|regenwetter|schlechtwetter|tour|wander|route|ausflug|radar/i.test(text)) || (lastIntent === 'wx' && shortNext)) {
+    if ((/wetter|temperatur|regnet|\bregen\b|gewitter|\bwind|\bsturm|stürmisch|böen|sonnig|wie\s+(kalt|warm)/i.test(text) && !/schönst|beste\w*\s+wetter|wo\s+(ist|scheint|hat|gibt|bleibt)|bei\s+regen|regenwetter|schlechtwetter|tour|wander|route|ausflug|radar/i.test(text)) || (lastIntent === 'wx' && shortNext)) {
       const rt = nearTxt || regHit ? null : ctx.activeTour || (/dort|diese|unterwegs/i.test(text) ? ctx.lastTours?.[0] : null);
       const wll = rt ? AP.discover.highPoint(rt) : ctx.ll;
       if (!wll) return `Für welchen Ort? Schreib zum Beispiel *Wetter in Davos am Samstag*.\n{{fragen:Wo ist heute das schönste Wetter?|Regenradar zeigen}}`;
@@ -1123,7 +1245,7 @@
 
     // 3. Eigene Route zeichnen
     if (/selbst\s+planen|eigene\s+route|route\s+zeichnen/i.test(text)) {
-      return `Du kannst deine Route direkt frei auf der Karte zeichnen – tippe oben rechts auf das **Stift-Symbol** auf der Karte.\nDie Linie schnappt automatisch auf offizielle Schweizer Wanderwege und berechnet dir Höhenprofil, Gehzeit, Schwierigkeit und Wetter.\n{{fragen:Tagesplan vorschlagen|Wo ist heute das schönste Wetter?|Rundtour bis 3 h}}`;
+      return `Zeichne deine Route selber: Tippe rechts auf der Karte auf den **Stift**.\nDie Linie folgt den Wanderwegen. Du siehst Höhenprofil, Gehzeit, Schwierigkeit und Wetter.\n{{fragen:Tagesplan vorschlagen|Wo ist heute das schönste Wetter?|Rundtour bis 3 h}}`;
     }
 
     // 4a. Direkte Rückfragen zu Dauer, Distanz, Höhe, ÖV-Zeit der aktuellen Vorschläge ("wie lange?", "wie weit?", "wie hoch?", "wie lange mit öv?")
@@ -1142,15 +1264,14 @@
         const distTxt = ctx.ll ? ` · ${Math.round(AP.dist(ctx.ll, t.s) / 1000)} km entfernt` : '';
         return `- **${i + 1}. ${t.name}:** **${AP.fmtMin(AP.data.time(t))}** Gehzeit · **${AP.fmtKm(t.km)}** · **${AP.fmtNum(t.up)} m ↑** · höchster Punkt **${AP.fmtNum(t.max)} m**${distTxt}${oevTxt}`;
       }));
-      return `Hier sind die genauen Zeiten & Kennzahlen deiner aktuellen Vorschläge:\n${rows.join('\n')}\nSoll ich sie noch anpassen – z. B. **näher**, **höher**, **kürzer** oder **mit ÖV**?\n{{fragen:Näher bei mir|Höher hinauf|Lieber kürzer|Mit ÖV prüfen}}`;
+      return `Meine Vorschläge im Vergleich:\n${rows.join('\n')}\n${ctx.lastTours.slice(0, 3).map((t) => `{{tour:${t.key}}}`).join('\n')}\nSoll ich etwas ändern, zum Beispiel **näher**, **höher**, **kürzer** oder **mit ÖV**?\n{{fragen:Näher bei mir|Höher hinauf|Lieber kürzer|Mit ÖV prüfen}}`;
     }
 
     // 4a2. Konkrete Nachfrage zu einer vorgeschlagenen Tour ("erzähl mehr zu Nr. 1", "wie schwer ist die zweite?", "wann los?")
     const refIdx = /nr\.?\s*1|erste[rn]?|1\./i.test(text) ? 0 : /nr\.?\s*2|zweite[rn]?|2\./i.test(text) ? 1 : /nr\.?\s*3|dritte[rn]?|3\./i.test(text) ? 2 : -1;
     if (ctx.lastTours?.length && (refIdx >= 0 || /erzähl\s+mehr|details|wie\s+schwer|ist\s+das\s+steil|wann\s+(muss|soll)\s+ich\s+los/i.test(text))) {
       const t = ctx.lastTours[refIdx >= 0 ? refIdx : 0] || ctx.lastTours[0];
-      const tl = AP.data.techLevel(t);
-      const techNote = tl <= 1 ? 'gut begehbarer Wanderweg (T1), problemlos auch für Einsteiger' : tl === 2 ? 'klassischer Bergwanderweg (T2), teilweise schmal – gute Profilschuhe empfohlen' : 'anspruchsvoller Berg-/Alpinweg (T3+), Trittsicherheit und Schwindelfreiheit nötig';
+      const g = AP.data.grade(t), techNote = `${g.word}, ${g.code}${g.note ? '. ' + g.note.replace(/\.$/, '') : ''}`;
       const durMin = AP.data.time(t);
       const f = await AP.weather.forecast(AP.discover?.highPoint ? AP.discover.highPoint(t) : t.s, t.max).catch(() => null);
       const d = f?.days?.find((x) => x.date === day);
@@ -1159,15 +1280,16 @@
       const rise = d?.sunrise?.slice(11, 16), riseMin = rise ? +rise.slice(0, 2) * 60 + +rise.slice(3) : null;
       const latestMin = sunset ? sh * 60 + sm - durMin - 60 : null;
       const latestStr = latestMin == null ? '' : latestMin < (riseMin ?? 6 * 60) - 30 ? 'long' : `${String(Math.floor(latestMin / 60)).padStart(2, '0')}:${String(latestMin % 60).padStart(2, '0')}`;
-      return `Gerne – hier die wichtigsten Details zu **${t.name}**:\n- **Strecke & Charakter:** ${AP.fmtMin(durMin)}, ${AP.fmtKm(t.km)}, **${AP.fmtNum(t.up)} m ↑** / ${AP.fmtNum(t.dn)} m ↓ (höchster Punkt **${AP.fmtNum(t.max)} m**), ${t.loop ? 'Rundtour' : wayTxt(t)}.\n- **Schwierigkeit:** ${techNote}.\n- **Timing & Wetter (${dayLbl}):** ${d ? `${AP.wxText(d.code)}, ${Math.round(d.tmin)}°–${Math.round(d.tmax)}° · ` : ''}${!sunset ? 'Prognose gerade nicht abrufbar.' : `Sonnenuntergang um **${sunset} Uhr**. ${latestStr === 'long' ? 'Bei Tageslicht ist die Tour an diesem Tag nicht zu schaffen, mit Stirnlampe starten oder kürzen.' : `Spätestens um **${latestStr} Uhr** starten, dann bleibt eine Stunde Reserve.`}`}\n{{tour:${t.key}}}\nSoll ich dir noch etwas daran anpassen (z. B. kürzer, flacher, andere Region) oder die ÖV-Anreise prüfen?\n{{fragen:ÖV-Verbindung prüfen|Was soll ich mitnehmen?|Lieber kürzer / leichter|Andere Vorschläge}}`;
+      const [x] = await judged([t], day);
+      return `**${t.name}** im Überblick:\n- **${dayLbl[0].toUpperCase() + dayLbl.slice(1)}:** ${x.v.head}${x.why ? `, ${x.why}` : ''}.\n- **Strecke:** ${AP.fmtMin(durMin)}, ${AP.fmtKm(t.km)}, ${AP.fmtNum(t.up)} m hoch, ${AP.fmtNum(t.dn)} m runter, höchster Punkt ${AP.fmtNum(t.max)} m, ${t.loop ? 'Rundtour' : wayTxt(t)}.\n- **Schwierigkeit:** ${techNote}.\n- **Wetter und Zeit:** ${d ? `${AP.wxText(d.code)}, ${Math.round(d.tmin)}°–${Math.round(d.tmax)}° · ` : ''}${!sunset ? 'Prognose gerade nicht abrufbar.' : `Sonnenuntergang um **${sunset} Uhr**. ${latestStr === 'long' ? 'Bei Tageslicht ist die Tour an diesem Tag nicht zu schaffen, mit Stirnlampe starten oder kürzen.' : `Spätestens um **${latestStr} Uhr** starten, dann bleibt eine Stunde Reserve.`}`}\n{{tour:${t.key}}}\nSoll ich etwas Kürzeres suchen oder die Anreise zeigen?\n{{fragen:ÖV-Verbindung prüfen|Was soll ich mitnehmen?|Lieber kürzer / leichter|Andere Vorschläge}}`;
     }
 
     // 4b. Vergleich der zuletzt vorgeschlagenen Touren ("Welche ist die beste?", "Vergleich", "Unterschied")
     if (/welche\s+ist\s+(die\s+)?beste|vergleich|unterschied|empfiehlst\s+du\s+davon/i.test(text) && ctx.lastTours?.length >= 2) {
-      const [a, b, c] = ctx.lastTours;
       const easy = [...ctx.lastTours].sort((x, y) => (x.up || 0) - (y.up || 0))[0];
       const top = [...ctx.lastTours].sort((x, y) => (y.max || 0) - (x.max || 0))[0];
-      return `Kurz-Vergleich deiner letzten Vorschläge:\n- **Am entspanntesten:** **${easy.name}** (${AP.fmtMin(AP.data.time(easy))}, nur ${AP.fmtNum(easy.up)} m Aufstieg) – ideal, wenn du es locker nehmen willst.\n- **Am spektakulärsten:** **${top.name}** (bis ${AP.fmtNum(top.max)} m) – beste Bergkulisse.\n- **Zuoberst in meiner Liste:** **${a.name}**, dort sah das Wetter unter den Vorschlägen am besten aus.\nSoll ich dir für deinen Favoriten gleich **ÖV-Verbindungen** oder die **Packliste** prüfen?\n{{fragen:ÖV für ${a.name.split('–')[0].trim()}|Was soll ich mitnehmen?|Tagesplan daraus machen|Andere Vorschläge}}`;
+      const first = (await judged(ctx.lastTours, day))[0];
+      return `So unterscheiden sich meine letzten Vorschläge:\n- **Passt am besten zum Tag (${dayLbl}):** **${first.t.name}**. ${first.v.head}${first.why ? `, ${first.why}` : ''}.\n- **Am leichtesten:** **${easy.name}** (${AP.fmtMin(AP.data.time(easy))}, ${AP.fmtNum(easy.up)} m Aufstieg)\n- **Am höchsten hinauf:** **${top.name}** (bis ${AP.fmtNum(top.max)} m)\n${ctx.lastTours.slice(0, 3).map((t) => `{{tour:${t.key}}}`).join('\n')}\nSoll ich zu einer davon die Verbindung oder die Packliste zeigen?\n{{fragen:ÖV für ${first.t.name.split('–')[0].trim()}|Was soll ich mitnehmen?|Tagesplan daraus machen|Andere Vorschläge}}`;
     }
 
     // 5. Packliste, Kleidung & Ausrüstung (angepasst an Live-Wetter & Höhe!)
@@ -1177,26 +1299,22 @@
       const refEle = refTour?.max || (ctx.lastRoute && ctx.refEle) || (await AP.place.height(refLl).catch(() => null)) || 1000;
       const f = await AP.weather.forecast(refLl, refEle).catch(() => null);
       const d = f?.days?.find((x) => x.date === day);
-      const cold = winter || (d && d.tmax <= 6) || refEle >= 2000;
-      const wet = d && ((d.pp || 0) >= 35 || (d.prec || 0) >= 1);
-      const windy = d && (d.gust || 0) >= 40;
-      const tips = [
-        `**Schuhe:** ${winter ? 'Wasserdichte, knöchelhohe Berg-/Winterschuhe mit gutem Profil' : refEle >= 1800 ? 'Feste Bergschuhe (Profilsohle, knöchelhoch für T2/T3)' : 'Wanderschuhe mit gutem Grip'}.`,
-        `**Schichtenprinzip:** Atmungsaktive Basis + Fleece/Midlayer + ${wet ? '**wasserdichte Regenjacke (Regen wahrscheinlich!)**' : windy ? '**winddichte Shell (Böen bis ' + Math.round(d.gust) + ' km/h!)**' : 'leichte Wind-/Regenjacke'}.`,
-        cold ? '**Wärme & Eis:** Mütze, Handschuhe, warme Isolationsjacke für Pausen' + (winter || refEle >= 1900 ? ' – und **Grödel/Spikes** für vereiste Schattenstellen!' : '.') : '**Sonnenschutz:** Sonnenbrille, Sonnencreme (in der Höhe deutlich stärkere UV-Strahlung) & Kappe.',
-        `**Verpflegung & Sicherheit:** Mind. 1.5 l Wasser/Tee, Energieriegel, geladenes Handy + Powerbank, kleines Erste-Hilfe-Set${new Date().getMonth() >= 9 || new Date().getMonth() <= 2 ? ' und **Stirnlampe** (frühe Dämmerung!)' : ''}.`
-      ];
-      const wxHead = d ? ` (Prognose ${dayLbl} auf ca. ${AP.fmtNum(refEle)} m: **${AP.wxText(d.code)}, ${Math.round(d.tmin)}° bis ${Math.round(d.tmax)}°**)` : '';
-      return `Hier ist deine passende Ausrüstungs-Empfehlung${refTour ? ' für **' + refTour.name + '**' : ctx.region ? ' für **' + ctx.region + '**' : ''}${wxHead}:\n${tips.map((x) => '- ' + x).join('\n')}\nFür die komplette abhakbare Checkliste kannst du die Tour öffnen und auf **Packliste** tippen.\n{{fragen:ÖV-Verbindung prüfen|Wie ist die Schneelage?|Andere Tour suchen}}`;
+      // Die gleiche Packliste wie unter «Meine» (js/pack.js). Ohne Tour gilt sie für eine leichte Tour von drei Stunden
+      const plan = refTour || { winter, kind: winter ? 'winterhike' : 'hike', up: 300, dn: 300, max: refEle }, groups = {};
+      AP.pack.build({ ...plan, min: refTour ? AP.data.time(refTour) : 180, date: new Date(day + 'T12:00') }).forEach((it) => (groups[it.group] ||= []).push(it.name));
+      const wxHead = d ? `\nWetter ${dayLbl} auf ${AP.fmtNum(Math.round(refEle / 50) * 50)} m: **${AP.wxText(d.code)}, ${Math.round(d.tmin)}° bis ${Math.round(d.tmax)}°**${(d.gust || 0) >= 45 ? `, Böen bis ${Math.round(d.gust)} km/h` : ''}.` : '';
+      return `Das gehört in den Rucksack${refTour ? ' für **' + refTour.name + '**' : ' für eine leichte Tour'}:${wxHead}\n${Object.entries(groups).map(([g, l]) => `- **${g}:** ${l.join(' · ')}`).join('\n')}\nZum Abhaken: Öffne die Tour und tippe unten auf *Tour machen*. Die Liste steht dann unter *Meine*.\n{{fragen:ÖV-Verbindung prüfen|Wie ist die Schneelage?|Andere Tour suchen}}`;
     }
 
-    // 6. Live Schnee-, Lawinen- & Bedingungs-Check
-    if (/wie\s+(viel|ist\s+der)\s+schnee|schneelage|schneehöhe|lawine|sicher|bedingungen|nebelgrenze|nebelmeer/i.test(text) && !/schneeschuhtour|winterwanderung/i.test(text)) {
+    // 6. Live Schnee-, Lawinen- & Bedingungs-Check (reine Lage-Frage ohne Tourenwunsch)
+    if (/wie\s+(viel|ist\s+der)\s+schnee|schneelage|schneehöhe|lawine|\blvs\b|sicher|bedingungen|nebelgrenze|nebelmeer/i.test(text) && !/\b(tour\w*|route\w*|wander\w*|schneeschuh\w*|ausflug|vorschl\w*|empfehl\w*)\b/i.test(text)) {
       const targetLl = ctx.ll || [8.31, 47.05];
       const targetName = ctx.region || 'Zentralschweiz';
-      const [st, ava, fg, f] = await Promise.all([
+      const homeO = AP.home();
+      const [st, ava, avaHome, fg, f] = await Promise.all([
         AP.snow.near(targetLl, 3, 45).catch(() => []),
         AP.avalanche.at(targetLl).catch(() => null),
+        homeO?.ll && AP.dist(homeO.ll, targetLl) > 8000 ? AP.avalanche.at(homeO.ll).catch(() => null) : Promise.resolve(null),
         AP.fog?.at?.(Date.now()).catch(() => null),
         AP.weather.forecast(targetLl, null).catch(() => null)
       ]);
@@ -1204,17 +1322,22 @@
       const lines = [];
       if (st.length) lines.push(`- **Gemessener Schnee:** ${st.map((s) => `**${Math.round(s.cm)} cm** ${s.name} (${AP.fmtNum(s.ele)} m${s.fresh > 0 ? `, +${Math.round(s.fresh)} cm neu` : ''})`).join(' · ')}`);
       else lines.push('- **Schneemessung:** In der Nähe gibt es gerade keine Messung.');
-      if (ava?.r?.n) lines.push(`- **SLF-Lawinengefahr:** Stufe **${ava.r.n} (${ava.r.label})**${ava.r.n >= 3 ? ' – im freien Gelände heikel, lieber auf gesicherten Wegen/Pisten bleiben!' : ' – abseits von Wegen und Pisten trotzdem Steilhänge über 30° meiden und das Bulletin lesen.'}`);
-      if (fg?.top) lines.push(`- **Nebelmeer:** Obergrenze liegt bei ca. **${AP.fmtNum(fg.top)} m** – für Sonne also ein Ziel oberhalb dieser Höhe wählen.`);
+      if (ava?.r?.n) {
+        const n = ava.r.n;
+        const slopeTxt = n >= 3 ? 'Mit Vorsicht: Abseits gesicherter, offener Winterwanderwege und Pisten ist es heikel (Hänge ab 30 Grad und Triebschnee meiden).' : n === 2 ? 'Steile Schatten- und Triebschneehänge ab 35 Grad oberhalb der Waldgrenze aufmerksam beurteilen; abseits gesicherter Wege LVS-Gerät, Schaufel und Sonde mitnehmen.' : 'Allgemein günstige Verhältnisse, extrem steile Hänge einzeln beurteilen.';
+        lines.push(`- **Lawinen (${targetName}):** Stufe **${n}, ${ava.r.label.toLowerCase()}**, Stand heute. ${slopeTxt}`);
+      }
+      if (avaHome?.r?.n) lines.push(`- **Lawinen am Startort (${homeO.name}):** Stufe **${avaHome.r.n}, ${avaHome.r.label.toLowerCase()}**.`);
+      if (fg?.top) lines.push(`- **Nebel:** Darüber bist du jetzt ab ungefähr **${AP.fmtNum(fg.top)} m**.`);
       if (d) lines.push(`- **Wetter ${dayLbl}:** ${AP.wxText(d.code)}, ${Math.round(d.tmin)}° bis ${Math.round(d.tmax)}°${d.gust >= 40 ? `, Böen bis ${Math.round(d.gust)} km/h` : ''}.`);
-      return `Aktueller Bedingungs-Check für **${targetName}**:\n${lines.join('\n')}\nSoll ich dir dazu gleich **passende Routen** in der Nähe heraussuchen?\n{{fragen:Passende Touren rund um ${targetName}|Wo ist heute das schönste Wetter?|Was soll ich mitnehmen?}}`;
+      return `${/sicher/i.test(text) ? 'Ob es sicher ist, hängt von der konkreten Route ab. ' : ''}So sieht es **${inReg(targetName)}** aus:${avaLayerNote}\n${lines.join('\n')}\nSoll ich dir 2 bis 3 passende Touren in der Nähe heraussuchen?\n{{fragen:Passende Touren rund um ${targetName}|Wo ist heute das schönste Wetter?|Was soll ich mitnehmen?}}`;
     }
 
-    // 7. Live ÖV-Verbindung direkt im Chat
-    if ((/(?:^|[^a-zäöü])öv(?![a-zäöü])|\bzug\b|\bbus\b|bahnverbindung|fahrplan|abfahrt|wie\s+komme\s+ich|verbindung|anreise/i.test(text) || (lastIntent === 'oev' && shortNext)) && !/ohne\s+öv|mit\s+(dem\s+)?auto/i.test(text)) {
+    // 7. Live ÖV-Verbindung direkt im Chat (nur wenn nicht nach Touren gesucht wird)
+    if (((/bahnverbindung|fahrplan|abfahrt|wie\s+komme\s+ich|verbindung|anreise/i.test(text) || (/(?:^|[^a-zäöü])öv(?![a-zäöü])|\bzug\b|\bbus\b/i.test(text) && !/\b(tour\w*|route\w*|wander\w*|rundtour\w*|schneeschuh\w*|skitour\w*|schiff\w*|bergbahn\w*|seilbahn\w*|vorschl\w*|empfehl\w*|zeig\w*|such\w*)\b/i.test(text))) || (lastIntent === 'oev' && shortNext)) && !/ohne\s+öv|mit\s+(dem\s+)?auto/i.test(text)) {
       ctx.intent = 'oev';
       const again = lastIntent === 'oev' && shortNext && !nearTxt && ctx.oev;
-      const ab = again?.ab || text.match(/(?:von|ab)\s+([A-ZÄÖÜ][^,?!]*?)\s+nach\s+([A-ZÄÖÜ][^,?!]*?)(?=\s+(?:um|am|ab|heute|morgen|übermorgen)\b|[?.!]*$)/);
+      const ab = again?.ab || raw.match(/(?:von|ab)\s+([A-ZÄÖÜ][^,?!]*?)\s+nach\s+([A-ZÄÖÜ][^,?!]*?)(?=\s+(?:um|am|ab|heute|morgen|übermorgen)\b|[?.!]*$)/);
       const from = ab ? ab[1] : AP.home()?.name;
       const at_ = ctx.activeTour?.ss || ctx.lastTours?.[0]?.ss || (ctx.lastRoute && AI.routes[ctx.lastRoute.id]?.ss);
       const to = ab ? ab[2] : again ? again.to : nearTxt || at_?.name || ctx.region;
@@ -1236,68 +1359,92 @@
       }
     }
 
-    // 8. Hütten & Beizli-Beratung
-    if (/hütte|beizli|berggasthaus|übernacht|biwak|\bsac\b/i.test(text) && !/skitour|schneeschuh/i.test(text)) {
+    // 8. Hütten & Beizli-Beratung (wenn explizit nach Hütten und nicht nach einer Wanderroute gefragt wird)
+    if (/hütte|beizli|berggasthaus|übernacht|biwak|\bsac\b/i.test(text) && !/\b(skitour|schneeschuh|tour\w*|route\w*|wander\w*|rundtour\w*|t[1-6]\b|wt[1-6]\b)\b/i.test(text)) {
       const huts = (AP.data.poi?.huts || [])
         .map((h) => ({ h, d: ctx.ll ? AP.dist(ctx.ll, [h[2], h[1]]) / 1000 : 0 }))
         .filter((x) => !ctx.ll || x.d <= 35)
         .sort((a, b) => (ctx.ll ? a.d - b.d : (b.h[3] || 0) - (a.h[3] || 0)))
         .slice(0, 3);
       if (huts.length) {
-        const HUT_TYP = ['Bewartete Berghütte', 'Biwak / Unterstand', 'Berggasthaus / Beizli'];
-        const lines = huts.map(({ h, d }) => `- **${h[0]}** (${HUT_TYP[h[4]] || 'Hütte'}${h[3] ? ', ' + AP.fmtNum(h[3]) + ' m' : ''}${ctx.ll ? `, ${d.toFixed(1)} km` : ''})\n{{ort:${h[0]}|${h[1].toFixed(5)}|${h[2].toFixed(5)}}}`).join('\n');
-        return `Hier sind 3 starke Hütten${ctx.region ? ' in/um **' + ctx.region + '**' : ''} – beim Antippen siehst du Höhe, Wikipedia-Infos, Webseite/Reservation und Tageswetter:\n${lines}\nTipp: Bei bewarteten SAC-Hütten im Sommer/Wochenende frühzeitig reservieren!\n{{fragen:Passende Tour dazu|Was soll ich mitnehmen?|Wo ist das schönste Wetter?}}`;
+        const lines = huts.map(({ h, d }) => `- **${h[0]}** (${AP.HUT[h[4]] || AP.HUT[0]}${h[3] ? ', ' + AP.fmtNum(h[3]) + ' m' : ''}${ctx.ll ? `, ${d.toFixed(1)} km` : ''})\n{{ort:${h[0]}|${h[1].toFixed(5)}|${h[2].toFixed(5)}}}`).join('\n');
+        return `${huts.length === 1 ? 'Diese Hütte liegt' : `Diese ${huts.length} Hütten liegen`} ${ctx.region ? 'bei **' + ctx.region + '**' : 'hoch oben'}. Tippe eine an, dann siehst du Wetter, Anreise und Touren.\n${lines}\n${winter ? 'Im Winter sind viele Hütten geschlossen. Frag vor dem Start nach.' : 'Frag vor dem Start nach, ob offen ist und ob es Platz hat.'}\n{{fragen:Passende Tour dazu|Was soll ich mitnehmen?|Wo ist das schönste Wetter?}}`;
       }
     }
 
-    // 9. Kompletter Tagesplan ("Tagesplan", "Plan mir einen Tag")
+    // 9. Kompletter Tagesplan ("Tagesplan", "Plan mir einen Tag") -> Haupttour mit Tür-zu-Tür-Zeit & Kosten + 1–2 Alternativen (2–3 Karten)
     if (/tagesplan|plan\s+mir\s+einen\s+tag|ausflug\s+planen|komplett\w*\s+tag/i.test(text)) {
       await AP.data.all.catch(() => {});
       const realTour = (t) => (t.min || AP.data.time(t) || 0) >= 45;
+      const assumedCond = !AP.settings.levelSet && !ctx.level && !ctx.maxMin;
+      const maxDur = ctx.maxMin || (assumedCond ? (winter ? 210 : 240) : (winter ? 270 : 360));
       let pool = AP.data.tours.filter((t) => winter === t.winter && realTour(t) && (!winter || t.kind !== 'skitour'));
-      if (ctx.ll) for (const km of [15, 25, 40]) { const near = pool.filter((t) => AP.dist(ctx.ll, t.s) <= km * 1000); if (near.length >= 6 || (km === 40 && near.length)) { pool = near; break; } }
-      const keep = (fn) => { const m = pool.filter(fn); if (m.length) pool = m; };
-      keep((t) => AP.data.time(t) <= (ctx.maxMin || (winter ? 270 : 360)));
+      if (ctx.ll) for (const km of [35, 60, 120]) { const near = pool.filter((t) => AP.dist(ctx.ll, t.s) <= km * 1000); if (near.length >= 8 || (km === 120 && near.length)) { pool = near; break; } }
+      const keep = (fn) => { const m = pool.filter(fn); if (m.length >= 3) pool = m; };
+      keep((t) => AP.data.time(t) <= maxDur);
       keep((t) => AP.data.techLevel(t) <= (ctx.level === 'hard' ? 3 : ctx.kids || ctx.level === 'easy' ? 1 : 2));
       if (ctx.maxUp) keep((t) => (t.up || 0) <= ctx.maxUp);
       if (ctx.loop) keep((t) => t.loop);
       const known = (ctx.seen ||= new Set()); keep((t) => !known.has(t.key));
       pool.sort((a, b) => ((b.l === 'kl') - (a.l === 'kl')) * 40 + (b.loop - a.loop) * 15 + (ctx.ll ? (AP.dist(ctx.ll, a.s) - AP.dist(ctx.ll, b.s)) / 2000 : 0));
-      // 3.64: Mit ÖV nur eine Tour vorschlagen, zu der an diesem Tag wirklich etwas hin- und zurückfährt (höchstens drei prüfen)
+      // Im Winter zwei Arten mischen (Winterwandern + Schneeschuh)
+      if (winter && !ctx.kind) {
+        const wh = pool.filter((t) => t.kind === 'winterhike').slice(0, 10), sn = pool.filter((t) => t.kind === 'snowshoe').slice(0, 10);
+        const mixP = []; for (let k = 0; k < 10; k++) { if (wh[k]) mixP.push(wh[k]); if (sn[k]) mixP.push(sn[k]); }
+        if (mixP.length >= 3) pool = mixP;
+      }
+      const jd = await judged(pool.slice(0, 18), day), okT = jd.filter((x) => x.v.l !== 'r');
+      if (jd.length && !okT.length) return noneTxt(jd, day, dayLbl, ctx);
+      pool = okT.map((x) => x.t);
       const byCar = ctx.oevOnly === false, home = !byCar && AP.home(), okDay = (a) => !!a?.length;
       let pick = pool[0], hcL = null, bk = null, bkL = null;
       if (pick && home) {
         const hs = await AP.transit.originStop(home).catch(() => null);
-        for (const cand of pool.slice(0, 3)) {
+        for (const cand of pool.slice(0, 4)) {
           await AP.tour.stops(cand).catch(() => {});
           if (!cand.ss?.id) continue;
           const go = await homeConn(cand.ss.id, { date: day, time: isToday ? AP.fmtTime(new Date()) : '07:45', limit: 1 });
           if (cand === pool[0]) hcL = go;
-          if (!okDay(go)) { if (!go.later) break; continue; } // Fahrplan nicht erreichbar: nicht weiter probieren
-          const end = Date.parse(go[0].arr) + (10 + AP.data.time(cand) + 45 + AP.transit.walkMin(cand.es?.d || 0)) * 60e3;
+          if (!okDay(go)) { if (!go.later) break; continue; }
+          const end = Date.parse(go[0].arr) + (10 + AP.data.inn(cand, false) + AP.data.time(cand) + 45 + AP.data.out(cand, false)) * 60e3;
           const ret = hs && cand.es?.id ? await AP.transit.connections(cand.es.id, hs.id, { date: AP.isoDate(new Date(end)), time: AP.fmtTime(end), limit: 1 }).catch(() => null) : null;
           if (ret && !okDay(ret) && ret.later) { if (cand === pool[0]) bkL = ret.later; continue; }
           pick = cand; hcL = go; bk = ret?.[0] || null; bkL = null; break;
         }
       }
       if (pick) {
-        ctx.lastTours = [pick]; known.add(pick.key); delete ctx.lastRoute;
+        const alts = okT.filter((x) => x.t.key !== pick.key).slice(0, 2);
+        const top3 = [okT.find((x) => x.t.key === pick.key), ...alts].filter(Boolean);
+        ctx.lastTours = top3.map((x) => x.t); top3.forEach((x) => known.add(x.t.key)); delete ctx.lastRoute;
         if (!pick.ss) await AP.tour.stops(pick).catch(() => {});
         const hp = AP.discover?.highPoint ? AP.discover.highPoint(pick) : pick.s;
-        const [f, huts] = await Promise.all([
+        const [f, huts, avaTour, avaStart, snNear] = await Promise.all([
           AP.weather.forecast(hp, pick.max).catch(() => null),
-          Promise.resolve((AP.data.poi?.huts || []).map((h) => ({ h, d: AP.dist(hp, [h[2], h[1]]) / 1000 })).sort((a, b) => a.d - b.d)[0])
+          Promise.resolve((AP.data.poi?.huts || []).map((h) => ({ h, d: AP.dist(hp, [h[2], h[1]]) / 1000 })).sort((a, b) => a.d - b.d)[0]),
+          winter ? AP.avalanche.at(hp).catch(() => null) : Promise.resolve(null),
+          winter && AP.home()?.ll ? AP.avalanche.at(AP.home().ll).catch(() => null) : Promise.resolve(null),
+          winter ? AP.snow.near(hp, 2, 40).catch(() => []) : Promise.resolve([])
         ]);
         const d = f?.days?.find((x) => x.date === day);
         const sunset = d?.sunset?.slice(11, 16) || '';
         const durMin = AP.data.time(pick);
-        // Echte Verbindung zum Start, daraus Los- und Rückkehrzeit (mit 45 Minuten Pause)
         const hc = hcL?.[0] || null;
         const hm = (ms) => AP.fmtTime(new Date(ms)), t0 = hc ? Date.parse(hc.arr) + 10 * 60e3 : null, t1 = t0 ? t0 + (durMin + 45) * 60e3 : null;
         const late = t1 && d?.sunset && t1 > Date.parse(d.sunset) - 30 * 60e3;
-        const anr = hc ? `- **${AP.fmtTime(hc.dep)} – Abfahrt** ab ${AP.home().name}, an **${AP.fmtTime(hc.arr)}** in **${pick.ss.name}** (${AP.fmtMin(hc.min)}, ${hc.transfers ? hc.transfers + '× umsteigen' : 'direkt'}).` : byCar ? '- **Anreise:** mit dem Auto zum Start.' : `- **Anreise:** ${pick.ss?.name ? 'mit dem ÖV bis **' + pick.ss.name + '**' : 'zum Startpunkt'}${AP.home() ? (hcL?.later ? ` fährt an diesem Tag nichts, erst wieder am ${AP.transit.whenTxt(hcL.later)}` : ' (Fahrplan gerade nicht abrufbar)') : '. Mit einem Startort in Entdecken rechne ich dir auch die Abfahrt aus'}.`;
-        const hutLine = huts && huts.d < 1.5 && huts.h[4] !== 1 && (!huts.h[3] || !pick.max || huts.h[3] <= pick.max + 150) ? `\n- **Einkehr in der Nähe:** **${huts.h[0]}** (${huts.h[3] ? AP.fmtNum(huts.h[3]) + ' m, ' : ''}Öffnungszeiten vorher prüfen)` : '';
-        return `Dein persönlicher **Tagesplan für ${dayLbl}**${ctx.region ? ' (' + ctx.region + ')' : ''}:\n${anr}\n- **${t0 ? hm(t0) + ' – Loslaufen' : 'Tour'} (${AP.fmtMin(durMin)} · ${AP.fmtNum(pick.up)} m ↑):** **${pick.name}** – ${whyTour(pick, d, ctx)}.\n{{tour:${pick.key}}}${hutLine}${t1 ? `\n- **ca. ${hm(t1)} – Am Ziel**, mit 45 Minuten Pause gerechnet.${bk ? `\n- **${AP.fmtTime(bk.dep)} – Rückfahrt** ab ${bk.from || pick.es?.name || ''}, an **${AP.fmtTime(bk.arr)}** in ${home.name}.` : bkL ? `\n- **Rückfahrt:** danach fährt an diesem Tag nichts mehr, erst am ${AP.transit.whenTxt(bkL)}.` : ''}` : ''}\n- **Wetter:** ${d ? `${AP.wxText(d.code)}, ${Math.round(d.tmin)}°–${Math.round(d.tmax)}°` : 'gerade nicht abrufbar'}${sunset ? ` · Sonnenuntergang **${sunset} Uhr**` : ''}.${late ? '\n**Achtung:** So wird es knapp mit dem Tageslicht. Nimm eine kürzere Tour oder fahr früher los.' : ''}\nSoll ich die **Packliste** oder **genaue ÖV-Zeiten** für diesen Plan holen?\n{{fragen:ÖV-Verbindung prüfen|Was soll ich mitnehmen?|Lieber kürzerer Plan|Andere Region}}`;
+        const sumC = hc && AP.cost?.sum ? AP.cost.sum(hc, bk, day, !AP.tour.endsAtStart(pick)) : null;
+        const aboLbl = { voll: 'ohne Abo', halb: 'mit Halbtax', ga: 'mit GA' }[AP.cost?.abo?.() || 'halb'];
+        const costTxt = sumC ? ` · Kosten **ca. CHF ${Math.round(sumC.total)} pro Person** (${aboLbl}${sumC.one ? ', einfach' : ', retour'})` : home ? ` · Kosten **ca. CHF ${Math.round(Math.max(12, AP.discover.estOev(home, pick) * 0.42))} pro Person** (geschätzt)` : '';
+        const doorMin = hc && bk ? Math.round((Date.parse(bk.arr) - Date.parse(hc.dep)) / 60e3) : home ? 2 * AP.discover.estOev(home, pick) + durMin + 45 : null;
+        const doorTxt = doorMin ? ` (Tür zu Tür ca. **${AP.fmtMin(doorMin)}**)` : '';
+        const anr = hc ? `- **${AP.fmtTime(hc.dep)} Abfahrt** ab ${AP.home().name}, an **${AP.fmtTime(hc.arr)}** in **${pick.ss.name}** (${AP.fmtMin(hc.min)}, ${hc.transfers ? hc.transfers + '× umsteigen' : 'direkt'})${doorTxt}${costTxt}.` : byCar ? `- **Anreise:** mit dem Auto zum Start${AP.home() ? ` (ca. ${AP.fmtMin(AP.discover.estCar(AP.home(), pick))} pro Weg)` : ''}.` : `- **Anreise:** ${pick.ss?.name ? 'mit dem ÖV bis **' + pick.ss.name + '**' : 'zum Startpunkt'}${doorTxt}${costTxt}.`;
+        const avaN = Math.max(avaTour?.r?.n || 0, AP.check.avaN(pick, day) || 0);
+        const mainV = top3[0];
+        const headLbl = winter && avaN >= 3 && mainV.v.l === 'g' ? 'Mit Vorsicht' : mainV.v.head;
+        const avaLine = !winter ? '' : avaN >= 3 ? `\n- **Lawinen:** **Mit Vorsicht** – Stufe **${avaN}** am Tourort${avaStart?.r?.n ? ` (Startort ${AP.home().name}: Stufe ${avaStart.r.n})` : ''}; auf signalisierten, offenen Winterwegen bleiben und Hänge ab 30 Grad meiden.` : avaN === 2 ? `\n- **Lawinen & Schnee:** Stufe **2 (mässig)**${avaStart?.r?.n ? ` (Startort: Stufe ${avaStart.r.n})` : ''} – steile Schatten- und Triebschneehänge ab 35 Grad beachten${snNear[0] ? `, gemessen ca. ${Math.round(snNear[0].cm)} cm Schnee (${snNear[0].name})` : ''}.` : avaN === 1 ? `\n- **Lawinen & Schnee:** Stufe **1 (gering)**${snNear[0] ? `, gemessen ca. ${Math.round(snNear[0].cm)} cm Schnee (${snNear[0].name})` : ''}.` : '';
+        const condLine = assumedCond ? 'Ich gehe vorsichtig von mittlerer Kondition (bis ca. 3,5 Stunden Gehzeit) aus.\n' : '';
+        const hutLine = huts && huts.d < 1.5 && huts.h[4] !== 1 && (!huts.h[3] || !pick.max || huts.h[3] <= pick.max + 150) ? `\n- **Einkehr in der Nähe:** **${huts.h[0]}** (${huts.h[3] ? AP.fmtNum(huts.h[3]) + ' m, ' : ''}Öffnungszeiten vorher prüfen).` : '';
+        const altTxt = alts.length ? `\n**Weitere passende Alternativen für ${dayLbl}:**\n` + alts.map((a) => `- **${a.t.name}** (${a.t.kind === 'snowshoe' ? 'Schneeschuh' : a.t.kind === 'winterhike' ? 'Winterwandern' : 'Wanderung'}): **${winter && Math.max(avaN, AP.check.avaN(a.t, day)) >= 3 && a.v.l === 'g' ? 'Mit Vorsicht' : a.v.head}**${a.why ? `, ${a.why}` : ''}. ${whyTour(a.t, ctx)}\n{{tour:${a.t.key}}}`).join('\n') : '';
+        return `${condLine}Meine Empfehlung als **Tagesplan für ${dayLbl}**${ctx.region ? ' (' + ctx.region + ')' : ''}:${avaLayerNote}\n${anr}\n- **${t0 ? hm(t0) + ' Haupttour' : 'Haupttour'}:** **${pick.name}** – **${headLbl}**${mainV.why ? `, ${mainV.why}` : ''}. ${whyTour(pick, ctx)}${hutLine}${t1 ? `\n- **ca. ${hm(t1)} am Ziel** (inkl. Pause).${bk ? ` **${AP.fmtTime(bk.dep)} Rückfahrt** ab ${bk.from || pick.es?.name || ''}, an **${AP.fmtTime(bk.arr)}** in ${home.name}.` : bkL ? ` Danach erst wieder Rückfahrt am ${AP.transit.whenTxt(bkL)}.` : ''}` : ''}\n- **Wetter:** ${d ? `${AP.wxText(d.code)}, ${Math.round(d.tmin)}° bis ${Math.round(d.tmax)}°` : 'gerade nicht abrufbar'}${sunset ? ` · Sonnenuntergang **${sunset} Uhr**` : ''}.${avaLine}${late ? '\n**Hinweis:** Mit dem Tageslicht wird es knapp – besser früher starten.' : ''}\n{{tour:${pick.key}}}${altTxt}\nSoll ich dir dazu die Packliste oder eine kürzere Variante zeigen?\n{{fragen:ÖV-Verbindung prüfen|Was soll ich mitnehmen?|Lieber kürzerer Plan|Andere Region}}`;
       }
     }
 
@@ -1317,9 +1464,9 @@
         .filter((s) => (winter ? s.season !== 'sommer' : s.season !== 'winter'))
         .map((s) => ({ s, d: AP.dist(best.r.ll, s.ll) / 1000 }))
         .sort((a, b) => a.d - b.d).slice(0, 3);
-      const regLine = ranked.slice(0, 3).map((x) => `**${x.r.name}** (${x.g ? `${AP.where.hrs(x.g.sun)}, ${Math.round(x.g.high.tmax)}° am Berg` : x.w?.code != null ? `${AP.wxText(x.w.code)}, ${Math.round(x.w.tmax)}°` : '–'})`).join(' · ');
-      const cards = topSights.map((x) => `- **${x.s.name}** – ${x.s.desc}\n{{ort:${x.s.name}|${x.s.ll[1].toFixed(5)}|${x.s.ll[0].toFixed(5)}}}`).join('\n');
-      return `Für **${dayLbl}** sieht das Wetter hier am freundlichsten aus: ${regLine}.\nAm besten steht es **${inReg(best.r.name)}**. Die Karte in *Entdecken* zeigt dir alle Gebiete auf einen Blick. 3 Ziele dort:\n${cards}\nSoll ich dir dort gleich passende Routen oder einen Tagesplan zusammenstellen?\n{{fragen:Touren ${inReg(best.r.name)}|Tagesplan ${inReg(best.r.name)}|Schnee & Nebel prüfen|Andere Region}}`;
+      const regLine = ranked.slice(0, 3).map((x) => `**${x.r.name}** (${x.g ? `${AP.where.hrs(x.g.sun)}, ${Math.round(x.g.high.tmax)}° am Berg${x.g.warn.length ? ', Achtung: ' + x.g.warn[0][1] : ''}` : x.w?.code != null ? `${AP.wxText(x.w.code)}, ${Math.round(x.w.tmax)}°` : '–'})`).join(' · ');
+      const cards = topSights.map((x) => `- **${x.s.name}:** ${x.s.desc}\n{{ort:${x.s.name}|${x.s.ll[1].toFixed(5)}|${x.s.ll[0].toFixed(5)}}}`).join('\n');
+      return `${best.g?.risk === 'r' ? `**${dayLbl[0].toUpperCase() + dayLbl.slice(1)} ist das Wetter überall ungünstig.** Am ehesten geht es hier` : `Für **${dayLbl}** sieht das Wetter hier am freundlichsten aus`}: ${regLine}.\nAm besten steht es **${inReg(best.r.name)}**. Die Karte in *Entdecken* zeigt dir alle Gebiete auf einen Blick. 3 Ziele dort:\n${cards}\nSoll ich dir dort gleich passende Routen oder einen Tagesplan zusammenstellen?\n{{fragen:Touren ${inReg(best.r.name)}|Tagesplan ${inReg(best.r.name)}|Schnee & Nebel prüfen|Andere Region}}`;
     }
 
     // 11. Regenprogramm
@@ -1329,12 +1476,12 @@
       return `Bei Regen oder unsicherem Wetter sind Höhlen, Schluchten, Schlösser und schöne Altstädte ideal:\n${cards}\nMöchtest du lieber eine Region eingrenzen oder prüfen, wo es heute trocken bleibt?\n{{fragen:Wo ist heute das schönste Wetter?|Im Tessin suchen|In der Zentralschweiz}}`;
     }
 
-    // 12. Schöne / spezielle Orte, Seen, Wasserfälle, Brücken, Bahnen, Dörfer
-    const wantSights = /schön\w*\s+ort|speziell|ausflug|sehens|brücke|hängebrücke|bahn|pass\b|wasserfall|schlucht|see\b|dorf|altstadt|gletscher|aussicht/i.test(text) && !/rundtour|wanderung|skitour|schneeschuh|route/i.test(text);
+    // 12. Schöne / spezielle Orte, Seen, Wasserfälle, Brücken, Bahnen, Dörfer (nicht abfangen, wenn Routen/Touren gefragt sind!)
+    const wantSights = /schön\w*\s+ort|speziell|ausflug|sehens|brücke|hängebrücke|pass\b|wasserfall|schlucht|see\b|dorf|altstadt|gletscher|aussicht/i.test(text) && !/\b(rundtour\w*|wander\w*|skitour\w*|schneeschuh\w*|route\w*|tour\w*|schiff\w*|bergbahn\w*|seilbahn\w*|w?t[1-6])\b/i.test(text);
     if (wantSights) {
       let sights = AP.data.sights.filter((s) => (winter ? s.season !== 'sommer' : s.season !== 'winter'));
       if (/brücke|hängebrücke|bahn|speziell|pass|staumauer|cliff|thrill/i.test(text)) sights = sights.filter((s) => s.cat === 'speziell' || /brücke|bahn|cliff|thrill|pass/i.test(s.name + ' ' + s.desc));
-      else if (/see\b/i.test(text)) sights = sights.filter((s) => s.cat === 'see' || /see/i.test(s.name + ' ' + s.desc));
+      else if (/seen?\b/i.test(text)) sights = sights.filter((s) => s.cat === 'see' || /see(\b|n\b|\s)/i.test(s.name));
       else if (/wasserfall|schlucht/i.test(text)) sights = sights.filter((s) => s.cat === 'wasser' || s.cat === 'schlucht');
       else if (/dorf|altstadt|schloss|kultur/i.test(text)) sights = sights.filter((s) => s.cat === 'dorf' || s.cat === 'kultur');
       else if (/aussicht|gipfel|nebel/i.test(text)) sights = sights.filter((s) => s.cat === 'aussicht' || s.cat === 'speziell');
@@ -1350,134 +1497,262 @@
         const w = x.wx?.code != null ? ` · ${AP.wxText(x.wx.code)}, ${Math.round(x.wx.tmax)}°` : '';
         return `- **${x.s.name}** (${x.s.region}${w}): ${x.s.desc}\n{{ort:${x.s.name}|${x.s.ll[1].toFixed(5)}|${x.s.ll[0].toFixed(5)}}}`;
       }).join('\n');
-      return `Hier sind 3 richtig gute Orte für **${dayLbl}**${ctx.region ? ' in/um **' + ctx.region + '**' : ''} – nach bestem Wetter geordnet:\n${lines}\nSoll ich dir dazu passende Routen heraussuchen oder einen Tagesplan bauen?\n{{fragen:Passende Rundtour (2–3 h)|Tagesplan erstellen|Spezielle Hängebrücken & Bahnen|Andere Region}}`;
+      return `Diese ${top.length} Ziele passen am besten zum Wetter für **${dayLbl}**${ctx.region ? ', rund um **' + ctx.region + '**' : ''}:\n${lines}\nSoll ich Touren dort suchen oder einen Tagesplan machen?\n{{fragen:Passende Rundtour (2–3 h)|Tagesplan erstellen|Spezielle Hängebrücken & Bahnen|Andere Region}}`;
     }
 
-    // 13. Standard: Persönliche Tourenberatung (nur echte Touren >= 45 min) mit Live-Wetter, Begründung & Sicherheitshinweis
+    if (/^(vielen\s+)?(dank|merci)/i.test(text) && text.length < 40) return `Gern geschehen. Schau am Morgen vor dem Start nochmals aufs Wetter.\n{{fragen:Was soll ich mitnehmen?|Was passt morgen?}}`;
+    // Nichts davon erkannt: Ist es ein Ort oder Berg («Niesen»)? Sonst lieber nachfragen, als so zu tun, als wäre es verstanden
+    if (text && !changes.length && !nearTxt && !regHit && !parsedDay && !/tour|route|weg|wander|ausflug|geh|lauf|spazier|vorschl|empfehl|zeig|such|find|idee|pass|gut|besser|schön|berg|aussicht|natur|ruhig|einsam|sonn|wetter|zeit|tag|nah|weit|mehr|noch|ander|weiter|überrasch|irgend|egal|gern|\b(was|wo|wie|wer|wann|welche\w*|mach\w*|soll\w*|kann\w*|will|möcht\w*|ja|ok|los|bitte)\b/i.test(text)) {
+      const pt = text.length >= 3 && text.split(/\s+/).length <= 3 ? await resolvePt(text).catch(() => null) : null;
+      if (isPlace(text, pt)) { ctx.region = pt.name; ctx.ll = pt.ll; ctx.named = true; delete ctx.all; }
+      else return `Das habe ich nicht verstanden. Ich helfe dir bei Touren, Wetter, Schnee, Lawinen, Hütten und Fahrplan. Sag mir zum Beispiel, **wo** und **wie lange** du unterwegs sein möchtest.\n{{fragen:Was passt morgen?|Gemütliche Rundtour (2–3 h)|Wo ist das schönste Wetter?}}`;
+    }
+
+    // 13. Standard: Persönliche Tourenberatung (2 bis 3 Touren, zwei Suchläufe im Winter, Lawinen-Check Start+Tour, Tür-zu-Tür & Kosten ca. pro Person)
     await AP.data.all.catch(() => {});
     const seen = (ctx.seen ||= new Set());
-    const realTour = (t) => (t.min || AP.data.time(t) || 0) >= 45;
-    let list = AP.data.tours.filter((t) => winter === t.winter && realTour(t));
+    const realTour = (t) => (t.own && ((t.coords?.length || 0) > 1 || (t.g?.length || 0) > 1)) || (t.min || AP.data.time(t) || 0) >= 45;
+    const assumedCond = !AP.settings.levelSet && !ctx.level && !ctx.maxMin && !ctx.minMin && !ctx.sacNum && !ctx.minSac;
+    const allSrc = (() => {
+      const own = (AP.data.own?.() || []).filter((t) => t && t.s);
+      if (!own.length) return AP.data.tours;
+      const sn = new Set(own.map((t) => t.key));
+      return own.concat(AP.data.tours.filter((t) => !sn.has(t.key)));
+    })();
+    let list = allSrc.filter((t) => winter === !!t.winter && realTour(t));
     if (ctx.kind) list = list.filter((t) => t.kind === ctx.kind);
     else if (winter) list = list.filter((t) => t.kind !== 'skitour');
     if (ctx.loop) list = list.filter((t) => t.loop);
     if (ctx.maxMin) list = list.filter((t) => AP.data.time(t) <= ctx.maxMin);
+    else if (assumedCond) { const m = list.filter((t) => AP.data.time(t) <= (winter ? 210 : 240) && (t.up || 0) <= 700); if (m.length >= 6) list = m; }
     if (ctx.minMin) list = list.filter((t) => AP.data.time(t) >= ctx.minMin);
-    // Weiche Wünsche: gibt es dafür zu wenig Touren, wird es unten gesagt statt still ignoriert
     const missed = [];
-    const want = (on, fn, lbl) => { if (!on) return; const m = list.filter(fn); if (m.length >= 2) list = m; else missed.push(lbl); };
-    // Zuerst die Gegend: ein Wunsch soll dort erfüllt sein, nicht irgendwo in der Schweiz
-    if (ctx.ll) for (const km of [ctx.maxDistKm || 15, 25, 35, 55].filter((k, i) => !i || k > (ctx.maxDistKm || 15))) { const n = list.filter((t) => AP.dist(ctx.ll, t.s) <= km * 1000); if (n.length >= (km < 35 ? 4 : 2)) { list = n; break; } }
+    const want = (on, fn, lbl) => { if (!on) return; const m = list.filter(fn); if (m.length >= 2) list = m; else if (m.length === 1 && (ctx.transport || ctx.sacNum)) list = m; else missed.push(lbl); };
+    // Transport- & SAC-Filter zuerst anwenden, damit der Radius passend gewählt wird
+    if (ctx.transport && AP.discover?.trHas) {
+      const trLbl = { boat: 'mit Schiff', cable: 'mit Bergbahn', train: 'mit Bahn', bus: 'mit Bus' }[ctx.transport];
+      want(true, (t) => AP.discover.trHas(t, ctx.transport), trLbl);
+    }
+    if (ctx.sacNum) {
+      const sacFn = (t) => (AP.discover?.sacNum ? AP.discover.sacNum(t) : AP.data.techLevel(t) || 2) === ctx.sacNum;
+      want(true, sacFn, `SAC T${ctx.sacNum}`);
+    } else if (ctx.minSac) {
+      const sacFn = (t) => (AP.discover?.sacNum ? AP.discover.sacNum(t) : AP.data.techLevel(t) || 2) >= ctx.minSac;
+      want(true, sacFn, `ab T${ctx.minSac}`);
+    }
+    // Radius 30 bis 60 km, bei 0/1 Treffer automatisch verdoppeln
+    if (ctx.ll) for (const km of [ctx.maxDistKm || 40, 60, 120, 220].filter((k, i) => !i || k > (ctx.maxDistKm || 40))) { const n = list.filter((t) => AP.dist(ctx.ll, t.s) <= km * 1000); if (n.length >= (km <= 60 ? (ctx.transport || ctx.sacNum ? 3 : 6) : 2)) { list = n; break; } }
     want(ctx.maxKm, (t) => (t.km || 0) <= ctx.maxKm, `höchstens ${Math.round(ctx.maxKm)} km`);
     want(ctx.minKm, (t) => (t.km || 0) >= ctx.minKm, `mindestens ${Math.round(ctx.minKm)} km`);
     if (ctx.maxUp) list = list.filter((t) => (t.up || 0) <= ctx.maxUp);
     want(ctx.minTop, (t) => (t.max || 0) >= ctx.minTop, `höher als ${AP.fmtNum(ctx.minTop)} m`);
     want(ctx.noExpose, (t) => AP.data.techLevel(t) <= 1, 'ohne ausgesetzte Stellen');
     want(ctx.oevOnly, (t) => !!t.ss?.name, 'mit Haltestelle am Start');
+    want(ctx.wantHut, (t) => AP.discover?.charHas ? AP.discover.charHas(t, 'hut') : /h/.test(t.tg || ''), 'mit Einkehr');
     if (ctx.aboveFog) { const fg = await AP.fog?.at?.(Date.now()).catch(() => null); const minE = fg?.top ? fg.top + 150 : 1400; want(true, (t) => (t.max || 0) >= minE, 'über dem Nebel'); }
-    want(ctx.kids || ctx.level === 'easy', (t) => t.effort <= 1 && (t.up || 0) <= 450 && AP.data.techLevel(t) <= 1, 'leicht');
+    want((ctx.kids || ctx.level === 'easy') && !ctx.sacNum && !ctx.minSac, (t) => t.effort <= 1 && (t.up || 0) <= 450 && AP.data.techLevel(t) <= 1, 'leicht');
     want(ctx.dog, (t) => AP.data.techLevel(t) <= 2, 'mit Hund');
-    want(/see\b/i.test(text), (t) => /see/i.test(t.name + ' ' + t.fromTo), 'mit einem See');
+    want(/see\b/i.test(text), (t) => (AP.discover?.charHas ? AP.discover.charHas(t, 'water') : /see/i.test(t.name + ' ' + t.fromTo)), 'mit einem See');
     { const fresh = list.filter((t) => !seen.has(t.key)); if (fresh.length >= 3) list = fresh; }
 
-    let ranked = list.map((t) => ({
+    const scoreOne = (t) => ({
       t,
       d: ctx.ll ? AP.dist(ctx.ll, t.s) / 1000 : 0,
-      sc: (ctx.ll ? (AP.dist(ctx.ll, t.s) / 1000) * (ctx.sortNear ? 2.4 : 1) : 0)
-        - (t.l === 'kl' ? 28 : 0)
+      sc: (ctx.ll ? (AP.dist(ctx.ll, t.s) / 1000) * (ctx.sortNear || ctx.named ? 2.4 : 1) : 0)
+        - (t.l === 'kl' ? (ctx.named ? 12 : 28) : 0)
         - (t.loop ? 10 : 0)
         - (ctx.minTop ? ((t.max || 0) - ctx.minTop) / 40 : 0)
         - (ctx.level === 'hard' && (t.up || 0) >= 700 ? 20 : 0)
-        + Math.random() * 6
-    }));
+    });
+    let ranked = list.map(scoreOne);
     if (ctx.ll) {
-      const lim = ctx.maxDistKm || 35;
+      const lim = ctx.maxDistKm || 45;
       const near = ranked.filter((x) => x.d <= lim);
-      if (near.length >= 2) ranked = near;
+      if (near.length >= 4) ranked = near;
       else {
-        const near2 = ranked.filter((x) => x.d <= Math.max(lim * 1.8, 55));
-        if (near2.length >= 2) ranked = near2;
+        const near2 = ranked.filter((x) => x.d <= lim * 2);
+        if (near2.length >= 3) ranked = near2;
       }
     }
     ranked.sort((a, b) => a.sc - b.sc);
-    const cand = ranked.slice(0, 8).map((x) => x.t);
+    // Mindestens zwei Suchen unterschiedlicher Art / Höhe variieren, damit 2 bis 3 abwechslungsreiche Touren kommen
+    let cand;
+    if (winter && !ctx.kind) {
+      const s1 = ranked.filter((x) => x.t.kind === 'winterhike').slice(0, 10).map((x) => x.t);
+      const s2 = ranked.filter((x) => x.t.kind === 'snowshoe' && (AP.data.time(x.t) >= 90 || (x.t.max || 0) >= 1300)).slice(0, 10).map((x) => x.t);
+      const mixC = []; for (let k = 0; k < 10; k++) { if (s1[k]) mixC.push(s1[k]); if (s2[k]) mixC.push(s2[k]); }
+      cand = (mixC.length >= 3 ? mixC : ranked.map((x) => x.t)).slice(0, 18);
+    } else {
+      const hi = ranked.filter((x) => (x.t.max || 0) >= 1500 || AP.data.time(x.t) >= 135).slice(0, 9).map((x) => x.t);
+      const lo = ranked.filter((x) => !hi.includes(x.t)).slice(0, 9).map((x) => x.t);
+      const mixC = []; for (let k = 0; k < 9; k++) { if (hi[k]) mixC.push(hi[k]); if (lo[k]) mixC.push(lo[k]); }
+      cand = mixC.slice(0, 18);
+    }
     if (!cand.length) {
       const act_ = activeFilters(ctx);
-      return `Dazu passt keine Tour${ctx.region ? ' rund um **' + ctx.region + '**' : ''}.${act_.length ? ` Ich suche gerade mit: **${act_.join(', ')}**.` : ''} Was soll ich lockern?\n{{fragen:${act_.length ? 'Filter zurücksetzen|' : ''}Ganze Schweiz durchsuchen|Wo ist heute das schönste Wetter?}}`;
+      return `Dazu habe ich auch im erweiterten Umkreis keine passende Tour gefunden${ctx.region ? ' rund um **' + ctx.region + '**' : ''}.${act_.length ? ` Aktive Wünsche: **${act_.join(', ')}**.` : ''} Soll ich den Umkreis auf die ganze Schweiz öffnen?\n{{fragen:${act_.length ? 'Filter zurücksetzen|' : ''}Ganze Schweiz durchsuchen|Wo ist heute das schönste Wetter?}}`;
     }
-    const wx = await AP.weather.daily(cand.map((t) => ({ ll: AP.discover?.highPoint ? AP.discover.highPoint(t) : t.s, ele: t.max })), day).catch(() => []);
-    const best = cand.map((t, i) => ({ t, w: wx[i] })).sort((a, b) => {
-      const sw = (w) => (!w || w.code == null ? 50 : (w.pp || 0) * 1.5 + (w.code <= 2 ? -35 : w.code >= 51 ? 75 : 0));
-      return sw(a.w) - sw(b.w);
-    }).slice(0, 3);
+    let jd = await judged(cand, day), best = jd.filter((x) => x.v.l !== 'r').slice(0, 3);
+    // Falls nur 1 Treffer übrig blieb: Radius verdoppeln / schweizweit nachlegen, damit immer 2 bis 3 Touren kommen
+    if (best.length === 1) {
+      const extra = AP.data.tours.filter((t) => winter === t.winter && realTour(t) && (!winter || t.kind !== 'skitour') && !cand.includes(t))
+        .sort((a, b) => (ctx.ll ? AP.dist(ctx.ll, a.s) - AP.dist(ctx.ll, b.s) : 0)).slice(0, 12);
+      if (extra.length) {
+        const jd2 = (await judged(extra, day)).filter((x) => x.v.l !== 'r');
+        best = best.concat(jd2).slice(0, 3);
+      }
+    }
+    if (!best.length) return noneTxt(jd, day, dayLbl, ctx);
     best.forEach(({ t }) => seen.add(t.key));
     ctx.lastTours = best.map((x) => x.t); delete ctx.lastRoute; delete ctx.activeTour;
-    const hasWx = best.some((x) => x.w?.code != null);
-    // Vorgeschlagene Routen gleich visuell als Übersicht auf der Karte zeigen
+    const hasWx = best.some((x) => x.wx?.code != null);
     try {
       AP.map.showTours(ctx.lastTours, { numbered: ctx.lastTours });
       const ovPts = ctx.lastTours.flatMap((t) => [t.s, t.e].filter(Boolean));
-      if (ovPts.length) AP.map.fit(ovPts, { maxZoom: 11.8, duration: 420 });
+      if (ovPts.length) AP.map.fit(ovPts, { maxZoom: 11.8, duration: 880, pad: 24 });
     } catch {}
 
-    // Bei ÖV-Wunsch direkt echte SBB-Fahrzeiten für die 3 Vorschläge holen
-    const oevMap = new Map();
-    if (ctx.oevOnly && AP.home()?.name) {
+    // Im Winter Pflicht: Lawinen & Schnee für Startort UND Tourort prüfen + Tür-zu-Tür-Zeit & Kosten (ca. pro Person)
+    const homeO = AP.home();
+    const firstHp = AP.discover?.highPoint ? AP.discover.highPoint(best[0].t) : best[0].t.s;
+    const [avaStart, avaTour, snTour] = winter ? await Promise.all([
+      homeO?.ll ? AP.avalanche.at(homeO.ll).catch(() => null) : Promise.resolve(null),
+      AP.avalanche.at(firstHp).catch(() => null),
+      AP.snow.near(firstHp, 2, 40).catch(() => [])
+    ]) : [null, null, []];
+
+    const tripMap = new Map();
+    if (homeO?.name) {
+      const hs = await AP.transit.originStop(homeO).catch(() => null);
       await Promise.all(best.map(async ({ t }) => {
-        if (!t.ss?.name) return;
-        const c = (await homeConn(t.ss.id || t.ss.name, { date: day, time: isToday ? undefined : '08:00', limit: 1 }))[0];
-        if (c) oevMap.set(t.key, ` · ÖV ${AP.fmtMin(c.min)}`);
+        await AP.tour.stops(t).catch(() => {});
+        const durM = AP.data.time(t);
+        if (t.ss?.name && ctx.oevOnly !== false) {
+          const go = (await homeConn(t.ss.id || t.ss.name, { date: day, time: isToday ? undefined : '07:45', limit: 1 }))[0];
+          if (go) {
+            const endMs = Date.parse(go.arr) + (10 + AP.data.inn(t, false) + durM + 35 + AP.data.out(t, false)) * 60e3;
+            const bk = hs && t.es?.id ? (await AP.transit.connections(t.es.id, hs.id, { date: AP.isoDate(new Date(endMs)), time: AP.fmtTime(endMs), limit: 1 }).catch(() => []))[0] : null;
+            const sumC = AP.cost?.sum ? AP.cost.sum(go, bk, day, !AP.tour.endsAtStart(t)) : null;
+            const doorM = bk ? Math.round((Date.parse(bk.arr) - Date.parse(go.dep)) / 60e3) : 2 * go.min + durM + 40;
+            const chf = sumC ? Math.round(sumC.total) : Math.round(Math.max(12, go.min * 0.42));
+            tripMap.set(t.key, `Abfahrt ${AP.fmtTime(go.dep)}${bk ? `, Rückfahrt ${AP.fmtTime(bk.dep)}` : ''}, Tür zu Tür ca. ${AP.fmtMin(doorM)}, ca. CHF ${chf} pro Person`);
+            return;
+          }
+        }
+        const estM = ctx.oevOnly === false ? AP.discover.estCar(homeO, t) : AP.discover.estOev(homeO, t);
+        const doorM = 2 * estM + durM + 35;
+        const chf = ctx.oevOnly === false ? Math.round((AP.dist(homeO.ll, t.s) / 1000) * 1.3 * 0.28 * 2) : Math.round(Math.max(12, estM * 0.42));
+        tripMap.set(t.key, `Tür zu Tür ab ${homeO.name} ca. ${AP.fmtMin(doorM)}, Kosten ca. CHF ${Math.max(8, chf)} pro Person`);
       }));
     }
 
-    let safety = '';
-    if (winter && best[0]) {
-      const ava = await AP.avalanche.at(AP.discover?.highPoint ? AP.discover.highPoint(best[0].t) : best[0].t.s, best[0].t.max, best[0].t.mn).catch(() => null);
-      if (ava?.tr?.n >= 3) safety = `\n**Sicherheit:** Im Gebiet gilt aktuell Lawinenstufe **${ava.tr.n} (${ava.tr.label})** – bleibe auf gesicherten Wegen und prüfe das SLF-Bulletin vor dem Start.`;
+    const maxAva = winter ? Math.max(avaTour?.r?.n || 0, ...best.map((x) => AP.check.avaN(x.t, day) || 0)) : 0;
+    let avaSummary = '';
+    if (winter && (maxAva || avaStart?.r?.n || snTour.length)) {
+      const startPart = avaStart?.r?.n && homeO ? `Startort ${homeO.name}: Stufe ${avaStart.r.n}; ` : '';
+      const snPart = snTour[0] ? ` (gemessen ca. ${Math.round(snTour[0].cm)} cm Schnee bei ${snTour[0].name})` : '';
+      if (maxAva >= 3) avaSummary = `\n**Lawinen:** ${startPart}am Tourort gilt **Stufe ${maxAva} (erheblich oder höher)**${snPart} – alle Empfehlungen gelten darum **Mit Vorsicht** (auf offenen, signalisierten Wegen bleiben, Steilhänge ab 30 Grad meiden).`;
+      else if (maxAva === 2) avaSummary = `\n**Lawinen & Hangbedingungen:** ${startPart}am Tourort **Stufe 2 (mässig)**${snPart} – steile Schatten- und Triebschneehänge ab 35 Grad oberhalb der Waldgrenze vorsichtig beurteilen.`;
+      else if (maxAva === 1) avaSummary = `\n**Lawinen & Schnee:** ${startPart}am Tourort **Stufe 1 (gering)**${snPart}.`;
     }
-    const body = best.map(({ t, w }) => {
-      const wt = w?.code != null ? `${AP.wxText(w.code)}, ${Math.round(w.tmax)}°` : '';
-      const tech = t.tech ? ` · ${AP.data.techText(t)}` : '';
-      const oev = oevMap.get(t.key) || (t.ss?.name ? ` · ÖV ${t.ss.name}` : '');
-      return `- **${t.name}** (${AP.fmtMin(AP.data.time(t))}, ${AP.fmtNum(t.up)} m ↑${tech}${wt ? ' · ' + wt : ''}${oev}) – *${whyTour(t, w, ctx)}*\n{{tour:${t.key}}}`;
+
+    const body = best.map(({ t, v, why }) => {
+      const tAva = winter ? Math.max(avaTour?.r?.n || 0, AP.check.avaN(t, day) || 0) : 0;
+      const head = winter && tAva >= 3 && v.l === 'g' ? 'Mit Vorsicht' : v.head;
+      const headWhy = winter && tAva >= 3 && v.l === 'g' ? `Lawinenstufe ${tAva} neben dem Weg${why ? ', ' + why : ''}` : why;
+      const kindLbl = t.kind === 'snowshoe' ? 'Schneeschuh' : t.kind === 'winterhike' ? 'Winterwandern' : AP.data.grade(t).word;
+      const tr = tripMap.get(t.key);
+      return `- **${t.name}** (${kindLbl}): **${head}**${headWhy ? `, ${headWhy}` : ''}. ${whyTour(t, ctx)}${tr ? ` ${tr}.` : ''}`;
     }).join('\n');
+    const cardsOnly = best.map(({ t }) => `{{tour:${t.key}}}`).join('\n');
     const chips = [
       'Näher bei mir',
       'Höher hinauf',
-      'Wie lange dauert das?',
+      'Tagesplan zu Nr. 1',
       ctx.oevOnly ? 'Lieber kürzer / leichter' : 'Mit ÖV prüfen'
     ];
     const where_ = ctx.region ? ' rund um **' + ctx.region + '**' : '';
     const hrNow = new Date().getHours();
-    const lateNote = isToday && hrNow >= (winter ? 14 : 17) ? '\n**Zeit:** Heute reicht das Tageslicht dafür kaum noch. Sag einfach *morgen*, dann suche ich mit dem Wetter von morgen.' : '';
+    const lateNote = isToday && hrNow >= (winter ? 14 : 17) ? '\n**Zeit:** Heute reicht das Tageslicht kaum noch – für morgen passt es entspannter.' : '';
     if (lateNote) chips.unshift('Lieber morgen');
-    const one = best.length === 1 ? 'passt diese Tour' : `passen diese ${best.length}`;
-    const intro = changes.length && !hadTours
-      ? `Für **${dayLbl}**${where_} ${one}${changes.filter((c) => !/umgestellt|gewechselt/.test(c)).length ? ` (${changes.filter((c) => !/umgestellt|gewechselt/.test(c)).join(', ')})` : ''}:`
-      : changes.length
-      ? pick([`Alles klar: ${changes.join(', ')}. Für **${dayLbl}**${where_} ${one}:`, `Gut, ${changes.join(', ')}. Für **${dayLbl}**${where_} ${one}:`])
-      : pick([`Für **${dayLbl}**${where_} passen diese ${best.length === 1 ? 'Route' : best.length + ' Routen'}${hasWx ? ' mit dem aktuellen Wetter' : ''} am besten:`, `Meine Tipps für **${dayLbl}**${where_}${hasWx ? ', nach Wetter sortiert' : ''}:`, `Das würde ich **${dayLbl}**${where_} machen:`]);
-    const outro = pick(['Sag mir, was ich ändern soll (z. B. *näher*, *höher*, *mit ÖV*, *flacher*), oder plane eine eigene Strecke: *von A über B nach C*.', 'Soll ich eine davon anpassen, z. B. *über eine Hütte* oder *als Rundtour*? Oder nenn mir einfach Start und Ziel, dann plane ich dir die Route genau.', `Gefällt dir keine? Sag *andere Vorschläge*, oder schreib z. B. *Rundtour ab ${ctx.region || 'Kandersteg'} über …*.`]);
-    const noWx = hasWx ? '' : `\n${navigator.onLine === false ? 'Du bist gerade offline, darum ohne Wetter und Fahrplan.' : 'Das Wetter ist gerade nicht abrufbar.'}`;
-    const missTxt = missed.length ? `\n**Nicht erfüllt:** ${missed.join(', ')}. Dafür gibt es hier zu wenig Touren, darum zeige ich dir die nächstbesten.` : '';
-    return `${intro}\n${body}${missTxt}${safety}${lateNote}${noWx}\n${outro}\n{{fragen:${chips.join('|')}}}`;
+    const allCaution = (winter && maxAva >= 3) || !best.some((x) => x.v.l === 'g');
+    const one = best.length === 1 ? (allCaution ? 'empfehle ich dir mit Vorsicht diese Tour' : 'passt diese Tour am besten') : allCaution ? `empfehle ich dir mit Vorsicht diese ${best.length} Touren` : `passen diese ${best.length} Touren am besten`;
+    const condTxt = assumedCond ? 'Ich gehe vorsichtig von mittlerer Kondition (bis ca. 3,5 Stunden Gehzeit) aus. ' : '';
+    const intro = changes.length
+      ? `${condTxt}Angepasst (${changes.join(', ')}): Für **${dayLbl}**${where_} ${one}:${avaLayerNote}`
+      : `${condTxt}Für **${dayLbl}**${where_} ${one}:${avaLayerNote}`;
+    const outro = 'Soll ich zu einer dieser Touren den genauen Fahrplan holen oder die Auswahl anpassen?';
+    const noWx = hasWx ? '' : `\n${navigator.onLine === false ? 'Offline-Modus: ohne aktuelles Live-Wetter und Fahrplan.' : 'Das Live-Wetter ist gerade nicht abrufbar.'}`;
+    const missTxt = missed.length ? `\n**Hinweis:** Für *${missed.join(', ')}* gab es vor Ort zu wenig Treffer, darum zeige ich dir die nächstbesten.` : '';
+    return `${intro}\n${body}${avaSummary}${missTxt}${lateNote}${noWx}\n${cardsOnly}\n${outro}\n{{fragen:${chips.join('|')}}}`;
   };
   const STATUS = { search_tours: 'Suche Touren', tour_details: 'Lese Tour', find_place: 'Suche Ort', weather: 'Hole Wetter', connections: 'Suche Verbindungen', departures: 'Lese Abfahrten', snow_and_avalanche: 'Prüfe Schnee und Lawinen', sights: 'Suche Ausflugsziele', plan_route: 'Plane Route auf den Wanderwegen', app_action: 'Stelle die App ein', trip: 'Rechne Anreise und Kosten', best_weather: 'Vergleiche das Wetter in der ganzen Schweiz' };
 
   // ---------- Ansicht ----------
   const mdText = (s) => AP.esc(s).replace(/\*\*(.+?)\*\*/g, '<b>$1</b>').replace(/\*(.+?)\*/g, '<em>$1</em>').replace(/^#{1,4}\s*(.+)$/gm, '<b>$1</b>').replace(/^\s*(?:[-•*]|\d+\.) (.+)$/gm, '<li>$1</li>').replace(/(<li>.*<\/li>\n?)+/g, (m) => `<ul>${m}</ul>`).replace(/\n{2,}/g, '<br><br>').replace(/\n/g, '<br>').replace(/(<br>)+(<ul>|$)/g, '$2').replace(/<\/ul>(<br>)+/g, '</ul>');
+
+  const aiSketch = (t) => {
+    const g = t.g || [];
+    if (g.length < 2) return '';
+    const k = Math.cos((g[0][1] * Math.PI) / 180), n = Math.max(1, Math.ceil(g.length / 50));
+    const p = g.filter((_, i) => i % n === 0 || i === g.length - 1).map(([x, y]) => [x * k, -y]);
+    const xs = p.map((q) => q[0]), ys = p.map((q) => q[1]), x0 = Math.min(...xs), y0 = Math.min(...ys);
+    const w = Math.max(...xs) - x0, h = Math.max(...ys) - y0, z = Math.min(64 / (w || 1e-6), 50 / (h || 1e-6));
+    const q = p.map(([x, y]) => [(48 + (x - x0 - w / 2) * z).toFixed(1), (42 + (y - y0 - h / 2) * z).toFixed(1)]);
+    const dot = ([x, y]) => `<circle cx="${x}" cy="${y}" r="2.8"/>`;
+    return `<svg class="aic-line" viewBox="0 0 96 84" aria-hidden="true"><polyline points="${q.map((v) => v.join(',')).join(' ')}"/>${dot(q[0])}${AP.tour?.endsAtStart?.(t) ? '' : dot(q[q.length - 1])}</svg>`;
+  };
+
+  // Falls eine Live-KI Routennamen aus der Datenbank nennt, aber {{tour:KEY}} vergisst, automatisch als interaktive Routen-Karten anhängen
+  function ensureTourCards(src) {
+    const text = String(src || '');
+    if (/\{\{\s*(tour|route)\s*:/i.test(text) || !AP.data?.tours?.length) return text;
+    const bolds = [...text.matchAll(/\*\*([^*]{6,80})\*\*/g)].map((m) => m[1].trim());
+    if (!bolds.length) return text;
+    const pool = (AP.data.own?.() || []).concat(AP.data.tours);
+    const found = [];
+    for (const b of bolds) {
+      const low = b.toLowerCase();
+      const hit = pool.find((t) => t.name && (t.name.toLowerCase() === low || (low.length >= 10 && t.name.toLowerCase().startsWith(low))));
+      if (hit && !found.some((x) => x.key === hit.key)) found.push(hit);
+      if (found.length >= 3) break;
+    }
+    if (!found.length) return text;
+    const qMatch = text.match(/\{\{\s*fragen\s*:[^}]*\}\}/i);
+    const cards = '\n' + found.map((t) => `{{tour:${t.key}}}`).join('\n');
+    return qMatch ? text.replace(qMatch[0], `${cards}\n${qMatch[0]}`) : text + cards;
+  }
+
   // Karten im Chat: {{tour:KEY}}, {{ort:Name|lat|lon}}, {{fotos:Name|lat|lon}}, {{halt:Name}}; Antwortknöpfe: {{fragen:A|B}}
   function cardHtml(kind, arg) {
     if (kind === 'tour') {
       const t = AP.data.get?.(arg.trim());
       if (!t) return `<button class="ai-card" data-tour="${AP.esc(arg.trim())}"><span class="aic-ic">${AP.ic('route', 20)}</span><div class="grow"><b>Tour ansehen</b></div><span class="aic-go">${AP.ic('next', 16)}</span></button>`;
       const hp = AP.discover?.highPoint ? AP.discover.highPoint(t) : t.s;
-      const facts = [AP.fmtMin(AP.data.time(t)), AP.fmtKm(t.km), AP.fmtNum(t.up) + ' m ↑', t.loop ? 'Rundtour' : ''].filter(Boolean).join(' · ');
+      const sacCode = t.sacScale || (t.winter ? 'WT' : 'T') + (AP.discover?.sacNum ? AP.discover.sacNum(t) : AP.data.techLevel(t) || 2);
+      const typeLbl = t.loop ? 'Rundtour' : t.back ? 'Hin & zurück' : 'Streckentour';
+      const facts = [AP.fmtKm(t.km), '↑ ' + AP.fmtNum(t.up) + ' m', AP.fmtMin(AP.data.time(t)), typeLbl].filter(Boolean).join(' · ');
+      const trIcons = [
+        AP.discover?.trHas?.(t, 'boat') && ['boat', 'Schiff'],
+        AP.discover?.trHas?.(t, 'cable') && ['cable', 'Bergbahn'],
+        AP.discover?.trHas?.(t, 'train') && ['train', 'Bahn'],
+        AP.discover?.trHas?.(t, 'bus') && ['bus', 'Bus']
+      ].filter(Boolean).slice(0, 3).map(([ic, l]) => `<span class="aic-tr">${AP.ic(ic, 11)}<span>${l}</span></span>`).join('');
+      const sub = AP.data.sub ? AP.data.sub(t) : (t.r || t.fromTo || '');
       return `<button class="ai-card ai-vis" data-tour="${AP.esc(t.key)}">
-        ${tourNo ? `<span class="aic-num">${tourNo++}</span>` : ''}<div class="aic-photo ${t.winter ? 'win' : ''}" data-aill="${hp[0].toFixed(4)},${hp[1].toFixed(4)}" data-ainame="${AP.esc(t.name)}" data-aifrom="${AP.esc(t.from || '')}">
-          <span class="aic-badge">${AP.esc(t.tech ? AP.data.techText(t) : t.effortText)}</span>
+        ${tourNo ? `<span class="aic-num num">${tourNo++}</span>` : ''}<div class="aic-photo ${t.winter ? 'win' : ''}" data-aill="${hp[0].toFixed(4)},${hp[1].toFixed(4)}" data-ainame="${AP.esc(t.name)}" data-aifrom="${AP.esc(t.from || '')}">
+          ${aiSketch(t)}
+          <span class="aic-badge num">${AP.esc(sacCode)}</span>
         </div>
-        <div class="aic-body"><div class="grow"><b>${AP.esc(t.name)}</b><small>${facts}</small></div><span class="aic-go">Ansehen ${AP.ic('next', 14)}</span></div>
+        <div class="aic-body">
+          <div class="grow">
+            <b>${AP.esc(t.name)}</b>
+            ${sub ? `<span class="aic-sub">${AP.esc(sub)}</span>` : ''}
+            <small class="num">${facts}</small>
+            ${trIcons ? `<div class="aic-trs">${trIcons}</div>` : ''}
+          </div>
+          <span class="aic-go">Route ${AP.ic('next', 14)}</span>
+        </div>
       </button>`;
     }
     if (kind === 'ort') {
@@ -1555,7 +1830,8 @@
   }
   // SAC-Touren haben Klammern im Schlüssel (sx:{…}), darum darf ein Klammerpaar im Inhalt vorkommen
   let tourNo = 0;
-  const md = (src, last) => {
+  const md = (rawSrc, last) => {
+    const src = ensureTourCards(rawSrc);
     const parts = [], q = [];
     const keys = [...String(src || '').matchAll(/\{\{\s*tour\s*:((?:\{[^{}]*\}|[^{}])*)\}\}/gi)].map((m) => m[1].trim());
     tourNo = keys.length > 1 ? 1 : 0;
@@ -1579,6 +1855,10 @@
       AI.ctx.activeTour = opts.tour;
       AI.ctx.ll = opts.tour.s;
       AI.ctx.region = opts.tour.r || opts.tour.name;
+    } else if (opts.place) {
+      AI.ctx.activeTour = null;
+      AI.ctx.ll = opts.place.ll;
+      AI.ctx.region = opts.place.name;
     }
     AP.app.go('ai', q ? { q } : opts.tour ? { tourNew: 1 } : {});
   };
@@ -1586,20 +1866,20 @@
   const modeTxt = () => AI.mode() === 'gemini' ? 'Aktive KI: <b>Live-KI</b> mit deinem Google-Schlüssel.' : AI.mode() === 'claude' ? `Aktive KI: <b>${AP.esc((AI.MODELS.find(([id]) => id === AI.model()) || [])[1]?.replace(/ \(.*/, '') || 'Claude')}</b> mit deinem Schlüssel.` : AI.mode() === 'server' ? 'Aktive KI: <b>Claude</b>. Deine Fragen gehen dafür über Netlify an Anthropic.' : AI.srv === null ? 'KI wird verbunden …' : 'Die KI ist gerade nicht erreichbar. Bis dahin bekommst du einfache Antworten aus der App.';
   AI.render = (el, p = {}) => {
     if (!AI.msgs.length) AI.msgs = AP.store.get(KEY, []);
-    const showMode = () => { const m = AP.$('#aiMode', el); if (m) m.innerHTML = modeTxt(); };
+    const showMode = () => { const m = AP.$('#aiMode', el); if (m) m.innerHTML = modeTxt(); AP.$('#aiSet', el)?.classList.toggle('hidden', AI.mode() !== 'local' || AI.srv === null); };
     if (!AI.srv && !AI.key()) AI.probe().then(showMode);
     el.innerHTML = `
       <div class="ai-hero"><div class="row" style="justify-content:space-between;align-items:flex-start"><h1>${AP.ic('spark', 22)} Berg-KI</h1><div class="row" style="gap:6px">${AI.history().length ? `<button class="btn sm ghost" id="aiHist">${AP.ic('clock', 16)} Verlauf</button>` : ''}${AI.msgs.length ? `<button class="btn sm ghost" id="aiNew">${AP.ic('plus', 16)} Neu</button>` : ''}</div></div>
-      <p>Frag einfach so, wie du redest. Die KI sucht Touren, vergleicht das Wetter, rechnet Anreise und Kosten und plant eigene Routen, zum Beispiel <b>«Sonntag mit den Kindern an die Sonne, höchstens 3 Stunden, ab Bern»</b>.</p></div>
+      ${AI.msgs.length ? '' : '<p>Frag einfach so, wie du redest, zum Beispiel <b>«Sonntag mit den Kindern an die Sonne, höchstens 3 Stunden»</b>.</p>'}</div>
       ${AI.msgs.length || AI.ctx.activeTour ? '' : '<div id="aiPlan"></div>'}
       <div class="chat" id="aiChat"></div>
       <div class="ai-status muted" id="aiStatus"></div>
       <button type="button" class="btn sm ghost hidden" id="aiStop" style="margin:4px 0">Abbrechen</button>
       ${AI.ctx.activeTour ? `<div class="ai-about">${AP.ic('route', 15)}<span>Es geht um <b>${AP.esc(AI.ctx.activeTour.name)}</b></span><button type="button" id="aiOff" aria-label="Nicht mehr auf diese Tour beziehen">${AP.ic('close', 14)}</button></div>` : ''}
       <div class="chips" id="aiSug">${AI.msgs.length && !(AI.ctx.activeTour && p.tourNew) ? '' : SUGGEST().map((s) => `<button class="chip">${AP.esc(s)}</button>`).join('')}</div>
-      <p class="muted ai-mode"><span id="aiMode">${modeTxt()}</span> <button class="linkbtn" id="aiSet">${AP.ic('lock', 13)} KI-Schlüssel</button></p>
-      <form class="ai-input" id="aiForm"><textarea id="aiQ" rows="1" placeholder="${AI.ctx.activeTour ? 'Frag etwas zu dieser Tour' : 'Was möchtest du unternehmen?'}"></textarea><button class="btn primary" type="submit" aria-label="Senden">${AP.ic('send', 18)}</button></form>`;
-    AP.trip.card(AP.$('#aiPlan', el), { go: false, slim: true });
+      <p class="muted ai-mode"><span id="aiMode">${modeTxt()}</span> <button class="linkbtn" id="aiSet">${AP.ic('lock', 13)} Eigenen KI-Schlüssel eintragen</button></p>
+      <form class="ai-input" id="aiForm"><textarea id="aiQ" rows="1" placeholder="${AI.ctx.activeTour ? 'Frag etwas zu dieser Tour' : 'Was hast du vor?'}"></textarea><button class="btn primary" type="submit" aria-label="Senden">${AP.ic('send', 18)}</button></form>`;
+    AP.trip.card(AP.$('#aiPlan', el), { go: false, slim: true }); showMode();
     const chat = AP.$('#aiChat', el), inp = AP.$('#aiQ', el);
     const add = (cls, html) => { const d = document.createElement('div'); d.className = 'msg ' + cls; d.innerHTML = html; chat.appendChild(d); hydrateAiMedia(d); toEnd(); return d; };
     const sc = AP.$('#panelScroll'), toEnd = () => { if (chat.isConnected) sc.scrollTop = 1e9; };
@@ -1629,17 +1909,17 @@
       AP.map.hlTour(null);
       if (AI.ctx.lastTours?.length && AP.map.gl && !AP.map.noGL) {
         const pts = AI.ctx.lastTours.flatMap((t) => [t.s, t.e].filter(Boolean));
-        if (pts.length) { AP.map.fit(pts, { maxZoom: 11.8, duration: 380 }); aiBaseCam = null; return; }
+        if (pts.length) { AP.map.fit(pts, { maxZoom: 11.8, duration: 850, pad: 24 }); aiBaseCam = null; return; }
       }
       if (aiBaseCam && AP.map.gl && !AP.map.noGL) {
         const c = aiBaseCam; aiBaseCam = null;
-        AP.map.gl.easeTo({ ...c, duration: 380 });
+        AP.map.gl.easeTo({ ...c, duration: 850 });
       }
     };
     chat.addEventListener('mouseover', (e) => {
       const card = e.target.closest('.ai-card[data-tour]');
       if (!card) {
-        if (aiHoverKey) { clearTimeout(aiHoverT); aiHoverT = setTimeout(aiRestoreCam, 120); }
+        if (aiHoverKey) { clearTimeout(aiHoverT); aiHoverT = setTimeout(aiRestoreCam, 150); }
         return;
       }
       const key = card.dataset.tour;
@@ -1653,10 +1933,10 @@
       aiHoverKey = key;
       AP.map.hlTour(t);
       const pts = t.g?.length ? t.g : [t.s, t.e].filter(Boolean);
-      AP.map.fit(pts, { maxZoom: 13.6, duration: 400 });
+      AP.map.fitRoute(pts, { duration: 920 });
     });
     chat.addEventListener('mouseleave', () => {
-      if (aiHoverKey) { clearTimeout(aiHoverT); aiHoverT = setTimeout(aiRestoreCam, 120); }
+      if (aiHoverKey) { clearTimeout(aiHoverT); aiHoverT = setTimeout(aiRestoreCam, 150); }
     });
     chat.addEventListener('click', (e) => {
       const tm = e.target.closest('[data-tmap]');
@@ -1664,8 +1944,8 @@
         const ts = tm.dataset.tmap.split(',').map((k) => AP.data.get(k)).filter(Boolean);
         AI.ctx.lastTours = ts;
         AP.map.clearRoute?.(); AP.map.showTours(ts, { numbered: ts });
-        AP.map.fit(ts.flatMap((t) => t.g), { maxZoom: 12.5 });
         if (!AP.wide()) AP.panel.set('peek');
+        setTimeout(() => AP.map.fit(ts.flatMap((t) => t.g), { maxZoom: 12.2, duration: 920, pad: 24 }), 40);
         return;
       }
       const rb = e.target.closest('[data-rshow],[data-rsave]');
@@ -1728,20 +2008,20 @@
       if (!AI.key() && !AI.srv && navigator.onLine !== false) { ui.status('Verbinde mit der KI …'); await AI.probe(); ui.status(''); }
       if (AI.mode() === 'free' || navigator.onLine === false) {
         const b = ui.bot();
-        ui.status('Prüfe Live-Wetter, Orte und Touren …');
+        ui.status('Prüfe Wetter, Orte und Touren …');
         let loc = '';
         try {
           if (/^(hallo|hoi|hi|hey|sali|grüezi|servus|moin|guten\s+(morgen|tag|abend)|wie\s+geht|was\s+kannst\s+du)[\s!?.]*$/i.test(q)) {
-            loc = `Hoi! Ich bin deine **All in Alps KI** für die ganze Schweiz.\nIch plane dir **Tagesausflüge & Routen** mit Live-Wetter, prüfe **Schnee, Nebel, Wolken & Lawinen**, finde **Hütten, Seen & Geheimtipps** und passe jede Tour sofort an (z. B. *kürzer*, *leichter*, *andere Region*).\nWorauf hast du Lust?\n{{fragen:Wo ist heute das schönste Wetter?|Tagesplan fürs Wochenende|Gemütliche Rundtour (2–3 h)|Schöne Berghütten & Orte}}`;
+            loc = hello();
           } else {
             loc = await AI.local(q);
           }
         } catch (err) {
           console.warn('AI.local:', err);
-          loc = `${navigator.onLine === false ? 'Du bist gerade offline, darum konnte ich das nicht nachsehen.' : 'Das konnte ich gerade nicht nachsehen.'} Sag mir kurz **wo** (z. B. Zentralschweiz, Berner Oberland, Wallis, Tessin) und **wie lange** du unterwegs sein möchtest – oder wähle direkt unten:\n{{fragen:Wo ist heute das schönste Wetter?|Tagesplan fürs Wochenende|Gemütliche Rundtour (2–3 h)|Schnee & Nebel prüfen}}`;
+          loc = `${navigator.onLine === false ? 'Du bist gerade offline, darum konnte ich das nicht nachsehen.' : 'Das konnte ich gerade nicht nachsehen.'} Sag mir, **wo** (zum Beispiel Zentralschweiz oder Wallis) und **wie lange** du unterwegs sein möchtest.\n{{fragen:Wo ist heute das schönste Wetter?|Tagesplan fürs Wochenende|Gemütliche Rundtour (2–3 h)|Schnee & Nebel prüfen}}`;
         }
         ui.status('');
-        if (!loc) loc = `Sag mir einfach eine Region, ein Ziel oder worauf du Lust hast – ich suche dir sofort passende Touren, Fotos und Live-Wetter heraus!\n{{fragen:Wo ist heute das schönste Wetter?|Tagesplan fürs Wochenende|Schöne Orte & Seen}}`;
+        if (!loc) loc = `Sag mir eine Region oder ein Ziel und wie lange du unterwegs sein möchtest. Dann suche ich passende Touren.\n{{fragen:Wo ist heute das schönste Wetter?|Tagesplan fürs Wochenende|Schöne Orte & Seen}}`;
         loc = noRepeat(q, loc);
         loc = `*${navigator.onLine === false ? 'Ohne Internet' : 'Die KI ist gerade nicht erreichbar'}: einfache Antwort aus der App.*\n\n${loc}`;
         keepMsg(q, loc);
@@ -1838,7 +2118,7 @@
         AP.store.set('aiModel', AP.$('#aiModelIn', c)?.value || '');
         AP.store.set('aiKey', v); AI._gm = null;
         close();
-        AP.toast(!v ? 'Eingebaute KI aktiv' : ok === 'ja' ? 'Schlüssel geprüft, Live-KI ist an' : 'Gespeichert. Prüfen ging gerade nicht (kein Netz)');
+        AP.toast(!v ? 'Eingebaute KI aktiv' : ok === 'ja' ? 'Schlüssel geprüft, die KI ist an' : 'Gespeichert. Prüfen ging gerade nicht (kein Netz)');
         done && done();
       };
       const del = AP.$('#aiKeyDel', c); if (del) del.onclick = () => { AP.store.set('aiKey', ''); AP.store.set('aiModel', ''); close(); AP.toast('Schlüssel entfernt'); done && done(); };

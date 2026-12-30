@@ -138,7 +138,7 @@
     cx.drawImage(bmp, 0, 0);
     return { d: cx.getImageData(0, 0, bmp.width, bmp.height).data, w: bmp.width };
   }
-  async function renderTile(z, x, y, top, signal) {
+  async function renderTile(z, x, y, top, signal, light = false) {
     const S = AP.map?.mobile ? 128 : 192, out = document.createElement('canvas');
     out.width = out.height = S;
     const ctx = out.getContext('2d'), img = ctx.createImageData(S, S);
@@ -161,9 +161,14 @@
         const a = smooth(edge + 35, edge - 130, e) * rw;
         if (a <= 0.01) continue;
         const o = (py * S + px) * 4, depth = Math.min(1, Math.max(0, (edge - e) / 320));
-        const c = 248 - depth * 18 + (n - 0.5) * 10;
         const thick = depth > 0.45 ? 255 : Math.round(165 + depth * 200);
-        img.data[o] = c; img.data[o + 1] = c + 2; img.data[o + 2] = c + 5; img.data[o + 3] = Math.min(255, Math.round(a * thick));
+        if (light) {
+          const r0 = 154 - depth * 36 + (n - 0.5) * 10;
+          img.data[o] = r0; img.data[o + 1] = r0 + 16; img.data[o + 2] = r0 + 38; img.data[o + 3] = Math.min(255, Math.round(a * thick * 0.92));
+        } else {
+          const c = 248 - depth * 18 + (n - 0.5) * 10;
+          img.data[o] = c; img.data[o + 1] = c + 2; img.data[o + 2] = c + 5; img.data[o + 3] = Math.min(255, Math.round(a * thick));
+        }
       }
     }
     ctx.putImageData(img, 0, 0);
@@ -177,19 +182,18 @@
     let w = null, seq = 0; const wait = new Map();
     TW.get = () => { if (!w) { w = new Worker(window.__AP_TW ? URL.createObjectURL(new Blob([window.__AP_TW], { type: 'text/javascript' })) : 'js/tilework.js'); w.onmessage = (e) => { const p = wait.get(e.data.id); if (!p) return; wait.delete(e.data.id); e.data.buf ? p.res(e.data.buf) : p.rej(new Error(e.data.err)); }; w.onerror = () => { TW.ok = false; }; } return w; };
     TW.run = (msg, signal) => new Promise((res, rej) => { const id = ++seq; wait.set(id, { res, rej }); TW.get().postMessage({ ...msg, id }); signal?.addEventListener('abort', () => { if (wait.delete(id)) rej(new DOMException('abort', 'AbortError')); }); });
-    TW.grid = (g) => TW.get().postMessage({ grid: g });
   }
   let registered = false;
   function register() {
     if (registered || !window.maplibregl?.addProtocol) return;
     registered = true;
     maplibregl.addProtocol('apfog', async (params, ctl) => {
-      const m = /apfog:\/\/(\d+)\/(\d+)\/(\d+)\/(\d+)/.exec(params.url);
-      const S = AP.map?.mobile ? 128 : 192;
+      const m = /apfog:\/\/(\d+)\/(\d+)\/(\d+)\/(\d+)(?:\/(\d+))?/.exec(params.url);
+      const S = AP.map?.mobile ? 128 : 192, light = m[5] === '1';
       // Höhenkachel kurz nicht da: bis zu 3 Versuche, damit keine Löcher im Nebel bleiben
       for (let a = 0; ; a++) {
         try {
-          const data = AP.tw.ok ? await AP.tw.run({ kind: 'fog', z: +m[1], x: +m[2], y: +m[3], top: +m[4], S }, ctl?.signal) : await renderTile(+m[1], +m[2], +m[3], +m[4], ctl?.signal);
+          const data = AP.tw.ok ? await AP.tw.run({ kind: 'fog', z: +m[1], x: +m[2], y: +m[3], top: +m[4], S, light }, ctl?.signal) : await renderTile(+m[1], +m[2], +m[3], +m[4], ctl?.signal, light);
           return { data };
         } catch (e) {
           if (a >= 2 || ctl?.signal?.aborted || e?.name === 'AbortError') throw e;
@@ -212,7 +216,8 @@
     if (map.getSource(SRC)) map.removeSource(SRC);
     if (!F.on || !top) return;
     register();
-    map.addSource(SRC, { type: 'raster', tiles: [`apfog://{z}/{x}/{y}/${top}`], tileSize: 256, minzoom: 6, maxzoom: AP.map.mobile ? 11 : 12, bounds: [5.8, 45.75, 10.6, 47.9] });
+    const light = AP.map?.base !== 'photo' ? 1 : 0;
+    map.addSource(SRC, { type: 'raster', tiles: [`apfog://{z}/{x}/{y}/${top}/${light}`], tileSize: 256, minzoom: 6, maxzoom: AP.map.mobile ? 11 : 12, bounds: [5.8, 45.75, 10.6, 47.9] });
     // Über Zoom 11/12 werden die Nebelkacheln weich vergrössert statt neu gerechnet -> keine Kachelkanten und Lücken beim Reinzoomen
     map.addLayer({ id: LAYER, type: 'raster', source: SRC, paint: { 'raster-opacity': AP.see.op, 'raster-opacity-transition': { duration: 250 }, 'raster-fade-duration': 150, 'raster-resampling': 'linear' } }, AP.map.underLabels());
   }
@@ -276,8 +281,9 @@
     if (!on) { el.classList.add('hidden'); setLayer(); AP.emit('fog'); return; }
     if (AP.radar?.on) AP.radar.toggle(false);
     if (AP.clouds?.on) AP.clouds.toggle(false);
+    AP.emit('fog');
     el.classList.remove('hidden');
-    el.innerHTML = '<span class="muted">Live-Nebeldaten (MeteoSchweiz) werden geladen…</span>';
+    el.innerHTML = '<span class="muted">Nebeldaten von MeteoSchweiz werden geladen …</span>';
     const [live, hs] = await Promise.all([loadLiveFog().catch(() => null), loadEstimate().catch(() => null)]);
     if (!F.on) return;
     F.live = live;

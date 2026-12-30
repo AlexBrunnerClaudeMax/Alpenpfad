@@ -1,11 +1,11 @@
 /* All in Alps: Service Worker
-   - App startet sofort aus dem Zwischenspeicher (Update im Hintergrund)
+   - App startet sofort aus dem Zwischenspeicher. Die Dateien einer Version gehören zusammen: Ein Update gilt erst, wenn alles geladen ist
    - Kartenkacheln: zuerst Offline-Paket, dann Zwischenspeicher, dann Netz
    - Kartenstile, Schriften und Symbole: sofort aus dem Speicher, im Hintergrund erneuern (stale-while-revalidate)
-   - Tourenkataloge aller Saisons werden beim ersten Gebrauch gespeichert
+   - Tourenkataloge kommen aus dem Speicher der Version, die grossen werden beim ersten Gebrauch gespeichert
    - Fotos (Vorschaubilder von Wikimedia): eigener Bild-Speicher mit begrenzter Anzahl, sofort zeigen und nach 7 Tagen im Hintergrund erneuern
    - 'ap2-offline' (Offline-Karten und -Touren) wird nie automatisch gelöscht, nur unter «Meine» */
-const V = 'ap2-3.77.0';
+const V = 'ap2-3.96.0';
 const SHELL = 'ap2-shell-' + V;
 const TILES = 'ap2-tiles';
 const STYLE = 'ap2-style';
@@ -13,25 +13,38 @@ const DATA = 'ap2-data-' + V;
 const OFFLINE = 'ap2-offline';
 // 3.61: Vorschaubilder der Fotos (Wikimedia) in eigenem Speicher, höchstens 400 Stück
 const IMG = 'ap2-img';
+// Letztes Lawinenbulletin, gespeichert von js/avalanche.js mit Uhrzeit und Gültigkeit
+const LAST = 'ap2-last';
+// Höhenprofile, Ortssuche und Wegsperrungen von swisstopo, höchstens 400 Antworten
+const GEO = 'ap2-geo';
 const ASSETS = ['./', './index.html', './css/app.css', './vendor/maplibre-gl.js', './vendor/maplibre-gl.css',
-  './js/core.js', './js/trip.js', './js/icons.js', './js/data.js', './js/map.js', './js/search.js', './js/place.js', './js/plan.js', './js/snow.js', './js/transit.js', './js/cost.js', './js/weather.js', './js/fog.js', './js/tilework.js', './js/snowcover.js', './js/where.js', './js/wxview.js', './js/wxat.js', './js/avalanche.js', './js/ai-prompt.js', './js/ai.js', './js/street.js',
+  './js/core.js', './js/trip.js', './js/icons.js', './js/data.js', './js/judge.js', './js/closed.js', './js/check.js', './js/map.js', './js/search.js', './js/place.js', './js/plan.js', './js/snowgrid.js', './js/snow.js', './js/transit.js', './js/cost.js', './js/weather.js', './js/fog.js', './js/tilework.js', './js/snowcover.js', './js/where.js', './js/wxview.js', './js/wxat.js', './js/avalanche.js', './js/ai-prompt.js', './js/ai.js', './js/street.js',
   './js/webcams.js', './js/dayplan.js', './js/discover.js', './js/tour.js', './js/pack.js', './js/go.js', './js/more.js', './js/setup.js', './js/help.js', './js/sos.js', './js/offline.js', './js/app.js',
   './manifest.webmanifest', './icons/icon-192.png'];
+// Schrift der App (gleiche Adressen wie in css/app.css)
+const FONTS = ['20yw', '40yyygA'].map((x) => `https://fonts.gstatic.com/s/plusjakartasans/v12/LDIoaomQNQcsA88c7O9yZ4KMCoOg4Ko${x}.woff2`);
 // Kataloge: die kleinen gleich, die grossen (Skitouren, genaue Linien) beim ersten Gebrauch
 const DATA_PRE = ['./data/tours.json', './data/tours-winter.json', './data/poi.json', './data/sights.json', './data/webcams.json', './data/ski.json', './data/ch-border.json', './data/regions.json', './data/access.json', './data/stops.json'];
 
 self.addEventListener('install', (e) => {
-  // cache: 'reload' umgeht den Browser-Zwischenspeicher, damit wirklich die neue Version geladen wird
+  // cache: 'no-cache' fragt immer beim Server nach, lädt aber nur, was sich geändert hat
+  const fresh = (u) => new Request(u, { cache: 'no-cache' }), update = !!self.registration.active;
   e.waitUntil(Promise.all([
-    caches.open(SHELL).then((c) => c.addAll(ASSETS.map((u) => new Request(u, { cache: 'reload' })))),
-    caches.open(DATA).then((c) => Promise.all(DATA_PRE.map((u) => c.add(new Request(u, { cache: 'reload' })).catch(() => {}))))
-  ]).then(() => self.skipWaiting()));
+    caches.open(SHELL).then((c) => c.addAll(ASSETS.map(fresh))),
+    caches.open(STYLE).then((c) => Promise.all(FONTS.map((u) => c.match(u).then((hit) => hit || c.add(new Request(u, { mode: 'cors', credentials: 'omit' })))))).catch(() => {}),
+    // Update: Fehlt eine Datei (Netz weg), bleibt die alte Version ganz, der nächste Start versucht es wieder
+    caches.open(DATA).then((c) => Promise.all(DATA_PRE.map((u) => c.add(fresh(u)).catch((err) => { if (update) throw err; }))))
+  ]).then(async () => {
+    // Direkt nach dem Hochladen liefert ein Server kurz noch alte Dateien: dann später nochmals
+    const core = await (await caches.match('./js/core.js', { cacheName: SHELL })).text();
+    if (!core.includes(`'${V.slice(4)}'`)) { await caches.delete(SHELL); throw new Error('Dateien passen nicht zur Version'); }
+  }).then(() => self.skipWaiting()));
 });
 self.addEventListener('activate', (e) => {
-  const keep = [SHELL, TILES, STYLE, DATA, OFFLINE, IMG];
+  const keep = [SHELL, TILES, STYLE, DATA, OFFLINE, IMG, LAST, GEO];
   e.waitUntil(caches.keys().then((keys) => Promise.all(keys.filter((k) => !keep.includes(k)).map((k) => caches.delete(k)))).then(() => self.clients.claim()));
 });
-let lastTrim = 0, lastImgTrim = 0;
+let lastTrim = 0, lastImgTrim = 0, lastGeoTrim = 0;
 async function trim(name, max) {
   const c = await caches.open(name); const keys = await c.keys();
   if (keys.length > max) for (const k of keys.slice(0, keys.length - max)) await c.delete(k);
@@ -39,6 +52,11 @@ async function trim(name, max) {
 const TILE_HOST = /^(wmts\d*\.geo\.admin\.ch|tiles\.mapterhorn\.com|tiles\.opensnowmap\.org|vectortiles\d?\.geo\.admin\.ch)$/;
 const isStyleRes = (url) => /\/styles\/.+\.json$|\/fonts\/|\/sprite|\.pbf$/.test(url.pathname) && !/\/tiles\//.test(url.pathname);
 
+// aus dem Speicher dieser Version, sonst laden und behalten
+function once(e, cacheName) {
+  return caches.open(cacheName).then(async (c) => await c.match(e.request) || await caches.match(e.request.url, { cacheName: OFFLINE, ignoreVary: true })
+    || fetch(e.request).then((r) => { if (r.ok) c.put(e.request, r.clone()); return r; }));
+}
 // zuerst gespeichert, im Hintergrund erneuern
 function swr(e, cacheName) {
   return caches.open(cacheName).then(async (c) => {
@@ -55,8 +73,8 @@ self.addEventListener('fetch', (e) => {
   const url = new URL(req.url);
   if (url.origin === location.origin && url.pathname.startsWith('/api/')) return;
   if (url.origin === location.origin) {
-    // Kataloge (alle Saisons) und genaue Linien: aus dem Speicher, im Hintergrund erneuern
-    if (/\/data\/[^/]+\.json$/.test(url.pathname)) { e.respondWith(swr(e, DATA)); return; }
+    // Kataloge (alle Saisons) und genaue Linien
+    if (/\/data\/[^/]+\.json$/.test(url.pathname)) { e.respondWith(once(e, DATA)); return; }
     // Downloads (APK, Einzeldatei, Video) gehen direkt ans Netz und nie in den Speicher
     if (/\.(apk|zip|mp4|webm)$|Einzeldatei\.html$|Handy-App\.html$/i.test(url.pathname)) return;
     // Nebenseiten (Download, QR-Code, Handy): zuerst Netz. Sonst käme statt der Download-Seite immer die App
@@ -65,12 +83,11 @@ self.addEventListener('fetch', (e) => {
         .catch(async () => (await caches.match(req, { ignoreSearch: true })) || (await caches.match('./index.html')) || Response.error()));
       return;
     }
-    // App-Dateien: sofort aus dem Zwischenspeicher, im Hintergrund nachladen. Neue Versionen kommen über einen neuen sw.js.
+    // App-Dateien: nur aus dem Speicher dieser Version. Einzeln erneuert würden sich beim Update alte und neue Dateien mischen,
+    // und die App startet am Berg nicht mehr. Neue Versionen kommen über einen neuen sw.js.
     e.respondWith(caches.open(SHELL).then(async (c) => {
       const hit = await c.match(req, { ignoreSearch: true }) || (req.mode === 'navigate' ? await c.match('./index.html') : null);
-      const net = fetch(req).then((r) => { if (r.ok && r.type === 'basic') c.put(req, r.clone()); return r; });
-      if (hit) { e.waitUntil(net.catch(() => {})); return hit; }
-      return net.catch(() => c.match('./index.html'));
+      return hit || fetch(req).then((r) => { if (r.ok && r.type === 'basic') c.put(req, r.clone()); return r; }).catch(() => Response.error());
     }));
     return;
   }
@@ -90,6 +107,11 @@ self.addEventListener('fetch', (e) => {
       if (r.ok) { c.put(req, r.clone()); if (Date.now() - lastTrim > 120000) { lastTrim = Date.now(); e.waitUntil(trim(TILES, 6000)); } }
       return r;
     })());
+    return;
+  }
+  // Schrift der App: einmal laden, dann immer aus dem Speicher (auch ohne Netz)
+  if (url.host === 'fonts.gstatic.com') {
+    e.respondWith(caches.open(STYLE).then(async (c) => (await c.match(req.url)) || fetch(req).then((r) => { if (r.ok) c.put(req.url, r.clone()); return r; })));
     return;
   }
   // Vorschaubilder der Fotos: sofort aus dem Bild-Speicher, ältere als 7 Tage im Hintergrund erneuern (stale-while-revalidate)
@@ -118,7 +140,10 @@ self.addEventListener('fetch', (e) => {
   // damit ein alter Stand nie wie ein aktueller aussieht.
   if (/^(api3\.geo\.admin\.ch|api\.open-meteo\.com|aws\.slf\.ch)$/.test(url.host)) {
     e.respondWith(fetch(req).then((r) => {
-      if (r.ok && url.host === 'api3.geo.admin.ch') { const cl = r.clone(); caches.open(DATA).then((c) => c.put(req, cl)); }
+      if (r.ok && url.host === 'api3.geo.admin.ch') {
+        const cl = r.clone(); caches.open(GEO).then((c) => c.put(req, cl)).catch(() => {});
+        if (Date.now() - lastGeoTrim > 60000) { lastGeoTrim = Date.now(); e.waitUntil(trim(GEO, 400).catch(() => {})); }
+      }
       return r;
     }).catch(async () => (await caches.match(req)) || Response.error()));
   }

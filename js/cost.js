@@ -200,18 +200,50 @@
   const FUEL = { l: 6.5, chf: 1.79, as: '14.12.2026' };
   C.fuel = (km) => (km * FUEL.l / 100) * FUEL.chf;
   C.fuelTxt = `Benzin gerechnet mit ${String(FUEL.l).replace('.', ',')} l auf 100 km und CHF ${FUEL.chf} pro Liter (Durchschnitt TCS, ${FUEL.as}). Parkgebühr kommt dazu.`;
+  /* Passstrassen mit Wintersperre: Name, Monate, in denen sie meist zu sind (TCS, Stand 25.12.2026), Punkt auf der Passhöhe.
+     Der Strassendienst kennt die Sperren nicht. Darum prüft die App, ob ein Weg darüber führt, und rechnet dann den Umweg. */
+  // Albula mit zwei Punkten: Von Bergün bis Preda ist die Strasse im Winter Schlittelbahn (graubuenden.ch)
+  const PASS = [['Albulapass', 12, 5, 9.8355, 46.5828], ['Albulapass', 12, 5, 9.7555, 46.6056], ['Chasseral', 12, 4, 7.0457, 47.1271], ['Col de la Croix', 11, 5, 7.1217, 46.3263], ['Flüelapass', 12, 5, 9.9472, 46.7502],
+    ['Forcola di Livigno', 11, 6, 10.0583, 46.4431], ['Furkapass', 11, 6, 8.4151, 46.5727], ['Glaubenbergpass', 11, 4, 8.1078, 46.8928], ['Glaubenbielenpass', 11, 5, 8.0859, 46.8184],
+    ['Gotthardpass', 11, 5, 8.5667, 46.5554], ['Grimselpass', 11, 6, 8.3381, 46.5618], ['Grosser St. Bernhard', 10, 6, 7.1708, 45.8689], ['Klausenpass', 11, 5, 8.8549, 46.8681],
+    ['Nufenenpass', 11, 6, 8.3867, 46.4777], ['Oberalppass', 12, 4, 8.6705, 46.6602], ['Pragelpass', 11, 6, 8.8812, 46.9943], ['San-Bernardino-Pass', 11, 5, 9.1707, 46.4961],
+    ['Sanetschpass', 10, 6, 7.2863, 46.3317], ['Splügenpass', 11, 3, 9.3303, 46.505], ['Sustenpass', 11, 6, 8.4468, 46.7297], ['Umbrailpass', 11, 4, 10.4333, 46.5428]];
+  // Orte an Strassen, die im Winter offen sind: darüber führen die Umwege (Julier, Martigny, Luzern, Altdorf, Chur, Näfels, Aigle, Lukmanier, Schwyz, Thusis)
+  const GATE = [[9.7282, 46.4722], [7.0735, 46.1028], [8.302, 47.052], [8.6391, 46.8804], [9.5293, 46.8532], [9.0637, 47.1003], [6.9667, 46.3179], [8.8004, 46.5633], [8.6536, 47.0208], [9.4396, 46.6975]];
+  const inMonths = ([, a, b], iso) => { const m = +iso.slice(5, 7); return a > b ? m >= a || m <= b : m >= a && m <= b; };
+  const day = () => AP.trip.get().iso || AP.isoDate(new Date());
+  // Ist die Strasse zum Start an diesem Tag wegen der Wintersperre meist zu? Dann der Name des Passes
+  C.shutOn = (t, iso) => { const p = t.z?.p && PASS.find((x) => x[0] === t.z.p); return p && inMonths(p, iso) ? p[0] : ''; };
+  C.passLink = 'https://www.tcs.ch/de/tools/verkehrsinfo-verkehrslage/paesse-in-der-schweiz.php';
   const roads = new Map();
-  const rk = (o, p) => o.map((x) => x.toFixed(3)) + '>' + p.map((x) => x.toFixed(4));
+  // Im Winter andere Wege als im Sommer: der Monat gehört dazu
+  const rk = (o, p) => o.map((x) => x.toFixed(3)) + '>' + p.map((x) => x.toFixed(4)) + '|' + day().slice(5, 7);
   C.road = (o, p) => roads.get(rk(o, p)) || null;
   // viele Ziele in einer Anfrage; Ergebnis: { km, min, off } (off = Meter vom Ziel bis zur nächsten Strasse)
   // Der Strassendienst ist frei und klein: eine Anfrage nach der andern. Was inzwischen dazukommt, geht gesammelt mit der nächsten
   let wait = [], busy = false;
   const fetchRoads = async (o, pts) => {
-    const u = `${AP.osrm}/routed-car/table/v1/driving/${[o, ...pts].map((p) => p[0].toFixed(5) + ',' + p[1].toFixed(5)).join(';')}?sources=0&annotations=duration,distance`;
+    // Gesperrte Pässe, die ungefähr auf dem Weg liegen. Ohne solche genügt die einfache Anfrage.
+    const iso = day(), near = PASS.filter((p) => inMonths(p, iso) && pts.some((t) => AP.dist(o, p.slice(3)) + AP.dist(p.slice(3), t) < 1.3 * AP.dist(o, t) + 20e3));
+    const mid = near.length ? [...near.map((p) => p.slice(3)), ...GATE] : [], all = [o, ...mid, ...pts], n = mid.length, idx = (a, k) => Array.from({ length: k }, (_, i) => a + i).join(';');
+    const u = `${AP.osrm}/routed-car/table/v1/driving/${all.map((p) => p[0].toFixed(5) + ',' + p[1].toFixed(5)).join(';')}?sources=${idx(0, n + 1)}${n ? `&destinations=${idx(1, n + pts.length)}` : ''}&annotations=duration,distance`;
     const get = () => AP.fetchJSON(u, { ttl: 7 * 864e5, timeout: 12000 });
     const d = await get().catch(() => new Promise((ok) => setTimeout(ok, 1500)).then(get));
     if (d.code !== 'Ok') throw new Error('Strasse');
-    pts.forEach((p, i) => { const m = d.distances?.[0]?.[i + 1], s = d.durations?.[0]?.[i + 1]; if (m != null && s != null) roads.set(rk(o, p), { km: m / 1000, min: Math.round(s / 60), off: Math.round(d.destinations?.[i + 1]?.distance || 0) }); });
+    const at = n ? (j) => j - 1 : (j) => j, M = (i, j) => d.distances?.[i]?.[at(j)] ?? Infinity, S = (i, j) => d.durations?.[i]?.[at(j)] ?? Infinity;
+    // Führt der Weg von i nach j über einen gesperrten Pass? Dann ist er gleich lang wie der Weg bis zum Pass und von dort weiter.
+    const over = (i, j) => near.findIndex((_, k) => k + 1 !== i && k + 1 !== j && Math.abs(M(i, k + 1) + M(k + 1, j) - M(i, j)) < 900 && Math.abs(S(i, k + 1) + S(k + 1, j) - S(i, j)) < 180);
+    const free = (i, j) => over(i, j) < 0, G = GATE.map((_, k) => near.length + 1 + k), best = new Map([[0, { s: 0, m: 0 }]]);
+    if (n) for (let turn = 0; turn < 3; turn++) for (const g of G) for (const [i, b] of [...best]) if (i !== g && free(i, g) && b.s + S(i, g) < (best.get(g)?.s ?? Infinity)) best.set(g, { s: b.s + S(i, g), m: b.m + M(i, g) });
+    pts.forEach((p, i) => {
+      const j = n + 1 + i; let m = M(0, j), s = S(0, j), via = ''; if (!Number.isFinite(m) || !Number.isFinite(s)) return;
+      const k = n ? over(0, j) : -1;
+      if (k >= 0) {
+        via = near[k][0]; m = s = Infinity;
+        for (const g of G) { const b = best.get(g); if (b && free(g, j) && b.s + S(g, j) < s) { s = b.s + S(g, j); m = b.m + M(g, j); } }
+      }
+      roads.set(rk(o, p), { km: Number.isFinite(m) ? m / 1000 : null, min: Number.isFinite(s) ? Math.round(s / 60) : null, off: Math.round(d.destinations?.[at(j)]?.distance || 0), via });
+    });
   };
   const flush = async () => {
     if (busy) return; busy = true;

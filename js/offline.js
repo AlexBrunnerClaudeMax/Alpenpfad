@@ -110,7 +110,7 @@
   // ---------- Herunterladen ----------
   async function download(urls, onProg, signal) {
     const c = await caches.open(CACHE);
-    let done = 0, bytes = 0, fail = 0, i = 0, full = false;
+    let done = 0, bytes = 0, fail = 0, i = 0, full = false; const added = [];
     const worker = async () => {
       while (i < urls.length) {
         if (signal.aborted || full) return;
@@ -124,6 +124,7 @@
               const b = await r.blob();
               bytes += b.size;
               await c.put(u, new Response(b, { status: 200, headers: { 'content-type': r.headers.get('content-type') || '', 'x-ap-bytes': String(b.size) } }));
+              added.push(u);
             } else if (r.status !== 404 && r.status !== 204) fail++;
           }
         } catch (e) { if (signal.aborted) return; if (e?.name === 'QuotaExceededError') { full = true; return; } fail++; }
@@ -132,6 +133,8 @@
       }
     };
     await Promise.all(Array.from({ length: PAR }, worker));
+    // Abgebrochen oder kein Platz mehr: Angefangenes wieder entfernen, sonst belegt es Speicher, den niemand sieht
+    if ((signal.aborted || full) && signal.tidy) await Promise.all(added.map((u) => c.delete(u, { ignoreVary: true })));
     if (full) throw Object.assign(new Error('Speicher voll'), { space: true });
     return { done, bytes, fail };
   }
@@ -139,13 +142,13 @@
   const progHtml = (title) => `<div class="card off-prog" role="status" aria-live="polite">
       <div class="row" style="gap:8px"><b class="grow">${AP.esc(title)}</b><button class="btn sm ghost" data-offcancel>Abbrechen</button></div>
       <div class="progress" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" style="margin:10px 0 6px"><i style="width:0%"></i></div>
-      <div class="muted num" data-offtxt>Kacheln werden berechnet …</div></div>`;
+      <div class="muted num" data-offtxt>Wird vorbereitet …</div></div>`;
   function showProg(el, n, total, bytes, fail) {
     const pct = total ? Math.round((n / total) * 100) : 0;
     const bar = AP.$('.progress', el), i = AP.$('.progress i', el), txt = AP.$('[data-offtxt]', el);
     if (bar) bar.setAttribute('aria-valuenow', pct);
     if (i) i.style.width = pct + '%';
-    if (txt) txt.textContent = `${AP.fmtNum(n)} von ${AP.fmtNum(total)} Kacheln · ${mb(bytes)}${fail ? ` · ${fail} fehlgeschlagen` : ''}`;
+    if (txt) txt.textContent = `${pct} % · ${mb(bytes)}${fail ? ' · ein Teil war nicht erreichbar' : ''}`;
   }
 
   async function persist() { try { if (navigator.storage?.persist && !(await navigator.storage.persisted())) await navigator.storage.persist(); } catch {} }
@@ -166,7 +169,7 @@
   async function run(el, title, urls, extra) {
     if (job) { AP.toast('Es läuft schon ein Download.'); return null; }
     const ctl = new AbortController();
-    job = ctl;
+    job = ctl; ctl.signal.tidy = true;
     el.innerHTML = progHtml(title);
     AP.$('[data-offcancel]', el).onclick = () => ctl.abort();
     persist();
@@ -180,10 +183,10 @@
       } catch (e) { if (e.space) throw e; }
       showProg(el, 0, urls.length, 0, 0);
       const [res, more] = await Promise.all([download(urls, (n, t, b, f) => showProg(el, n, t, b, f), ctl.signal), extra ? extra().catch(() => ({})) : {}]);
-      if (ctl.signal.aborted) { el.innerHTML = `<div class="card muted">Abgebrochen. Bereits geladene Kacheln bleiben gespeichert, bis du sie unter «Meine» löschst.</div>`; return null; }
+      if (ctl.signal.aborted) { el.innerHTML = `<div class="card muted">Abgebrochen, es wurde nichts gespeichert.</div>`; return null; }
       return { ...res, more };
     } catch (e) {
-      el.innerHTML = `<div class="notice warn">${AP.ic('alert')}<span>${e.big ? `Zu viele Kacheln (${AP.fmtNum(urls.length)}). Bitte einen kleineren Ausschnitt wählen.` : e.space ? `Zu wenig Speicher auf dem Gerät${e.need ? ` (braucht etwa ${mb(e.need)}, frei ${mb(Math.max(0, e.free))})` : ''}. Unter «Meine» alte Offline-Pakete löschen oder einen kleineren Ausschnitt wählen.` : 'Offline speichern hat nicht geklappt. Bitte mit Internet nochmals versuchen.'}</span></div>`;
+      el.innerHTML = `<div class="notice warn">${AP.ic('alert')}<span>${e.big ? 'Das ist zu gross zum Speichern. Bitte einen kleineren Ausschnitt wählen.' : e.space ? `Zu wenig Speicher auf dem Gerät${e.need ? ` (braucht etwa ${mb(e.need)}, frei ${mb(Math.max(0, e.free))})` : ''}. Unter «Meine» alte Offline-Pakete löschen oder einen kleineren Ausschnitt wählen.` : 'Offline speichern hat nicht geklappt. Bitte mit Internet nochmals versuchen.'}</span></div>`;
       return null;
     } finally { job = null; }
   }
@@ -223,11 +226,11 @@
     const id = 'tour-' + String(t.key).replace(/[^\w-]/g, '_');
     const tc = JSON.parse(JSON.stringify({ ...t, g: t.g }));
     const entry = { id, kind: 'tour', key: t.key, name: t.name, at: Date.now(), tiles: urls.length, bytes: res.bytes, bbox: bb, fail: res.fail };
-    await savePack(entry, { v: 1, t: tc, coords, prof: res.more.prof || null, wx: res.more.wx ? { ...res.more.wx, date, at: Date.now() } : null, ava: res.more.ava || null, urls, at: Date.now() });
+    await savePack(entry, { v: 1, t: tc, coords, prof: res.more.prof || null, wx: res.more.wx ? { ...res.more.wx, date, at: Date.now() } : null, ava: res.more.ava || null, cl: t._cl && !t._cl.failed ? t._cl : null, urls, at: Date.now() });
     // nur nennen, was wirklich gespeichert ist
     const got = [res.more.wx && 'Wetter', res.more.ava && 'Lawinen'].filter(Boolean).join(' und ');
-    el.innerHTML = `<div class="notice ok">${AP.ic('check')}<span><b>Offline gespeichert:</b> ${AP.fmtNum(urls.length)} Kacheln, ${mb(res.bytes)}${res.fail ? ` (${res.fail} nicht erreichbar)` : ''}. ${res.more.prof ? 'Karte, Linie und Profil' : 'Karte und Linie'} gehen jetzt auch ohne Netz.${got ? ` ${got}: Stand ${AP.fmtTime(new Date())} Uhr.` : ' Das Wetter war gerade nicht abrufbar.'}</span></div>`;
-    const b = AP.$('#tOff span'); if (b) b.textContent = 'Offline gespeichert';
+    el.innerHTML = `<div class="notice ok">${AP.ic('check')}<span><b>Offline gespeichert</b> (${mb(res.bytes)}).${res.fail ? ' Ein kleiner Teil der Karte fehlt noch, unter «Meine» kannst du ihn nachladen.' : ''} ${res.more.prof ? 'Karte, Linie und Profil' : 'Karte und Linie'} gehen jetzt auch ohne Netz.${got ? ` ${got}: Stand ${AP.fmtTime(new Date())} Uhr.` : ' Das Wetter war gerade nicht abrufbar.'}</span></div>`;
+    const b = AP.$('#tOff span'); if (b) b.textContent = 'Gespeichert';
     AP.toast('Tour offline gespeichert');
   };
 
@@ -262,7 +265,7 @@
       zMax = Math.min(16, z0 + 4); urls = count(zMax);
       while (urls.length > MAX_TILES && zMax > z0 + 1) urls = count(--zMax);
       const big = urls.length > MAX_TILES;
-      AP.$('#offInfo', wrap).innerHTML = big ? `<span style="color:#B91C1C">Zu gross, bitte näher hineinzoomen</span>` : `${AP.fmtNum(urls.length)} Kacheln · etwa ${mb(urls.length * 22000)} · Detail ${names[zMax] || 'grob'}`;
+      AP.$('#offInfo', wrap).innerHTML = big ? `<span style="color:#B91C1C">Zu gross, bitte näher hineinzoomen</span>` : `etwa ${mb(urls.length * 22000)}, Karte ${names[zMax] || 'grob'}`;
       AP.$('#offAreaGo', wrap).disabled = big;
     };
     let t0 = 0; const later = () => { clearTimeout(t0); t0 = setTimeout(calc, 120); };
@@ -297,7 +300,7 @@
       const near = (AP.data.sights || []).filter((x) => x.ll).reduce((acc, x) => (!acc || AP.dist(x.ll, ctr) < AP.dist(acc.ll, ctr) ? x : acc), null);
       const name = near && AP.dist(near.ll, ctr) < 15000 ? `Ausschnitt bei ${near.name}` : `Ausschnitt vom ${new Date().toLocaleDateString('de-CH')}`;
       await savePack({ id, kind: 'area', name, at: Date.now(), tiles: urls.length, bytes: res.bytes, bbox: bb, fail: res.fail }, { v: 1, urls, bbox: bb, at: Date.now() });
-      AP.$('#offAreaBox', wrap).innerHTML = `<div class="notice ok">${AP.ic('check')}<span>Gespeichert: ${AP.fmtNum(urls.length)} Kacheln, ${mb(res.bytes)}. Übersicht unter «Meine».</span></div>`;
+      AP.$('#offAreaBox', wrap).innerHTML = `<div class="notice ok">${AP.ic('check')}<span>Gespeichert (${mb(res.bytes)}). Du findest den Ausschnitt unter «Meine».</span></div>`;
       btn.remove();
       AP.toast('Ausschnitt offline gespeichert');
       setTimeout(() => close(), 2200);
@@ -326,30 +329,32 @@
     const pack = await readPack(id).catch(() => null);
     if (!pack?.urls?.length) return;
     const ctl = new AbortController(); job = ctl;
-    AP.toast('Fehlende Kacheln werden geladen …', 5000);
+    AP.toast('Der Rest der Karte wird geladen …', 5000);
     try {
       const res = await download(pack.urls, () => {}, ctl.signal);
       const list = idx(), e = list.find((x) => x.id === id);
       if (e) { e.fail = res.fail; e.bytes = res.bytes; setIdx(list); }
-      AP.toast(res.fail ? `${AP.fmtNum(res.fail)} Kacheln weiterhin nicht erreichbar` : 'Offline-Paket ist jetzt vollständig');
+      AP.toast(res.fail ? 'Ein Teil der Karte ist weiterhin nicht erreichbar' : 'Jetzt ist alles gespeichert');
     } catch (e) {
       AP.toast(e?.space ? 'Zu wenig Speicher auf dem Gerät' : 'Nachladen hat nicht geklappt');
     } finally { job = null; AP.emit('offline', null); }
   };
 
   // ---------- Übersicht unter «Meine» ----------
-  O.listHtml = () => {
+  O.listHtml = () => (AP.swFail ? `<div class="notice warn" style="margin-bottom:10px">${AP.ic('alert')}<span><b>Offline-Start nicht möglich.</b> Der Browser erlaubt das Speichern der App nicht (zum Beispiel im privaten Modus). Ohne Netz öffnet sie sich dann vielleicht nicht.</span></div>` : '') + listInner();
+  // Eine Zeile für «Meine»: wie viele Pakete, wie gross
+  O.sumTxt = () => { const l = idx(); return AP.swFail ? 'Auf diesem Gerät nicht möglich' : l.length ? `${l.length} ${l.length === 1 ? 'Paket' : 'Pakete'}, ${mb(l.reduce((a, e) => a + (e.bytes || 0), 0))}` : 'Noch nichts für unterwegs ohne Netz'; };
+  const listInner = () => {
     const list = idx();
     const total = list.reduce((a, e) => a + (e.bytes || 0), 0);
-    return `<h3 id="offH">${AP.ic('dl')} Offline gespeichert</h3>
-      <div class="card" id="offList">
+    return `<div id="offList">
         ${list.length ? list.map((e) => `<div class="list-item">
             <div class="li-ic" style="background:#E8F1FB;color:#1D4ED8">${AP.ic(e.kind === 'tour' ? 'route' : 'map')}</div>
-            <button class="grow linkish" data-offopen="${AP.esc(e.id)}" style="text-align:left"><b>${AP.esc(e.name)}</b><small>${new Date(e.at).toLocaleDateString('de-CH')} · ${AP.fmtNum(e.tiles)} Kacheln · ${mb(e.bytes || 0)}${e.fail ? ` · <span style="color:#B45309">${AP.fmtNum(e.fail)} fehlen</span>` : ''}</small></button>
+            <button class="grow linkish" data-offopen="${AP.esc(e.id)}" style="text-align:left"><b>${AP.esc(e.name)}</b><small>${new Date(e.at).toLocaleDateString('de-CH')} · ${mb(e.bytes || 0)}${e.fail ? ' · <span style="color:#B45309">nicht vollständig</span>' : ''}</small></button>
             ${e.fail ? `<button class="btn sm ghost" data-offfix="${AP.esc(e.id)}">Nachladen</button>` : ''}
             <button class="icon-btn" data-offdel="${AP.esc(e.id)}" aria-label="${AP.esc(e.name)} offline löschen">${AP.ic('trash', 18)}</button></div>`).join('')
           + `<p class="muted" style="margin:8px 0 0">Zusammen ${mb(total)}. <span data-offquota></span></p>`
-          : `<p class="muted" style="margin:0">Noch nichts gespeichert. Auf einer Tour «Offline» antippen oder unter Karte «Diesen Ausschnitt offline speichern». Dann gehen Karte, Linie und Profil auch ohne Netz.</p>`}
+          : `<p class="muted" style="margin:0">In den Bergen fehlt oft das Netz. Tippe bei einer Tour auf «Offline» oder im Tab «Karte» auf «Diesen Ausschnitt offline speichern».</p>`}
       </div>`;
   };
   O.bindList = (el, again) => {
@@ -357,8 +362,8 @@
       // zweimal tippen: ein ganzes Paket neu zu laden kostet Zeit und Daten
       if (!b.dataset.sure) { b.dataset.sure = '1'; const h = b.innerHTML; b.classList.add('sure'); b.textContent = 'Löschen?'; setTimeout(() => { if (b.isConnected && !b.disabled) { delete b.dataset.sure; b.classList.remove('sure'); b.innerHTML = h; } }, 3500); return; }
       b.disabled = true;
-      await O.remove(b.dataset.offdel).catch(() => {});
-      AP.toast('Offline-Daten gelöscht');
+      const ok = await O.remove(b.dataset.offdel).then(() => true, () => false);
+      AP.toast(ok ? 'Offline-Daten gelöscht' : 'Löschen ging nicht. Bitte nochmals versuchen.');
       again && again();
     }));
     AP.$$('[data-offfix]', el).forEach((b) => (b.onclick = async () => { b.disabled = true; await O.fix(b.dataset.offfix); again && again(); }));

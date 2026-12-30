@@ -5,15 +5,46 @@
   const API = 'https://transport.opendata.ch/v1';
   const T = (AP.transit = {});
 
+  /* Alle Haltestellen der Schweiz liegen in der App (data/stops.json, amtliche Liste des BAV): [Name, Länge, Breite, Art, Nummer].
+     Damit geht die Suche sofort, auch ohne Netz und wenn der Fahrplan-Dienst nicht antwortet. Bahnhöfe stehen vor Bushaltestellen. */
+  const KIND = { train: 0, funi: 1, cable: 1, boat: 2, tram: 2, chair: 3, bus: 3 };
+  const plain = (s) => String(s || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, ' ').trim();
+  const uml = (s) => s.replace(/ue/g, 'u').replace(/ae/g, 'a').replace(/oe/g, 'o'); // «Zuerich» findet Zürich
+  let names = null;
+  const local = async (q) => {
+    await AP.map.loadStops();
+    const l = AP.map.stopList; names = names || l.map((a) => plain(a[0]));
+    const find = (k, f) => {
+      const hit = [];
+      names.forEach((n, i) => { const p = f(n), r = p === k ? 0 : p.startsWith(k + ' ') ? 1 : p.startsWith(k) ? 2 : (' ' + p).includes(' ' + k) ? 3 : -1; if (r >= 0) hit.push([r * 10 + (KIND[l[i][3]] ?? 3), n.length, i]); });
+      return hit.sort((a, b) => a[0] - b[0] || a[1] - b[1]);
+    };
+    const k = plain(q); if (k.length < 2) return [];
+    let h = find(k, (n) => n); if (!h.length) h = find(uml(k), uml);
+    return h.slice(0, 8).map(([, , i]) => ({ id: String(l[i][4]), name: l[i][0], ll: [l[i][1], l[i][2]], kind: l[i][3] }));
+  };
+  // Gleiche Form wie der Dienst, für die Suche, wenn er nicht antwortet
+  const ICON = { train: 'train', funi: 'funicular', cable: 'cableway', chair: 'cableway', boat: 'ship', tram: 'tram' };
+  T.localStations = async (q) => (await local(q)).map((s) => ({ id: s.id, name: s.name, icon: ICON[s.kind] || 'bus', coordinate: { x: s.ll[1], y: s.ll[0] } }));
   T.search = async (q) => {
     if (!q || q.length < 2) return [];
-    const d = await AP.fetchJSON(`${API}/locations?type=station&query=${encodeURIComponent(q)}`, { ttl: 864e5 });
+    const l = await local(q).catch(() => []); if (l.length) return l;
+    const d = await AP.fetchJSON(`${API}/locations?type=station&query=${encodeURIComponent(q)}`, { ttl: 864e5, timeout: 7000 });
     return (d.stations || []).filter((s) => s.id && s.coordinate?.x).slice(0, 8).map((s) => ({ id: s.id, name: s.name, ll: [s.coordinate.y, s.coordinate.x] }));
   };
   T.nearest = async (ll) => {
-    const d = await AP.fetchJSON(`${API}/locations?x=${ll[1]}&y=${ll[0]}&type=station`, { ttl: 864e5 });
-    const s = (d.stations || []).find((x) => x.id && x.coordinate?.x);
-    return s ? { id: s.id, name: s.name, ll: [s.coordinate.y, s.coordinate.x] } : null;
+    try {
+      const d = await AP.fetchJSON(`${API}/locations?x=${ll[1]}&y=${ll[0]}&type=station`, { ttl: 864e5, timeout: 7000 });
+      const s = (d.stations || []).find((x) => x.id && x.coordinate?.x);
+      return s ? { id: s.id, name: s.name, ll: [s.coordinate.y, s.coordinate.x] } : null;
+    } catch (e) {
+      // Ohne Dienst: die nächste Haltestelle aus der Liste, ohne Sessellifte
+      await AP.map.loadStops();
+      let b = null, m = 5000;
+      for (const a of AP.map.stopList) { if (a[3] === 'chair' || Math.abs(a[2] - ll[1]) > 0.05) continue; const x = AP.dist(ll, [a[1], a[2]]); if (x < m) { m = x; b = a; } }
+      if (!b) throw e;
+      return { id: String(b[4]), name: b[0], ll: [b[1], b[2]] };
+    }
   };
 
   // 3.64: Haltestelle zum Startort. Nur Namen, die auch wirklich dort liegen (Bürglen UR ist nicht Bürglen TG), sonst die nächste.
@@ -78,12 +109,75 @@
     return l.filter((c) => { const x = String(c.dep || '').slice(0, 16); return x >= date + 'T03:00' && x < nx + 'T02:30'; }).sort((a, b) => (a.dep < b.dep ? -1 : 1));
   };
 
-  T.connections = async (from, to, { date, time, arrival = false, limit = 4 } = {}) => {
+  /* Wäre man mit der üblichen Abfahrt erst nach der letzten Rückfahrt zurück, gilt die späteste Hinfahrt, mit der es reicht.
+     Zu Fuss nie im Dunkeln und nie vor halb fünf aus dem Haus. null = es gibt keine */
+  T.sooner = async (t, fromId, date, last) => {
+    const D = AP.dayplan, H = 36e5, wIn = AP.data.inn(t, false) * 6e4, day0 = +new Date(date + 'T00:00');
+    const by = +new Date(last.dep) - (D.walk(t) + AP.data.out(t, false) + D.GAP + 5) * 6e4 - wIn, light = t.kind === 'skitour' ? day0 + 6.5 * H : +D.sun(date).rise - 0.5 * H;
+    if (by + wIn < light || by < Date.now()) return null;
+    const cs = await T.connections(fromId, t.ss.id, { date, time: AP.fmtTime(new Date(by)), arrival: true, limit: 4 });
+    return cs.filter((c) => +new Date(c.dep) >= Math.max(day0 + 4.5 * H, Date.now()) && +new Date(c.arr) <= by && +new Date(c.arr) + wIn >= light).sort((a, b) => (a.dep < b.dep ? 1 : -1))[0] || null;
+  };
+
+  // Eine Anfrage an den Fahrplan. Antwortet er mit einem Fehler (zum Beispiel: Tag noch nicht geladen), ist das kein «fährt nicht»
+  const ask = async (from, to, { date, time, arrival, limit }) => {
     const q = new URLSearchParams({ from, to, limit: String(Math.min(16, limit + 2)) });
     if (date) q.set('date', date);
     if (time) q.set('time', time);
     if (arrival) q.set('isArrivalTime', '1');
-    const d = await AP.fetchJSON(`${API}/connections?${q}`, { ttl: 5 * 60e3, timeout: 20000 });
+    const d = await AP.fetchJSON(`${API}/connections?${q}`, { ttl: 5 * 60e3, timeout: 15000 });
+    if (!d.connections?.length && d.errors?.length) throw new Error('Fahrplan: ' + (d.errors[0]?.message || 'Fehler'));
+    if (d.from) known.add(String(from));
+    if (d.to) known.add(String(to));
+    return d;
+  };
+  /* Kennt der Fahrplan eine Haltestelle nicht, antwortet er leer und ohne Namen: Sie ist umbenannt, aufgehoben oder nur in der anderen
+     Jahreszeit bedient. Dann gilt die nächste bekannte im Umkreis von 700 m, zum Beispiel der Bahnhof statt der Bushaltestelle davor.
+     Liegt sie mehr als 150 m höher oder tiefer (Talstation statt Bergstation), gilt sie nicht. */
+  const known = new Set(), other = new Map(), BERN = '8507000', isId = (x) => /^\d{7}$/.test(String(x));
+  const unknown = (d) => !d.connections?.length && !d.from && !d.to;
+  T.ALT = 700;
+  const height = async (ll) => { const [e, n] = AP.toLV95(ll[0], ll[1]), d = await AP.fetchJSON(`https://api3.geo.admin.ch/rest/services/height?easting=${e.toFixed(1)}&northing=${n.toFixed(1)}&sr=2056`, { ttl: 864e5, timeout: 7000 }); if (!(+d.height > 0)) throw new Error('Höhe nicht bekannt'); return +d.height; };
+  const instead = (id, p) => {
+    id = String(id); if (!isId(id) || known.has(id)) return null;
+    if (!other.has(id)) {
+      const job = (async () => {
+        if (id === BERN || !unknown(await ask(id, BERN, { ...p, limit: 1 }))) return null;
+        await AP.map.loadStops(); const L = AP.map.stopList, me = L.find((a) => String(a[4]) === id); if (!me) return null;
+        const near = L.filter((a) => a !== me && Math.abs(a[2] - me[2]) < 0.008).map((a) => ({ id: String(a[4]), name: a[0], ll: [a[1], a[2]], m: AP.dist([me[1], me[2]], [a[1], a[2]]), lift: /cable|funi|chair/.test(a[3]) })).filter((a) => a.m <= T.ALT)
+          // Zug und Bus vor einer Bergbahn, dann die nächste
+          .sort((a, b) => a.lift - b.lift || a.m - b.m).slice(0, 5);
+        let h0 = null;
+        for (const a of near) {
+          if (!known.has(a.id) && unknown(await ask(a.id, BERN, { ...p, limit: 1 }))) continue;
+          // Ohne Höhe nur, was gleich daneben liegt
+          const up = await Promise.all([h0 ??= await height([me[1], me[2]]), height(a.ll)]).then(([x, y]) => Math.abs(x - y)).catch(() => (a.m < 150 ? 0 : Infinity));
+          if (up <= 150) return { ...a, walk: T.walkMin(a.m) + Math.round(up / 5) };
+        }
+        return null;
+      })();
+      // Ein Ausfall wird nicht gemerkt
+      job.catch(() => other.delete(id)); other.set(id, job);
+    }
+    return other.get(id);
+  };
+  // Die Touren ab dieser Haltestelle nehmen die andere, samt dem etwas längeren Fussweg
+  const useInstead = (id, a) => (AP.data.tours || []).forEach((t) => {
+    for (const [k, p, w] of [['ss', 's', ['w', 'r']], ['es', 'e', ['e']]]) {
+      const s = t[k]; if (!s || String(s.id) !== String(id)) continue;
+      const d = Math.round(AP.dist(t[p] || t.s, a.ll)), z = { ...t.z }; t[k] = { id: a.id, name: a.name, ll: a.ll, d };
+      // Feste Minuten für den Fussweg werden länger. Geht es dabei bergauf, genügt die Luftlinie nicht
+      w.forEach((x) => { if (z[x] != null) z[x] += a.walk; else if (a.walk > T.walkMin(d) + 5) z[x] = a.walk; }); if (Object.keys(z).length) t.z = z;
+    }
+  });
+  T.connections = async (from, to, { date, time, arrival = false, limit = 4 } = {}) => {
+    const p = { date, time, arrival, limit };
+    let d = await ask(from, to, p);
+    if (unknown(d)) {
+      const [b, a] = [await instead(to, p), await instead(from, p)];
+      if (a) useInstead(from, a); if (b) useInstead(to, b);
+      if (a || b) d = await ask(a?.id || from, b?.id || to, p);
+    }
     // Bergbahnen kommen oft ohne Kategorie. Erst mit der Haltestellen-Liste ist klar, dass es eine Bahn mit eigenem Preis ist.
     if (!AP.map.stopKinds && (d.connections || []).some((c) => (c.sections || []).some((x) => x.journey && !x.journey.category))) await AP.map.loadStops?.().catch(() => {});
     const all = (d.connections || []).map(T.summarize);

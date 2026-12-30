@@ -95,9 +95,11 @@
   const lines = new Map();
   const keepRoute = (c) => { if (!c?.t || !(c.coords?.length > 1)) return null; const k = { t: c.t, coords: c.coords }; lines.set(c.t.key, k); if (lines.size > 12) lines.delete(lines.keys().next().value); return k; };
   A.dropRoute = () => {
-    const k = A.kept; if (!k) return;
-    A.kept = null; AP.map.clearRoute?.(); AP.emit('kept');
-    AP.toast('Route von der Karte genommen. Antippen holt sie zurück.', 5000, () => { if (A.kept || A.view === 'tour') return; A.kept = k; if (STAY.includes(A.view)) AP.map.showRoute(k.coords, k.t, { keep: true }); AP.emit('kept'); });
+    const k = A.kept; if (!k && !AP.tour?.cur) return;
+    A.kept = null; if (AP.tour) AP.tour.cur = null;
+    if (AP.discover?._saved) AP.discover._saved.hlKey = null;
+    AP.map.clearRoute?.(); AP.map.hlTour?.(null); AP.emit('kept');
+    if (k) AP.toast('Route entfernt. Antippen holt sie zurück.', 4500, () => { if (A.kept || A.view === 'tour') return; A.kept = k; if (STAY.includes(A.view)) AP.map.showRoute(k.coords, k.t, { keep: true }); AP.emit('kept'); });
   };
   const STAY = ['map', 'weather', 'avalanche', 'radar', 'webcams', 'place', 'station'];
   // Stelle in der Seite wiederfinden, auch wenn der Inhalt erst nach und nach erscheint; eigenes Scrollen hat Vorrang
@@ -124,7 +126,12 @@
       el.innerHTML = `<p class="muted" style="padding:18px 4px">${AP.ic('clock', 16)} Lade …</p>`;
       prepare(view, params).then((ok) => {
         if (my !== goTok) return;
-        if (!ok) { AP.toast(view === 'tour' ? 'Diese Tour gibt es nicht mehr.' : view === 'station' ? 'Haltestelle nicht gefunden.' : 'Ort nicht gefunden.'); return A.go('discover', {}, { replace: true }); }
+        if (!ok) {
+          AP.toast(view === 'station' ? 'Haltestelle nicht gefunden.' : view === 'place' ? 'Ort nicht gefunden.'
+            : !AP.data.unloaded(params.key) ? 'Diese Tour gibt es nicht mehr. Hier findest du andere.'
+              : `${navigator.onLine === false ? 'Kein Netz, und diese Tour ist nicht gespeichert.' : 'Diese Tour lädt gerade nicht.'} Versuch es später nochmals.`, 4500);
+          return A.go('discover', {}, { replace: true });
+        }
         A.go(view, params, opts);
       });
       return;
@@ -135,14 +142,13 @@
     // Ort, Haltestelle oder Tour öffnen: Karte fliegt hin. Wieder weg (egal wie): zurück dahin, wo man vorher war.
     const DETAIL = ['place', 'station', 'tour'];
     let backHome = null, homeCam = null, flyBack = null;
-    const fromDetail = DETAIL.includes(A.view) && !DETAIL.includes(view);
     if (!DETAIL.includes(A.view) && DETAIL.includes(view)) {
       const g = AP.map?.gl;
       A.home = { view: A.view, cam: g && !AP.map.noGL && g.getCenter ? { center: g.getCenter().toArray(), zoom: g.getZoom(), pitch: g.getPitch(), bearing: g.getBearing() } : null };
     } else if (DETAIL.includes(A.view) && !DETAIL.includes(view)) {
-      if (A.home && !opts.restoreCam && !params.ll && !['plan', 'ai', 'mytour', 'more'].includes(view)) { homeCam = A.home.cam; if (A.home.view === view) backHome = view; }
-      // 3.57: egal wie man die Tour/den Ort verlässt (Zurück-Knopf, Handy-Zurück, Wischen, Tab): sanft zurückfliegen
-      if (!params.ll && !['plan', 'ai', 'mytour', 'more'].includes(view)) flyBack = opts.restoreCam || (A.home && A.home.cam) || null;
+      if (!opts.stayCam && A.home && !opts.restoreCam && !params.ll && !['plan', 'ai', 'mytour', 'more'].includes(view)) { homeCam = A.home.cam; if (A.home.view === view) backHome = view; }
+      // 3.57: egal wie man die Tour/den Ort verlässt (Zurück-Knopf, Handy-Zurück, Wischen, Tab): sanft zurückfliegen (ausser explizit stayCam)
+      if (!opts.stayCam && !params.ll && !['plan', 'ai', 'mytour', 'more'].includes(view)) flyBack = opts.restoreCam || (A.home && A.home.cam) || null;
       A.home = null;
     }
     // Beim Verlassen von Entdecken Scroll-Position & Kartenkamera merken
@@ -165,10 +171,11 @@
     A.tab = tab;
     AP.$$('.tabbar [data-tab]').forEach((b) => { const on = view !== 'ai' && b.dataset.tab === A.tab; b.classList.toggle('active', on); if (on) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current'); });
     A.syncLens?.(true);
-    // Von der Tour in einen anderen Bereich: die Route bleibt liegen, bis man sie wegtippt oder eine andere Tour öffnet.
-    // Auf Entdecken, beim Planen und in der KI ist sie nur ausgeblendet. Mit Zurück gilt der Stand von damals.
-    if (view === 'tour') A.kept = null;
-    else {
+    // 3.91: Beim Zurückgehen zu Entdecken bleibt keine alte Route auf der Karte kleben; nur beim direkten Wechsel von Tour -> Karte/Wetter bleibt sie (mit × entfernbar).
+    if (view === 'tour' || view === 'discover') {
+      A.kept = null;
+      if (view === 'discover') AP.map.clearRoute?.();
+    } else {
       if (opts.fromHistory) A.kept = opts.back ? lines.get(opts.back.kept) || null : A.kept || null;
       else if (fromView === 'tour' && AP.tour?.cur) A.kept = keepRoute(AP.tour.cur) || A.kept || null;
       else if (fromView === 'mytour' && !A.kept) A.kept = keepRoute(AP.mytour.line?.());
@@ -187,24 +194,26 @@
     if (view !== 'avalanche' && AP.avalanche.auto) { AP.avalanche.auto = false; if (AP.avalanche.mapOn) AP.avalanche.toggleMap(false); }
     if (view !== 'webcams' && AP.webcams.auto) { AP.webcams.auto = false; if (AP.webcams.on) AP.webcams.toggle(false); }
     const el = AP.$('#view');
-    el.innerHTML = '';
+    if (!AP.$('.boot', el)) el.innerHTML = ''; // beim Start bleibt «Die App wird geladen» stehen, bis die Seite da ist
     const isRestore = !!(view === 'discover' && AP.discover.canResume?.());
     if (isRestore && flyBack && !opts.restoreCam) flyBack = AP.discover._saved.cam || flyBack;
     if (AP.wide()) { const f = !!opts.back?.free; if (document.body.classList.contains('map-free') !== f) { document.body.classList.toggle('map-free', f); setTimeout(() => AP.map.gl?.resize?.(), 240); } }
     if (!isRestore) AP.panel.scrollTop();
     const old = opts.back && !opts.back.wide && opts.back.snap;
+    // Auf dem Handy: Blatt halb offen (v.snap = 'half'), damit Karte + gefilterte Routen oben und Liste/Details unten gleichzeitig sichtbar sind
     const snap = AP.wide() ? 'full' : old && (old !== 'hidden' || view === 'map') ? old : v.snap;
-    if (AP.panel.get() !== snap && !(view === 'tour' && !old && AP.panel.get() === 'full')) AP.panel.set(snap);
+    if (AP.panel.get() !== snap) AP.panel.set(snap);
     // Sanfter Übergang zwischen den Seiten
     el.classList.remove('enter'); void el.offsetWidth; el.classList.add('enter');
     // Nie ein leeres Blatt stehen lassen: Fehler beim Aufbau abfangen
     const fail = (e) => { console.error(e); if (my === goTok && !el.textContent.trim()) el.innerHTML = `<button class="back" data-go="discover">${AP.ic('back', 18)} Zurück</button><p class="muted">Diese Seite konnte nicht geladen werden.</p>`; };
     try { const r = v.render(el, isRestore ? { ...params, restore: true } : params); if (r && r.catch) r.catch(fail); } catch (e) { fail(e); }
+    if (fromView && fromView !== view) toTitle(my);
     // 3.64: War vorher die ganze Schweiz im Bild (Wetter), passt diese Kamera nicht zu einem Blatt mit anderer Höhe:
     // dann neu einpassen, sonst liegt das Land unter dem Blatt und man sieht nur dunkle Fläche.
     const wide = (z) => z != null && z < (AP.map.minZ || 6) + 1;
     // Die Route liegt noch auf der Karte: dort bleiben, nicht zur Landesübersicht fliegen
-    const keepCam = !!A.kept && !opts.restoreCam && ['tour', 'weather', 'discover', 'mytour'].includes(fromView) && ['map', 'radar', 'webcams', 'avalanche'].includes(view) && !params.ll;
+    const keepCam = !!A.kept && !opts.restoreCam && ['tour', 'weather', 'discover', 'mytour'].includes(fromView) && ['map', 'radar', 'webcams'].includes(view) && !params.ll;
     if (keepCam) { flyBack = homeCam = null; A.camHandled = Date.now(); setTimeout(() => { if (A.view === view && A.kept) AP.map.fit(A.kept.coords); }, fromView === 'tour' ? 380 : 120); }
     else if ((flyBack && wide(flyBack.zoom)) || (!flyBack && homeCam && wide(homeCam.zoom))) { flyBack = homeCam = null; A.camHandled = Date.now(); AP.map.showCH(900); }
     else if (['map', 'radar', 'mytour'].includes(view) && !flyBack && !homeCam && !opts.restoreCam && AP.map.gl?.getZoom && !AP.map.noGL && wide(AP.map.gl.getZoom())) AP.map.showCH(600);
@@ -224,8 +233,29 @@
     if (opts.fromBack && view === 'map') (opts.back?.lay || []).forEach((k) => { if (AP[k] && !AP[k].on) AP[k].toggle(true); });
   };
 
+  /* Vorlesefunktion und Tastatur: Nach dem Wechsel steht der Fokus auf dem Titel der neuen Seite.
+     Wer schon selber weitergegangen ist (Suchfeld, Knopf auf der neuen Seite), wird nicht gestört. */
+  const toTitle = (my, n = 0) => setTimeout(() => {
+    const a = document.activeElement; if (my !== goTok || !AP.$('#modal').classList.contains('hidden') || (a && a !== document.body && !a.closest('.tabbar'))) return;
+    const h = AP.$('#view h1, #view h2, #view h3'); if (!h) { if (n < 4) toTitle(my, n + 1); return; }
+    h.tabIndex = -1; h.focus({ preventScroll: true });
+  }, n ? 400 : 90);
+
   function init() {
     AP.hydrateIcons();
+    AP.$('#skip').onclick = (e) => { e.preventDefault(); AP.$('#view').focus(); };
+    // Auswahl-Knöpfe sagen der Vorlesefunktion, ob sie gewählt sind (gleich wie die Farbe)
+    {
+      const v = AP.$('#view'), PICK = 'button.day-card, button.f-pill, button.mp-btn, button.km-pill:not(.sm), button.chip.sm, .seg button, button.wh-d';
+      let t = 0; const mark = () => AP.$$(PICK, v).forEach((b) => { const on = String(b.classList.contains('on')); if (b.getAttribute('aria-pressed') !== on) b.setAttribute('aria-pressed', on); }), soon = () => { clearTimeout(t); t = setTimeout(mark, 250); };
+      new MutationObserver(soon).observe(v, { childList: true, subtree: true }); v.addEventListener('click', soon, true);
+    }
+    // Zeichnet sich die Seite nach einem Tipp neu, kommt der Fokus zurück auf den gleichen Knopf, sonst auf den Titel
+    AP.$('#view').addEventListener('click', (e) => {
+      const b = e.target.closest('button, a, summary'); if (!b) return;
+      const sig = (x) => x.id || x.getAttribute('aria-label') || x.textContent.trim().slice(0, 40), id = sig(b), view = A.view, lost = () => !b.isConnected && A.view === view && document.activeElement === document.body;
+      [80, 400, 1300].forEach((ms) => setTimeout(() => { if (!lost()) return; const n = AP.$$('#view button, #view a, #view summary').find((x) => sig(x) === id && x.getClientRects().length); if (n) n.focus({ preventScroll: true }); else if (ms > 1000) toTitle(goTok); }, ms));
+    }, true);
     AP.settings.season = AP.settings.season; // Klassen setzen
     // 3.59: jeder Startschritt einzeln abgesichert, damit ein Fehler (z. B. kein WebGL) nicht die ganze App lahmlegt
     const safe = (name, fn) => { try { fn(); } catch (e) { console.error('Start: ' + name, e); } };
@@ -235,7 +265,7 @@
     safe('setup', () => AP.setup.init());
     AP.$('#sbAi').innerHTML = AP.ic('spark', 20);
     AP.$('#sbAi').onclick = () => AP.ai.open();
-    AP.$('#myTourDot').classList.toggle('hidden', !AP.mytour.get());
+    AP.mytour.dot();
     // Gleitende + per Finger verschiebbare Liquid-Glass-Linse im unteren Balken (iOS 26 / Wizz Stil)
     {
       const tb = AP.$('#tabbar');
@@ -260,24 +290,32 @@
             glideT = setTimeout(() => lens.classList.remove('gliding'), 260);
           }
         };
-        // Finger-Schieben über den unteren Balken (wie Wizz / iOS 26): Linse folgt live dem Finger!
-        let drag = null;
-        const tabAt = (clientX) => {
-          const r = tb.getBoundingClientRect();
-          const x = clientX - r.left;
-          let best = tabs[0], bd = 1e9;
-          for (const b of tabs) {
-            const cx = b.offsetLeft + b.offsetWidth / 2;
-            const d = Math.abs(x - cx);
-            if (d < bd) { bd = d; best = b; }
+        // Finger-Schieben über den unteren Balken (wie Wizz / iOS 26): Geometrie einmal cachen, 0 Reflows pro Frame!
+        let drag = null, lensRaf = 0, pendingX = 0;
+        const tabAtCached = (clientX, geo) => {
+          const x = clientX - geo.rectLeft;
+          let best = geo.items[0].b, bd = 1e9;
+          for (const it of geo.items) {
+            const d = Math.abs(x - it.cx);
+            if (d < bd) { bd = d; best = it.b; }
           }
           return best;
         };
         tb.addEventListener('pointerdown', (e) => {
           if (e.target.closest('#sosBtn')) return;
           const b = e.target.closest('button[data-tab]');
-          if (!b) return;
-          drag = { id: e.pointerId, x0: e.clientX, moved: false, cur: b };
+          if (!b || !tabs.length) return;
+          const r = tb.getBoundingClientRect();
+          const last = tabs[tabs.length - 1];
+          const w = Math.max(52, last.offsetWidth - 6);
+          const geo = {
+            rectLeft: r.left,
+            minX: tabs[0].offsetLeft + 4,
+            maxX: last.offsetLeft + last.offsetWidth - w - 4,
+            w,
+            items: tabs.map((t) => ({ b: t, cx: t.offsetLeft + t.offsetWidth / 2 }))
+          };
+          drag = { id: e.pointerId, x0: e.clientX, moved: false, cur: b, geo };
         });
         tb.addEventListener('pointermove', (e) => {
           if (!drag || e.pointerId !== drag.id) return;
@@ -288,24 +326,28 @@
             tabs.forEach((b) => b.classList.toggle('hover-drag', b === drag.cur));
           }
           if (!drag.moved) return;
-          const r = tb.getBoundingClientRect();
-          const minX = tabs[0].offsetLeft + 4;
-          const last = tabs[tabs.length - 1];
-          const w = Math.max(52, last.offsetWidth - 6);
-          const maxX = last.offsetLeft + last.offsetWidth - w - 4;
-          const lx = Math.max(minX, Math.min(maxX, e.clientX - r.left - w / 2));
-          lens.style.opacity = '1';
-          lens.style.setProperty('--lx', lx.toFixed(1) + 'px');
-          lens.style.setProperty('--lw', w + 'px');
-          const hit = tabAt(e.clientX);
-          if (hit && hit !== drag.cur) {
-            drag.cur = hit;
-            AP.haptic(4);
-            tabs.forEach((b) => b.classList.toggle('hover-drag', b === hit));
+          pendingX = e.clientX;
+          if (!lensRaf) {
+            lensRaf = requestAnimationFrame(() => {
+              lensRaf = 0;
+              if (!drag || !drag.moved) return;
+              const { rectLeft, minX, maxX, w } = drag.geo;
+              const lx = Math.max(minX, Math.min(maxX, pendingX - rectLeft - w / 2));
+              lens.style.opacity = '1';
+              lens.style.setProperty('--lx', lx.toFixed(1) + 'px');
+              lens.style.setProperty('--lw', w + 'px');
+              const hit = tabAtCached(pendingX, drag.geo);
+              if (hit && hit !== drag.cur) {
+                drag.cur = hit;
+                AP.haptic(4);
+                tabs.forEach((b) => b.classList.toggle('hover-drag', b === hit));
+              }
+            });
           }
         });
         const endDrag = (e) => {
           if (!drag || (e.pointerId != null && e.pointerId !== drag.id)) return;
+          if (lensRaf) { cancelAnimationFrame(lensRaf); lensRaf = 0; }
           const d = drag; drag = null;
           lens.classList.remove('dragging');
           tabs.forEach((b) => b.classList.remove('hover-drag'));
@@ -383,24 +425,24 @@
       const M = AP.map; if (!M) return;
       const items = [];
       if (A.kept && [...STAY, 'discover'].includes(A.view)) items.push(['route', AP.esc(A.kept.t.name), A.dropRoute]);
+      if (M.noPic) items.push(['pic', navigator.onLine === false ? 'Kein Netz, Kartenbild fehlt' : 'Kartenbild fehlt', M.picAgain]);
       if (M.is3d) items.push(['3d', '3D', () => M.set3d(false)]);
-      if (AP.snow?.on && !document.querySelector('.map-leg')) items.push(['snow', 'Schnee live', () => AP.snow.toggle(false)]);
       if (AP.webcams?.on) items.push(['cams', 'Webcams', () => AP.webcams.toggle(false)]);
-      if (M.overlays?.pistes) items.push(['pistes', 'Bahnen & Pisten', () => { M.overlays.pistes = false; AP.store.set('overlays6', M.overlays); M.applyOverlays(); }]);
+      if (M.overlays?.pistes) items.push(['pistes', 'Pistenplan', () => { M.overlays.pistes = false; AP.store.set('overlays6', M.overlays); M.applyOverlays(); }]);
       if (M.overlays?.slope) items.push(['slope', 'Steile Hänge', () => { M.overlays.slope = false; AP.store.set('overlays6', M.overlays); M.applyOverlays(); }]);
       if (M.overlays?.wrz) items.push(['wrz', 'Wildruhezonen', () => { M.overlays.wrz = false; AP.store.set('overlays6', M.overlays); M.applyOverlays(); }]);
       if (AP.avalanche?.mapOn) items.push(['ava', 'Lawinen', () => AP.avalanche.toggleMap(false)]);
-      if (M.showAll && A.view === 'map') items.push(['tours', 'Alle Touren', () => { M.showAll = false; M.showTours([]); renderActivePills(); }]);
+      if (M.showAll && A.view === 'map') items.push(['tours', 'Touren', () => { M.showAll = false; M.showTours([]); renderActivePills(); AP.emit('overlays'); }]);
       // 3.59: bei «Alle Touren» kleine Legende, damit klar ist, welche Farbe was heisst
       const tl = M.showAll && A.view === 'map' ? `<div class="tour-leg" role="note"><span><i style="background:#0891B2"></i>leicht</span><span><i style="background:#7C3AED"></i>mittel</span><span><i style="background:#DB2777"></i>anstrengend</span><span><i style="background:#1F2937"></i>sehr</span><em>${M.mobile ? 'Linie antippen' : 'Maus auf Linie'} = Name</em></div>` : '';
-      pillBox.innerHTML = items.map(([id, lbl]) => `<button type="button" class="act-pill" data-ap="${id}"><i></i><span>${lbl}</span><b>×</b></button>`).join('') + tl;
+      pillBox.innerHTML = items.map(([id, lbl]) => `<button type="button" class="act-pill" data-ap="${id}"><i></i><span>${lbl}</span>${id === 'pic' ? '<em>Nochmals</em>' : '<b>×</b>'}</button>`).join('') + tl;
       pillBox.classList.toggle('hidden', !items.length);
       // Die liegen gebliebene Route: Name führt zurück zur Tour, nur das Kreuz nimmt sie weg
       const rp = pillBox.querySelector('[data-ap="route"]');
       if (rp) { rp.classList.add('route'); rp.title = 'Zurück zur Tour'; }
       items.forEach(([id, , fn]) => { const b = pillBox.querySelector(`[data-ap="${id}"]`); if (b) b.onclick = (e) => { AP.haptic(5); if (id === 'route' && !e.target.closest('b')) return AP.tour.open(A.kept.t.key); fn(); renderActivePills(); }; });
     };
-    ['3d', 'overlays', 'snow', 'snow:off', 'fog', 'clouds', 'webcams', 'avalanche', 'view', 'kept'].forEach((ev) => AP.on(ev, () => setTimeout(renderActivePills, 30)));
+    ['3d', 'overlays', 'snow', 'snow:off', 'fog', 'clouds', 'webcams', 'avalanche', 'view', 'kept', 'mappic'].forEach((ev) => AP.on(ev, () => setTimeout(renderActivePills, 30)));
     setTimeout(renderActivePills, 600);
     AP.on('season', (v) => {
       // Winter-Ebenen nicht in den Sommer mitnehmen
@@ -421,7 +463,7 @@
     // Neu geladen (auch nach einem Update): gleicher Schritt im Verlauf, gleiche Stelle, gleiche Karte
     const hs = history.state, again = hs?.view === start[0] && hs.id ? hs : null;
     try { A.snaps = JSON.parse(sessionStorage.getItem('ap_steps') || '{}') || {}; } catch { A.snaps = {}; }
-    const back0 = again && A.snaps[again.id];
+    const snap0 = again && A.snaps[again.id], back0 = snap0 && Date.now() - snap0.at < 30 * 60e3 ? snap0 : null; // nach einer halben Stunde wieder von oben
     A.eid = again?.id || newId();
     history.replaceState({ view: start[0], params: again ? again.params : start[1], tab: again?.tab || VIEWS[start[0]]?.tab || 'discover', n: again?.n || 0, id: A.eid }, '', location.hash || '#discover');
     const saveSteps = () => { keepSnap(); try { sessionStorage.setItem('ap_steps', JSON.stringify(A.snaps)); } catch {} };
@@ -430,7 +472,10 @@
     A.go(start[0], again ? again.params : start[1], { fromHistory: true, id: A.eid, tab: again?.tab || VIEWS[start[0]]?.tab || 'discover', ...(back0 ? { back: back0, fromBack: true, restoreCam: back0.cam, restoreScroll: back0.scroll } : {}) });
     // Noch kein Startort: die ganze Schweiz im freien Teil der Karte zeigen (neben oder über dem Blatt)
     if (!AP.home() && ['discover', 'map'].includes(start[0])) AP.map.showCH?.(0);
-    if (AP.setup.needed()) setTimeout(() => { if (!document.querySelector('#modal:not(.hidden)')) AP.setup.open(); }, 700);
+    // Wer über einen geteilten Link kommt, sieht zuerst die Tour oder den Ort. Die Fragen kommen erst, wenn man selber sucht.
+    // Steht unten gerade eine Meldung («Diese Tour gibt es nicht mehr»), warten die Fragen, bis man sie gelesen hat.
+    const ask = () => setTimeout(() => { if (!AP.$('#toast').classList.contains('hidden')) return ask(); if (AP.setup.needed() && !document.querySelector('#modal:not(.hidden)')) AP.setup.open(); }, 700);
+    if (AP.setup.needed()) { if (['tour', 'place', 'station'].includes(start[0])) { let once = false; AP.on('view', (v) => { if (once || v !== 'discover') return; once = true; ask(); }); } else ask(); }
     // Handy drehen: Blatt und Seitenleiste wechseln, die Karte passt sich dem neuen Platz an
     let wide0 = AP.wide(), layT = 0;
     window.addEventListener('resize', () => {
@@ -443,25 +488,59 @@
         const g = AP.map.gl; if (!g?.getZoom || AP.map.noGL) return;
         g.resize();
         if (A.view === 'tour' && AP.tour.cur?.coords) AP.map.fit(AP.tour.cur.coords);
+        else if (A.view === 'discover') AP.discover.refit();
         else if (g.getZoom() < (AP.map.minZ || 6) + 1) AP.map.showCH(400);
       }, 450);
     }, { passive: true });
     AP.on('panel', (snap) => { if (A.view === 'tour' && snap !== 'full' && AP.tour.cur?.coords) AP.map.fit(AP.tour.cur.coords); });
+    // Tastatur offen: das Feld rückt nach oben und der Startknopf macht den Vorschlägen Platz. Der Notruf bleibt stehen.
+    {
+      const vv = window.visualViewport, H = () => (vv ? vv.height * vv.scale : innerHeight);
+      const field = () => { const e = document.activeElement; return e?.matches?.('input:not([type=range]):not([type=checkbox]):not([type=radio]):not([type=file]), textarea') ? e : null; };
+      let full = H(), on = false;
+      const chk = () => {
+        const f = field(); if (!f) full = H(); // Höhe ohne Tastatur merken, auch nach dem Drehen
+        const now = !!f && H() < full - 120; if (now === on) return; on = now;
+        document.body.classList.toggle('kb', on);
+        if (on && !f.closest('.ai-input, .searchbar')) requestAnimationFrame(() => (f.closest('.ask-in-box, .su-in') || f).scrollIntoView({ block: 'start' }));
+      };
+      (vv || window).addEventListener('resize', chk, { passive: true });
+      addEventListener('focusin', chk); addEventListener('focusout', () => setTimeout(chk, 60));
+    }
 
     // https oder localhost/127.0.0.1 (sicherer Kontext): Offline-Speicher und schneller Start
     if ('serviceWorker' in navigator && window.isSecureContext && /^https?:$/.test(location.protocol) && !AP.isApk) {
       // Neue Version im Hintergrund geladen: kurz nach dem Start gleich neu laden, später nur Hinweis zum Antippen
-      const t0 = Date.now(), had = !!navigator.serviceWorker.controller;
+      // Hat man schon etwas angetippt, lädt die Seite nicht von allein neu, sonst ist die Eingabe weg
+      const t0 = Date.now(), had = !!navigator.serviceWorker.controller; let busy = false;
+      ['pointerdown', 'keydown'].forEach((k) => window.addEventListener(k, () => { busy = true; }, { once: true, capture: true, passive: true }));
       navigator.serviceWorker.addEventListener('controllerchange', () => {
-        if (!had) return;
-        if (Date.now() - t0 < 6000 && !AP.mytour?.watch) return location.reload();
+        if (!had) return AP.data.recache();
+        if (!busy && Date.now() - t0 < 6000 && !AP.mytour?.watch) return location.reload();
         AP.toast('Neue Version bereit: hier tippen zum Laden', 9000, () => location.reload());
       });
-      navigator.serviceWorker.register('sw.js').catch(() => {});
+      // Bleibt die App tagelang offen, sucht sie beim Zurückkommen selber nach einer neuen Version (höchstens alle 6 Stunden)
+      let swr = null, chk = Date.now();
+      const reg = () => navigator.serviceWorker.register('sw.js').then((r) => { swr = r; }).catch(() => { AP.swFail = true; });
+      document.addEventListener('visibilitychange', () => { if (!document.hidden && swr && Date.now() - chk > 216e5) { chk = Date.now(); swr.update().catch(() => {}); } });
+      // Beim ersten Besuch kommt zuerst die App selber, dann füllt sich der Offline-Speicher. Sonst teilen sich beide das Netz.
+      if (had) reg(); else Promise.race([AP.data.ready.then(() => AP.data.season()).catch(() => {}), new Promise((r) => setTimeout(r, 20000))]).then(() => setTimeout(reg, 1500));
     }
   }
+  // Aufgeklapptes soll man sehen: Liegt der Inhalt unter dem Rand, rückt der Abschnitt nach oben
+  let opened = 0;
+  document.addEventListener('click', (e) => { if (e.target.closest?.('summary')) opened = Date.now(); }, true);
+  document.addEventListener('toggle', (e) => {
+    const d = e.target, sc = d.open && Date.now() - opened < 700 ? d.closest('#panelScroll') : null; if (!sc) return;
+    requestAnimationFrame(() => {
+      const bar = AP.$('#tabbar')?.getBoundingClientRect(), a = d.getBoundingClientRect(), top = sc.getBoundingClientRect().top;
+      const low = bar && bar.width > bar.height ? bar.top : window.innerHeight, over = a.bottom - low + 16;
+      if (over > 0) sc.scrollBy({ top: Math.min(over, a.top - top - 12), behavior: 'smooth' });
+    });
+  }, true);
   // Im Hintergrund keine Animationen (spart Akku)
   document.addEventListener('visibilitychange', () => { if (document.hidden) { AP.map?.stopOrbit?.(); AP.radar?.stop?.(); } });
+  if (AP.lost) return; // eine Datei fehlt: js/core.js zeigt, was zu tun ist
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init);
   else init();
 })();

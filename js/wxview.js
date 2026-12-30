@@ -29,8 +29,8 @@
   const dayList = (n = 7) => Array.from({ length: n }, (_, i) => { const d = new Date(); d.setHours(12, 0, 0, 0); d.setDate(d.getDate() + i); return { iso: AP.isoDate(d), lbl: i === 0 ? 'Heute' : i === 1 ? 'Morgen' : d.toLocaleDateString('de-CH', { weekday: 'short', day: 'numeric' }) }; });
   // Der in «Entdecken» gewählte Tag gilt auch hier, und umgekehrt
   const mapDay = () => { const L = dayList(), d = WV.day || (AP.discover?.date ? AP.isoDate(AP.discover.date()) : null); return (WV.day = L.find((x) => x.iso === d) ? d : L[0].iso); };
-  const dayChips = () => dayList().map((d) => `<button type="button" class="chip sm ${d.iso === mapDay() ? 'on' : ''}" data-wd="${d.iso}">${AP.where.dayPic(d.iso).icon || ''}<span>${d.lbl}</span></button>`).join('');
-  const dayCards = () => dayList().map((d) => { const dt = new Date(d.iso + 'T12:00'); return `<button type="button" class="day-card ${d.iso === mapDay() ? 'on' : ''} ${[0, 6].includes(dt.getDay()) ? 'we' : ''}" data-wd="${d.iso}"><em>${/Heute|Morgen/.test(d.lbl) ? d.lbl : dt.toLocaleDateString('de-CH', { weekday: 'short' }).replace('.', '')}</em><b>${dt.getDate()}</b><span class="dc-wx" title="${AP.where.dayPic(d.iso).title}">${AP.where.dayPic(d.iso).html}</span></button>`; }).join('');
+  const dayChips = () => dayList().map((d) => `<button type="button" class="chip sm ${d.iso === mapDay() ? 'on' : ''}" data-wd="${d.iso}">${AP.discover.dayPic(d.iso).icon || ''}<span>${d.lbl}</span></button>`).join('');
+  const dayCards = () => dayList().map((d) => { const dt = new Date(d.iso + 'T12:00'); return `<button type="button" class="day-card ${d.iso === mapDay() ? 'on' : ''} ${[0, 6].includes(dt.getDay()) ? 'we' : ''}" data-wd="${d.iso}"><em>${/Heute|Morgen/.test(d.lbl) ? d.lbl : dt.toLocaleDateString('de-CH', { weekday: 'short' }).replace('.', '')}</em><b>${dt.getDate()}</b><span class="dc-wx" title="${AP.discover.dayPic(d.iso).title}">${AP.discover.dayPic(d.iso).html}</span></button>`; }).join('');
   const bindDays = (root) => AP.$$('[data-wd]', root).forEach((b) => (b.onclick = () => {
     AP.haptic(5);
     WV.day = b.dataset.wd;
@@ -74,19 +74,13 @@
     const place = p.ll ? { ll: p.ll, name: p.name || 'Gewählter Ort' } : null;
     WV.cur = place;
     let ele = null;
+    const winterNow = AP.settings.season === 'winter', MO = AP.more;
+    const MAIN = ['radar', 'clouds', 'fog', winterNow ? 'snow' : 'cams'], MORE = [['Wettersymbole, Gebiete, ' + (winterNow ? 'Webcams' : 'Schneehöhe'), ['pins', ...(place ? [] : ['regs']), winterNow ? 'cams' : 'snow']]];
     const layersHtml = `
       <div class="label">Auf der Karte zeigen</div>
-      <div class="wx-tools-grid" id="wvLayers" style="margin-top:0">
-        <button class="wx-tool" data-go="radar"><span class="wt-ic">${AP.ic('radar', 20)}</span><b>Regenradar</b><small>Live & Prognose</small></button>
-        <label class="wx-tool ${AP.clouds?.on ? 'on' : ''}"><input type="checkbox" id="wvCloudsOn" ${AP.clouds?.on ? 'checked' : ''}><span class="wt-ic">${AP.ic('cloud', 20)}</span><b>Wolken</b><small>${AP.clouds?.on ? 'Auf Karte aktiv' : 'Bewölkung 48 h'}</small></label>
-        <label class="wx-tool ${AP.fog?.on ? 'on' : ''}"><input type="checkbox" id="wvFogOn" ${AP.fog?.on ? 'checked' : ''}><span class="wt-ic">${AP.ic('fog', 20)}</span><b>Nebel</b><small>${AP.fog?.on ? 'Auf Karte aktiv' : 'Wo er liegt'}</small></label>
-        <label class="wx-tool ${AP.snow?.on ? 'on' : ''}"><input type="checkbox" id="wvSnowOn" ${AP.snow?.on ? 'checked' : ''}><span class="wt-ic">${AP.ic('snow', 20)}</span><b>Schnee live</b><small>${AP.snow?.on ? 'Auf Karte aktiv' : 'Messstationen'}</small></label>
-        <label class="wx-tool ${AP.weather.pinPref() ? 'on' : ''}"><input type="checkbox" id="wvPinsOn" ${AP.weather.pinPref() ? 'checked' : ''}><span class="wt-ic">${AP.ic('sun', 20)}</span><b>Wetter-Symbole</b><small>${AP.weather.pinPref() ? 'Auf Karte sichtbar' : 'Ausgeblendet'}</small></label>
-        ${!place ? `<label class="wx-tool ${AP.store.get('wxReg', true) ? 'on' : ''}"><input type="checkbox" id="wvRegOn" ${AP.store.get('wxReg', true) ? 'checked' : ''}><span class="wt-ic">${AP.ic('map', 20)}</span><b>Gebiete</b><small>In Wetterfarben</small></label>` : ''}
-        ${!place ? `<label class="wx-tool ${AP.webcams?.on ? 'on' : ''}"><input type="checkbox" id="wvCamsOn" ${AP.webcams?.on ? 'checked' : ''}><span class="wt-ic">${AP.ic('camera', 20)}</span><b>Webcams</b><small>${AP.webcams?.on ? 'Auf Karte aktiv' : 'Auf Karte zeigen'}</small></label>` : ''}
-        <button class="wx-tool" data-go="avalanche"><span class="wt-ic">${AP.ic('avalanche', 20)}</span><b>Lawinen</b><small>SLF Bulletin</small></button>
-      </div>
-      <div id="wvFogCtrl" class="card wx-fog-box ${AP.fog?.on ? '' : 'hidden'}"></div>`;
+      ${MO.layerTiles(MAIN)}
+      <div id="wvFogCtrl" class="card wx-fog-box ${AP.fog?.on ? '' : 'hidden'}"></div>
+      ${MO.layerFold(MORE)}`;
     const bindCommon = () => {
       const renderFogCtrl = () => {
         const box = AP.$('#wvFogCtrl', el); if (!box) return;
@@ -104,13 +98,7 @@
       };
       const syncWxLayers = () => {
         if (!el.isConnected || AP.app.view !== 'weather') return;
-        const cl = AP.$('#wvCloudsOn', el), fg = AP.$('#wvFogOn', el), sn = AP.$('#wvSnowOn', el), cm = AP.$('#wvCamsOn', el);
-        if (cl) { cl.checked = !!AP.clouds?.on; cl.closest('.wx-tool')?.classList.toggle('on', !!AP.clouds?.on); const s = cl.closest('.wx-tool')?.querySelector('small'); if (s) s.textContent = AP.clouds?.on ? 'Auf Karte aktiv' : 'Bewölkung 48 h'; }
-        if (fg) { fg.checked = !!AP.fog?.on; fg.closest('.wx-tool')?.classList.toggle('on', !!AP.fog?.on); const s = fg.closest('.wx-tool')?.querySelector('small'); if (s) s.textContent = AP.fog?.on ? 'Auf Karte aktiv' : 'Wo er liegt'; }
-        if (sn) { sn.checked = !!AP.snow?.on; sn.closest('.wx-tool')?.classList.toggle('on', !!AP.snow?.on); const s = sn.closest('.wx-tool')?.querySelector('small'); if (s) s.textContent = AP.snow?.on ? 'Auf Karte aktiv' : 'Messstationen'; }
-        if (cm) { cm.checked = !!AP.webcams?.on; cm.closest('.wx-tool')?.classList.toggle('on', !!AP.webcams?.on); const s = cm.closest('.wx-tool')?.querySelector('small'); if (s) s.textContent = AP.webcams?.on ? 'Auf Karte aktiv' : 'Auf Karte zeigen'; }
-        const pn = AP.$('#wvPinsOn', el), pOn = AP.weather.pinPref();
-        if (pn) { pn.checked = pOn; pn.closest('.wx-tool')?.classList.toggle('on', pOn); const s = pn.closest('.wx-tool')?.querySelector('small'); if (s) s.textContent = pOn ? 'Auf Karte sichtbar' : 'Ausgeblendet'; }
+        MO.syncLayers(el, MORE);
         WV.regions();
         renderFogCtrl();
       };
@@ -119,48 +107,61 @@
         ['fog', 'clouds', 'snow', 'snow:off', 'webcams'].forEach((ev) => AP.on(ev, () => WV._sync?.()));
       }
       WV._sync = syncWxLayers;
-      AP.$('#wvCloudsOn', el).onchange = async (e) => { await AP.clouds.toggle(e.target.checked); if (e.target.checked && !AP.wide()) AP.panel.set('peek'); };
-      AP.$('#wvFogOn', el).onchange = async (e) => { await AP.fog.toggle(e.target.checked); renderFogCtrl(); };
-      AP.$('#wvSnowOn', el).onchange = async (e) => {
-        await AP.snow.toggle(e.target.checked);
-        if (e.target.checked && place) {
-          AP.snow.near(place.ll).then((arr) => { const b = AP.$('#wvSnow', el); if (b && arr.length) b.innerHTML = `<div class="label">Schnee in der Nähe</div>${AP.snow.nearHtml(arr)}`; }).catch(() => {});
-        }
-      };
+      MO.bindLayers(el, (k, on) => {
+        syncWxLayers();
+        if (k === 'snow' && on && place) nearSnow(place.ll);
+      });
       renderFogCtrl();
-      const wvCams = AP.$('#wvCamsOn', el);
-      if (wvCams) wvCams.onchange = (e) => { AP.webcams.toggle(e.target.checked); syncWxLayers(); if (e.target.checked && !AP.wide()) AP.panel.set('peek'); };
-      const wvReg = AP.$('#wvRegOn', el);
-      if (wvReg) wvReg.onchange = (e) => { AP.store.set('wxReg', e.target.checked); wvReg.closest('.wx-tool')?.classList.toggle('on', e.target.checked); WV.regions(); if (e.target.checked && !AP.wide()) AP.panel.set('peek'); };
-      const wvPins = AP.$('#wvPinsOn', el);
-      if (wvPins) wvPins.onchange = (e) => { AP.weather.pins(AP.weather.pinPref(e.target.checked)); syncWxLayers(); };
-      AP.$('#wvSearch', el).onclick = () => AP.search.pick('Wetter für …', (r) => AP.app.go('weather', { ll: r.ll, name: r.name }));
+      AP.$('#wvSearch', el).onclick = () => AP.search.pick('Wetter für …', (r) => AP.app.go('weather', { ll: r.ll, name: r.name }), { noTours: true });
       AP.$('#wvGps', el).onclick = async () => { const me = await AP.map.locate(false); if (me && AP.app.view === 'weather') AP.app.go('weather', { ll: me.ll, name: 'Mein Standort' }); };
       return renderFogCtrl;
     };
 
+    const nearSnow = (ll) => AP.snow.near(ll).then((arr) => { const b = AP.$('#wvSnow', el); if (b) b.innerHTML = `<div class="label">Schnee in der Nähe</div>${arr.length ? AP.snow.nearHtml(arr) : `<p class="muted">${AP.snow.list.length ? 'Im Umkreis von 35 km misst keine Station.' : 'Die Schneemessungen sind gerade nicht erreichbar.'}</p>`}`; }).catch(() => {});
+    // Winter: höchste Lawinenstufe dort, wo man hinwill, mit einem Tipp zum Bulletin
+    const avaRow = async () => {
+      const row = (n, color, ink, b, s) => { const x = AP.$('#wvAva', el); if (x && !stale()) x.innerHTML = `<button type="button" class="card wv-ava" data-go="avalanche"><span class="li-ic" style="background:${color};color:${ink}">${n}</span><span class="grow"><b>${b}</b><small>${s}</small></span>${AP.ic('next', 16)}</button>`; };
+      try {
+        const h = AP.discover.ring(), R = AP.discover.regionsIn(), test = h ? (q) => AP.dist(h.ll, q) <= h.km * 1000 : R ? (q) => R.has(AP.where.of(q)) : null;
+        const r = await AP.avalanche.top(test), where_ = h ? `im Umkreis von ${h.km} km` : R ? 'in deinen Regionen' : 'in der Schweiz';
+        if (r) row(r.n, r.color, r.ink, `Lawinengefahr heute: ${r.label.toLowerCase()}`, `Höchste Stufe ${where_}. ${AP.avalanche.expired(r.props) ? 'Das Bulletin ist abgelaufen.' : 'Zum Bulletin'}`);
+        else row(AP.ic('avalanche', 18), 'var(--chip)', 'var(--ink-2)', 'Lawinen', `Heute kein Bulletin ${where_}`);
+      } catch { row(AP.ic('avalanche', 18), 'var(--chip)', 'var(--ink-2)', 'Lawinenbulletin', `${AP.offTxt('Bulletin')}. Bleib auf gesicherten Wegen.`); }
+    };
     // Zuerst direkt die Schweizer Wetterkarte mit den grossen Orten zeigen – Blatt sauber unten zum Hochziehen (ohne Regionen-Raster)
     if (!place) {
       WV.day = null; // gleicher Tag wie in «Entdecken»
+      const home = AP.home(), keptT = AP.app.kept?.t || null;
       el.innerHTML = `
-        <div class="row" style="justify-content:space-between;align-items:center">
-          <div><h1 style="margin:0;font-size:22px">Wetter</h1><p class="sub" style="margin:2px 0 0">Ort auf der Karte antippen oder suchen</p></div>
-          <button class="icon-btn sm" id="wvPull" aria-label="Einstellungen öffnen" title="Hochziehen">${AP.ic('sliders', 16)}</button>
-        </div>
-        <div class="row" style="gap:8px;margin:12px 0 10px">
-          <button class="btn primary grow" id="wvGps">${AP.ic('gps', 18)} Mein Standort</button>
-          <button class="btn grow" id="wvSearch">${AP.ic('search', 18)} Ort suchen</button>
+        <h1 style="margin:0;font-size:22px">Wetter</h1><p class="sub" style="margin:2px 0 0">Tippe auf die Karte oder wähle einen Ort.</p>
+        ${keptT ? `<div class="ctx-link-card" id="wvKeptBox">
+          <div class="grow" style="min-width:0"><small>Aktive Route auf der Karte</small><b>${AP.esc(keptT.name)}</b></div>
+          <button type="button" class="chip sm" id="wvKeptWx">${AP.ic('cloud', 14)} ${keptT.max ? AP.fmtNum(keptT.max) + ' m' : 'Wetter'}</button>
+          <button type="button" class="chip sm" id="wvKeptBack">${AP.ic('route', 14)} Zur Tour</button>
+          <button type="button" class="icon-btn sm" id="wvKeptDrop" title="Route von Karte entfernen" aria-label="Route von Karte entfernen">${AP.ic('close', 15)}</button>
+        </div>` : ''}
+        <div class="wv-find">
+          ${home ? `<button class="btn" id="wvHome">${AP.ic('home', 17)}<span>${AP.esc(home.name)}</span></button>` : ''}
+          <button class="btn ${home ? 'ico' : ''}" id="wvGps" aria-label="Wetter an meinem Standort">${AP.ic('gps', 18)}${home ? '' : '<span>Mein Standort</span>'}</button>
+          <button class="btn" id="wvSearch">${AP.ic('search', 17)}<span>${home ? 'Suchen' : 'Ort suchen'}</span></button>
         </div>
         <div class="day-strip wh-days" id="wvDays">${dayCards()}</div>
         <div id="wvTrip" style="margin-top:12px"></div>
+        <div id="wvAva"></div>
         <div id="wvRank" class="wv-rank"></div>
         ${layersHtml}`;
       bindCommon();
       bindDays(AP.$('#wvDays', el));
       WV.dayBar(!AP.wide());
       AP.trip.card(AP.$('#wvTrip', el), { day: false });
-      AP.$('#wvPull', el).onclick = () => AP.panel.set(AP.panel.get() === 'peek' ? 'half' : 'peek');
-      AP.map.showCH?.(600);
+      const hb = AP.$('#wvHome', el); if (hb) hb.onclick = () => AP.app.go('weather', { ll: home.ll, name: home.name });
+      if (keptT) {
+        AP.$('#wvKeptWx', el).onclick = () => AP.app.go('weather', { ll: AP.discover?.highPoint?.(keptT) || keptT.s, name: keptT.name });
+        AP.$('#wvKeptBack', el).onclick = () => AP.tour.open(keptT.key);
+        AP.$('#wvKeptDrop', el).onclick = () => { AP.haptic(6); AP.app.dropRoute(); AP.$('#wvKeptBox', el)?.remove(); };
+      }
+      if (winterNow) avaRow();
+      if (!keptT) AP.map.showCH?.(600);
       AP.weather.pins(AP.weather.pinPref(), mapDay());
       WV.regions();
       // Prognose der Gebiete laden, dann Tagesreihe und Rangliste füllen
@@ -234,6 +235,23 @@
     const slot = ({ h, lbl }) => {
       return `<div class="srf-slot"><small>${lbl}</small>${AP.wxIcon(h.code, 'wxi' + (h.day1 === 0 ? ' night' : ''))}<b class="num">${Math.round(h.temp)}°</b><span>${h.prec >= 0.1 ? `${h.prec.toFixed(1)} mm` : `${Math.round(h.wind || 0)} km/h`}</span></div>`;
     };
+    // Fehlt die genaue Kurzfrist, zeigt dieser Verlauf aus den Stundenwerten die nächsten 12 Stunden
+    const rain12 = () => {
+        // Der Stundenwert ist die Summe der Stunde davor: Wert von 15 Uhr = Regen von 14 bis 15 Uhr
+        const h12 = f.hours.slice(nowIdx + 1, nowIdx + 13).map((h) => ({ ...h, hr: (h.hr + 23) % 24 }));
+        const wet = h12.find((h) => (h.prec || 0) >= 0.1), ppTop = Math.max(0, ...h12.map((h) => h.pp || 0));
+        const tot = h12.reduce((a, h) => a + (h.prec || 0), 0);
+        const snowTot = h12.reduce((a, h) => a + (h.snow || 0), 0);
+        const intensity = (mm) => mm >= 4 ? 'stark' : mm >= 1.2 ? 'mässig' : 'leicht';
+        const sum = !wet ? (ppTop >= 40 ? `Einzelne Schauer möglich (bis ${Math.round(ppTop)} %), aber kaum Niederschlag.` : 'In den nächsten 12 Stunden bleibt es voraussichtlich trocken.')
+          : `${(wet.snow || 0) > 0 ? 'Schneefall' : 'Regen'} erwartet ab ca. <b>${String(wet.hr).padStart(2, '0')}:00 Uhr</b> (${intensity(Math.max(...h12.map((x) => x.prec || 0)))}, gesamt ${tot.toFixed(1)} mm${snowTot > 0.2 ? `, ${(wet.snow || 0) > 0 ? '' : 'später '}rund ${snowTot.toFixed(1)} cm Schnee` : ''}).`;
+        return `<p style="margin:0 0 10px;font-size:13.5px;line-height:1.4">${sum}</p>
+          <div class="r12-bars">${h12.map((h) => {
+            const mm = h.prec || 0, pct = Math.min(100, Math.round((mm / 5) * 100));
+            const isSnow = (h.snow || 0) >= mm * 0.35 && (h.snow || 0) > 0.05;
+            return `<div class="r12-col"><small class="num">${mm >= 0.1 ? (mm < 1 ? mm.toFixed(1) : Math.round(mm)) : ''}</small><div class="r12-bar"><i style="height:${mm >= 0.05 ? Math.max(10, pct) : 0}%;background:${isSnow ? '#8B5CF6' : '#2563EB'}"></i></div><span class="num">${String(h.hr).padStart(2, '0')}</span><em class="num">${h.pp >= 15 ? Math.round(h.pp) + '%' : '·'}</em></div>`;
+          }).join('')}</div>`;
+    };
     AP.$('#wvBody', el).innerHTML = `${f.stale || Date.now() - (f.at || Date.now()) > 6 * 3600e3 ? WV._stand : ''}
       <div class="wx-srf-hero ${skyCls}">
         <div class="row" style="align-items:center;gap:14px">
@@ -249,25 +267,8 @@
       </div>
       ${warn.map(([k, ic, t]) => `<div class="notice ${k}" style="margin-top:8px">${AP.ic(ic)}<span>${t}</span></div>`).join('')}
       <div class="srf-slots">${slots.map(slot).join('')}</div>
-      <div class="label">Regen & Schnee genau</div>
+      <div class="label">Regen und Schnee</div>
       <div class="card nc" id="wvRain"><div class="skeleton" style="height:46px"></div></div>
-      <div class="label">Nächste 12 Stunden</div>
-      <div class="card rain12" id="wvRain12">${(() => {
-        // Der Stundenwert ist die Summe der Stunde davor: Wert von 15 Uhr = Regen von 14 bis 15 Uhr
-        const h12 = f.hours.slice(nowIdx + 1, nowIdx + 13).map((h) => ({ ...h, hr: (h.hr + 23) % 24 }));
-        const wet = h12.find((h) => (h.prec || 0) >= 0.1), ppTop = Math.max(0, ...h12.map((h) => h.pp || 0));
-        const tot = h12.reduce((a, h) => a + (h.prec || 0), 0);
-        const snowTot = h12.reduce((a, h) => a + (h.snow || 0), 0);
-        const intensity = (mm) => mm >= 4 ? 'stark' : mm >= 1.2 ? 'mässig' : 'leicht';
-        const sum = !wet ? (ppTop >= 40 ? `Einzelne Schauer möglich (bis ${Math.round(ppTop)} %), aber kaum Niederschlag.` : 'In den nächsten 12 Stunden bleibt es voraussichtlich trocken.')
-          : `${(wet.snow || 0) > 0 ? 'Schneefall' : 'Regen'} erwartet ab ca. <b>${String(wet.hr).padStart(2, '0')}:00 Uhr</b> (${intensity(Math.max(...h12.map((x) => x.prec || 0)))}, gesamt ${tot.toFixed(1)} mm${snowTot > 0.2 ? `, ${(wet.snow || 0) > 0 ? '' : 'später '}rund ${snowTot.toFixed(1)} cm Schnee` : ''}).`;
-        return `<p id="wv12Sum" ${wet ? '' : 'data-dry="1" '}style="margin:0 0 10px;font-size:13.5px;line-height:1.4">${sum}</p>
-          <div class="r12-bars">${h12.map((h) => {
-            const mm = h.prec || 0, pct = Math.min(100, Math.round((mm / 5) * 100));
-            const isSnow = (h.snow || 0) >= mm * 0.35 && (h.snow || 0) > 0.05;
-            return `<div class="r12-col"><small class="num">${mm >= 0.1 ? (mm < 1 ? mm.toFixed(1) : Math.round(mm)) : ''}</small><div class="r12-bar"><i style="height:${mm >= 0.05 ? Math.max(10, pct) : 0}%;background:${isSnow ? '#8B5CF6' : '#2563EB'}"></i></div><span class="num">${String(h.hr).padStart(2, '0')}</span><em class="num">${h.pp >= 15 ? Math.round(h.pp) + '%' : '·'}</em></div>`;
-          }).join('')}</div>`;
-      })()}</div>
       <div class="label">Vorschau <span class="muted" style="text-transform:none;font-weight:500">· Antippen für Stundenwerte</span></div>
       <div class="card days16">${f.days.map((d, i) => {
         const all = f.days, lo = Math.min(...all.map((x) => x.tmin)), hi = Math.max(...all.map((x) => x.tmax)), span = Math.max(1, hi - lo);
@@ -306,7 +307,6 @@
         </div>
       </details>
       <div id="wvSnow"></div>
-      <div class="row" style="gap:8px;margin-top:10px"><button class="btn block" data-go="radar">${AP.ic('radar', 18)} Regenradar</button><button class="btn block" id="wvMap">${AP.ic('map', 18)} Wetter der Regionen</button></div>
       <p class="muted" style="margin-top:12px">Prognose: ${AP.esc(f.model)} über Open-Meteo${f.at ? ', Stand ' + AP.fmtTime(f.at) + ' Uhr' : ''}. Offizielle Warnungen: <a href="https://www.meteoschweiz.admin.ch" target="_blank" rel="noopener">MeteoSchweiz</a>.</p>`;
     AP.wxat.mount(AP.$('#wvAt', el), f, ele);
     const mdBtn = AP.$('#wvMoreDays', el);
@@ -323,10 +323,7 @@
       acc.open = true; AP.$('#wvBody', el).prepend(acc);
       AP.wxat.select(p.day, 'all', true);
     }
-    AP.$('#wvMap', el).onclick = () => { AP.panel.set('peek'); setTimeout(() => AP.map.showCH(), 260); WV.day = null; AP.weather.pins(AP.weather.pinPref(true), mapDay()); WV._sync?.(); AP.toast('Wetter heute in den Regionen'); };
-    AP.weather.nowcast(place.ll).then((nc) => { const b = AP.$('#wvRain', el); if (b) b.innerHTML = AP.weather.nowcastHtml(nc);
-      // Meldet die Kurzfrist Regen, darf darunter nicht «bleibt trocken» stehen
-      const s12 = AP.$('#wv12Sum', el), nt = AP.weather.nowcastText(nc); if (s12?.dataset.dry && nt.wet) s12.textContent = `${nt.head}, siehe oben. Für danach zeigt die Stundenprognose kaum Niederschlag.`; }).catch(() => { const b = AP.$('#wvRain', el); if (b) b.innerHTML = '<p class="muted">Gerade nicht erreichbar.</p>'; });
-    if (winter || AP.snow?.on) AP.snow.near(place.ll).then((arr) => { const b = AP.$('#wvSnow', el); if (b && arr.length) b.innerHTML = `<div class="label">Schnee in der Nähe</div>${AP.snow.nearHtml(arr)}`; }).catch(() => {});
+    AP.weather.nowcast(place.ll).then((nc) => { const b = AP.$('#wvRain', el); if (b) b.innerHTML = AP.weather.nowcastHtml(nc); }).catch(() => { const b = AP.$('#wvRain', el); if (b) { b.classList.add('rain12'); b.innerHTML = rain12(); } });
+    if (winter || AP.snow?.on) nearSnow(place.ll);
   };
 })();

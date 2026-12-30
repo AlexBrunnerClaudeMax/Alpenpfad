@@ -5,6 +5,34 @@
   const W = (AP.weather = {});
   const OM = 'https://api.open-meteo.com/v1/forecast';
 
+  // ---------- Zwei Modelle, eine Prognose ----------
+  /* Jede Anfrage holt MeteoSchweiz (ICON-CH, 1 bis 2 km, 5 Tage) und das beste andere Modell zusammen.
+     Verglichen mit den Messstationen der MeteoSchweiz (Oktober und Dezember 2026, Zahlen in UEBERARBEITUNG.md):
+     Sonne: MeteoSchweiz trifft es im Schnitt genau. Alle anderen versprechen 2 bis 4 Stunden zu viel, sie werden darum gedämpft.
+     Böen und Niederschlag: Jedes Modell allein verpasst etwa jeden dritten starken Tag. Darum zählt der höhere Wert. */
+  const CH = 'meteoswiss_icon_seamless', BM = 'best_match', HIGH = /^(wind_gusts|precipitation|snowfall|cape)/;
+  W.MODELS = `${CH},${BM}`;
+  // Sonnenstunden der anderen Modelle auf das Gemessene bringen. Beide Werte in Sekunden
+  W.sunFix = (s, light) => { const L = (light || 43200) * 0.93, f = Math.min(1, Math.max(0, s / L)); return 0.75 * f ** 2.5 * L; };
+  // sec = «hourly» oder «daily» einer Antwort mit beiden Modellen. Zurück: ein Wert pro Zeit, Namen wie bei einem Modell
+  W.mix = (sec) => {
+    if (!sec?.time || !Object.keys(sec).some((k) => k.endsWith('_' + CH) || k.endsWith('_' + BM))) return sec || {};
+    const names = [...new Set(Object.keys(sec).map((k) => k.replace(`_${CH}`, '').replace(`_${BM}`, '')))], out = {};
+    const of = (k, m, i) => sec[`${k}_${m}`]?.[i] ?? null, rain = sec[`precipitation_sum_${BM}`] || sec[`precipitation_${BM}`], least = sec[`precipitation_sum_${BM}`] ? 1 : 0.1;
+    names.forEach((k) => {
+      out[k] = k === 'time' ? sec.time : sec.time.map((t, i) => {
+        const a = of(k, CH, i), b = of(k, BM, i) ?? sec[k]?.[i] ?? null;
+        if (k === 'sunshine_duration') return a ?? (b == null || !sec[`daylight_duration_${BM}`] ? b : W.sunFix(b, of('daylight_duration', BM, i)));
+        if (a == null || b == null) return a ?? b;
+        if (HIGH.test(k)) return Math.max(a, b);
+        // Wetterbild: Gewitter in einem der beiden zählt. Regen im anderen Modell auch, sobald es mehr als ein paar Tropfen sind
+        if (k === 'weather_code') return Math.max(a, b) >= 95 ? Math.max(a, b) : a < 51 && b >= 51 && rain?.[i] >= least ? b : a;
+        return a;
+      });
+    });
+    return out;
+  };
+
   // Tageswetter für viele Punkte in einer Anfrage
   // snow = true: dazu der Neuschnee von heute bis zu diesem Tag (snowSum)
   W.daily = async (points, date, snow) => {
@@ -12,38 +40,40 @@
     const q = new URLSearchParams({
       latitude: points.map((p) => p.ll[1].toFixed(3)).join(','),
       longitude: points.map((p) => p.ll[0].toFixed(3)).join(','),
-      daily: 'weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max,wind_gusts_10m_max' + (snow ? ',snowfall_sum' : ''),
+      daily: 'weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max,precipitation_sum,wind_gusts_10m_max,snowfall_sum',
       timezone: 'Europe/Zurich',
       start_date: snow ? AP.isoDate(new Date()) : date,
-      end_date: date
+      end_date: date, models: W.MODELS
     });
     if (points.some((p) => Number.isFinite(p.ele))) q.set('elevation', points.map((p) => (Number.isFinite(p.ele) ? Math.round(p.ele) : 'nan')).join(','));
     const d = await AP.fetchJSON(`${OM}?${q}`, { ttl: 30 * 60e3 });
     const arr = Array.isArray(d) ? d : [d];
     return arr.map((x) => {
-      const dd = x.daily || {}, i = snow ? Math.max(0, (dd.time || []).indexOf(date)) : 0;
+      const dd = W.mix(x.daily), i = snow ? Math.max(0, (dd.time || []).indexOf(date)) : 0;
       return {
         code: dd.weather_code?.[i],
         tmax: dd.temperature_2m_max?.[i],
         tmin: dd.temperature_2m_min?.[i],
         pp: dd.precipitation_probability_max?.[i],
         gust: dd.wind_gusts_10m_max?.[i],
+        mm: dd.precipitation_sum?.[i],
+        snow: dd.snowfall_sum?.[i],
         ...(snow ? { snowSum: (dd.snowfall_sum || []).slice(0, i + 1).reduce((a, v) => a + (v || 0), 0) } : {})
       };
     });
   };
 
   // 3.64: Tagesübersicht für einen Punkt über mehrere Tage (Tagwahl in der Tour), mit Ampel
-  W.risk = (d) => (!d || d.code == null ? null : d.code >= 95 || d.pp >= 70 || d.gust >= 70 ? 'r' : d.pp >= 40 || d.gust >= 50 ? 'y' : 'g');
+  W.risk = (d) => (!d || d.code == null ? null : AP.judge.wx(d).l);
   W.range = async (ll, ele, n = 8) => {
     const q = new URLSearchParams({
       latitude: ll[1].toFixed(3), longitude: ll[0].toFixed(3),
-      daily: 'weather_code,temperature_2m_max,precipitation_probability_max,wind_gusts_10m_max',
-      timezone: 'Europe/Zurich', forecast_days: String(n)
+      daily: 'weather_code,temperature_2m_max,precipitation_probability_max,precipitation_sum,snowfall_sum,wind_gusts_10m_max,uv_index_max',
+      timezone: 'Europe/Zurich', forecast_days: String(n), models: W.MODELS
     });
     if (Number.isFinite(ele)) q.set('elevation', Math.round(ele));
-    const d = (await AP.fetchJSON(`${OM}?${q}`, { ttl: 30 * 60e3 })).daily || {};
-    return (d.time || []).map((date, i) => { const x = { date, code: d.weather_code?.[i], tmax: d.temperature_2m_max?.[i], pp: d.precipitation_probability_max?.[i], gust: d.wind_gusts_10m_max?.[i] }; return { ...x, risk: W.risk(x) }; });
+    const d = W.mix((await AP.fetchJSON(`${OM}?${q}`, { ttl: 30 * 60e3 })).daily);
+    return (d.time || []).map((date, i) => { const x = { date, code: d.weather_code?.[i], tmax: d.temperature_2m_max?.[i], pp: d.precipitation_probability_max?.[i], gust: d.wind_gusts_10m_max?.[i], mm: d.precipitation_sum?.[i], snow: d.snowfall_sum?.[i], uv: d.uv_index_max?.[i] }; return { ...x, risk: W.risk(x) }; });
   };
 
   // Stündlich für einen Punkt (Tour: höchster Punkt)
@@ -52,15 +82,10 @@
       latitude: ll[1].toFixed(3), longitude: ll[0].toFixed(3),
       hourly: 'temperature_2m,apparent_temperature,precipitation_probability,precipitation,weather_code,wind_speed_10m,wind_gusts_10m,freezing_level_height,cape,snowfall',
       daily: 'sunrise,sunset,weather_code,uv_index_max',
-      timezone: 'Europe/Zurich', start_date: date, end_date: date
+      timezone: 'Europe/Zurich', start_date: date, end_date: date, models: W.MODELS
     });
-    const within5 = (new Date(date) - new Date(AP.isoDate(new Date()))) / 864e5 <= 4;
-    if (within5) q.set('models', 'meteoswiss_icon_seamless');
     if (Number.isFinite(ele)) q.set('elevation', Math.round(ele));
-    let d;
-    try { d = await AP.fetchJSON(`${OM}?${q}`, { ttl: 30 * 60e3 }); if (d.hourly?.temperature_2m?.[12] == null) throw 0; }
-    catch { q.delete('models'); d = await AP.fetchJSON(`${OM}?${q}`, { ttl: 30 * 60e3 }); }
-    const h = d.hourly || {};
+    const d = await AP.fetchJSON(`${OM}?${q}`, { ttl: 30 * 60e3 }), h = W.mix(d.hourly), day = W.mix(d.daily);
     const hours = (h.time || []).map((t, i) => ({ _d: t.slice(0, 10),
       t, hr: +t.slice(11, 13),
       temp: h.temperature_2m?.[i], feel: h.apparent_temperature?.[i],
@@ -69,7 +94,31 @@
       fl: h.freezing_level_height?.[i], cape: h.cape?.[i], snow: h.snowfall?.[i]
     }));
     const sameDay = hours.filter((x) => x._d === date);
-    return { hours: sameDay.length ? sameDay : hours, sunrise: d.daily?.sunrise?.[0], sunset: d.daily?.sunset?.[0], uv: d.daily?.uv_index_max?.[0] };
+    return { hours: sameDay.length ? sameDay : hours, sunrise: day.sunrise?.[0], sunset: day.sunset?.[0], uv: day.uv_index_max?.[0] };
+  };
+
+  // Stündlich für viele Punkte in einer Anfrage (Trefferliste). Gleiche Modelle wie auf der Tour-Seite, damit beide dasselbe sagen.
+  // Punkte, die näher als rund 1 km und 100 Höhenmeter liegen, teilen sich einen Wert. Zurück: Stunden pro Punkt, null wenn es dort nichts gibt.
+  W.many = async (points, date) => {
+    const key = (p) => [(p.ll[1] * 100).toFixed(0), (p.ll[0] * 75).toFixed(0), Math.round((p.ele || 0) / 100)].join('|');
+    const uniq = new Map(); points.forEach((p) => { const k = key(p); if (!uniq.has(k)) uniq.set(k, p); });
+    const out = new Map();
+    const ask = async (L) => {
+      const q = new URLSearchParams({
+        latitude: L.map(([, p]) => p.ll[1].toFixed(3)).join(','), longitude: L.map(([, p]) => p.ll[0].toFixed(3)).join(','),
+        elevation: L.map(([, p]) => (Number.isFinite(p.ele) ? Math.round(p.ele) : 'nan')).join(','),
+        hourly: 'temperature_2m,precipitation_probability,precipitation,weather_code,wind_gusts_10m,freezing_level_height,cape,snowfall',
+        timezone: 'Europe/Zurich', start_date: date, end_date: date, models: W.MODELS
+      });
+      const d = await AP.fetchJSON(`${OM}?${q}`, { ttl: 30 * 60e3 }), arr = Array.isArray(d) ? d : [d];
+      L.forEach(([k], i) => {
+        const h = W.mix(arr[i]?.hourly); if (h.temperature_2m?.[12] == null) return;
+        out.set(k, h.time.map((t, j) => ({ t, _d: t.slice(0, 10), hr: +t.slice(11, 13), temp: h.temperature_2m[j], pp: h.precipitation_probability?.[j], prec: h.precipitation?.[j], code: h.weather_code?.[j], gust: h.wind_gusts_10m?.[j], fl: h.freezing_level_height?.[j], cape: h.cape?.[j], snow: h.snowfall?.[j] })).filter((x) => x._d === date));
+      });
+    };
+    const L = [...uniq];
+    for (let i = 0; i < L.length; i += 50) await ask(L.slice(i, i + 50));
+    return points.map((p) => out.get(key(p)) || null);
   };
 
   // Gewitterrisiko aus Wettercode (95–99 = Gewitter) und CAPE (Energie für aufsteigende Luft, J/kg)
@@ -85,16 +134,13 @@
     if (!win.length) return null;
     const max = (k) => Math.max(...win.map((h) => h[k] ?? 0));
     const thunder = win.some((h) => h.code >= 95) || max('cape') > 800;
-    const pp = max('pp'), gust = max('gust'), rain = win.reduce((a, h) => a + (h.prec || 0), 0);
-    const reasons = [];
-    let level = 'g';
-    if (thunder) { level = 'r'; reasons.push('Gewitter möglich'); }
-    if (gust >= 70) { level = 'r'; reasons.push(`Sturmböen bis ${Math.round(gust)} km/h`); }
-    else if (gust >= 50) { if (level === 'g') level = 'y'; reasons.push(`Böen bis ${Math.round(gust)} km/h`); }
-    if (pp >= 70 && rain >= 3) { level = level === 'r' ? 'r' : 'y'; reasons.push(`Regen wahrscheinlich (${Math.round(rain)} mm)`); }
-    else if (pp >= 40) { if (level === 'g') level = 'y'; reasons.push(`Schauer möglich (${Math.round(pp)} %)`); }
-    if (!reasons.length) reasons.push('kein Gewitter, wenig Wind und Regen in deiner Zeit');
-    return { level, reasons, tmin: Math.min(...win.map((h) => h.temp)), tmax: Math.max(...win.map((h) => h.temp)), fl: Math.min(...win.map((h) => h.fl ?? 9999)) };
+    // Gleiche Grenzen wie überall in der App (js/judge.js), hier für die Stunden, in denen man unterwegs ist
+    const sum = (k) => win.reduce((a, h) => a + (h[k] || 0), 0), seen = (k) => win.some((h) => h[k] != null);
+    const temps = win.map((h) => h.temp).filter(Number.isFinite), mm = seen('prec') ? sum('prec') : null;
+    const j = AP.judge.wx({ code: max('code'), thunder, pp: max('pp'), gust: max('gust'), mm, snow: sum('snow'), tmax: temps.length ? Math.max(...temps) : null });
+    // Bild für den Tag: Niederschlag, sobald er zählt, sonst die Bewölkung in der Mitte
+    const cs = win.map((h) => h.code).filter(Number.isFinite).sort((a, b) => a - b), wet = max('code') >= 51 && (mm >= 0.5 || max('pp') >= 40);
+    return { level: j.l, warn: j.warn.map((x) => x[1]), pen: j.pen, code: wet ? max('code') : cs[cs.length >> 1], gust: max('gust'), mm, tmin: Math.min(...temps), tmax: Math.max(...temps), fl: Math.min(...win.map((h) => h.fl ?? 9999)) };
   };
 
   // ---------- MeteoSchweiz-Modell ----------
@@ -128,7 +174,7 @@
     const when = (AP.isoDate(d) === AP.isoDate(new Date()) ? 'heute' : d.toLocaleDateString('de-CH', { weekday: 'short', day: 'numeric', month: 'numeric' })) + ', ' + AP.fmtTime(d) + ' Uhr';
     if (f.stale || age > 6 * 3600e3) {
       const lvl = age > 24 * 3600e3 ? 'danger' : 'warn';
-      return `<div class="notice ${lvl} wx-stale" role="status">${AP.ic('alert')}<span><b>${f.stale ? 'Kein Netz: gespeicherte Prognose' : 'Prognose nicht mehr aktuell'}</b>, Stand ${when}. ${age > 24 * 3600e3 ? 'Älter als 24 Stunden, das Wetter kann sich stark geändert haben.' : 'Vor der Tour mit Netz neu laden.'}</span></div>`;
+      return `<div class="notice ${lvl} wx-stale" role="status">${AP.ic('alert')}<span><b>${f.stale ? `${AP.offTxt('Wetterdienst')}: gespeicherte Prognose` : 'Prognose nicht mehr aktuell'}</b>, Stand ${when}. ${age > 24 * 3600e3 ? 'Älter als 24 Stunden, das Wetter kann sich stark geändert haben.' : 'Vor der Tour mit Netz neu laden.'}</span></div>`;
     }
     return `<p class="muted wx-stand" style="margin:6px 0 0;font-size:13px">Stand ${when}</p>`;
   };
@@ -137,7 +183,7 @@
       latitude: ll[1].toFixed(3), longitude: ll[0].toFixed(3), timezone: 'Europe/Zurich',
       current: 'temperature_2m,apparent_temperature,weather_code,wind_speed_10m,wind_gusts_10m,wind_direction_10m,precipitation,is_day,snow_depth',
       hourly: 'temperature_2m,apparent_temperature,precipitation,precipitation_probability,weather_code,wind_speed_10m,wind_gusts_10m,wind_direction_10m,freezing_level_height,snowfall,sunshine_duration,is_day,cloud_cover,cloud_cover_low,visibility,cape,wind_speed_700hPa,wind_direction_700hPa',
-      daily: 'weather_code,temperature_2m_max,temperature_2m_min,precipitation_sum,precipitation_probability_max,wind_gusts_10m_max,sunrise,sunset,sunshine_duration,snowfall_sum,uv_index_max',
+      daily: 'weather_code,temperature_2m_max,temperature_2m_min,precipitation_sum,precipitation_probability_max,wind_gusts_10m_max,sunrise,sunset,sunshine_duration,daylight_duration,snowfall_sum,uv_index_max',
       forecast_days: 16
     };
     if (Number.isFinite(ele)) base.elevation = Math.round(ele);
@@ -147,20 +193,16 @@
       AP.fetchJSON(`${OM}?${q}`, { ttl: 20 * 60e3 }),
       AP.fetchJSON(`${OM}?${qs}`, { ttl: 20 * 60e3 }).catch(() => null)
     ]);
-    // MeteoSchweiz-Werte bevorzugen, wo vorhanden
+    // Beide auf die gleiche Zeitachse legen, dann mischen wie überall
     const merge = (sec) => {
-      const a = g[sec] || {}, b = ch?.[sec] || {};
-      const out = { time: a.time || [] };
-      for (const k of Object.keys(a)) {
-        if (k === 'time') continue;
-        out[k] = a[k].map((v, i) => { const bi = b.time ? b.time.indexOf(a.time[i]) : -1; const bv = bi >= 0 ? b[k]?.[bi] : null; return bv ?? v; });
-      }
-      return out;
+      const a = g[sec] || {}, b = ch?.[sec] || {}, at = new Map((b.time || []).map((t, i) => [t, i])), o = { time: a.time || [] };
+      for (const k of Object.keys(a)) if (k !== 'time') { o[`${k}_${BM}`] = a[k]; o[`${k}_${CH}`] = o.time.map((t) => b[k]?.[at.get(t)] ?? null); }
+      return W.mix(o);
     };
     const h = merge('hourly'), d = merge('daily');
     const cur = ch?.current?.temperature_2m != null ? { ...g.current, ...Object.fromEntries(Object.entries(ch.current).filter(([, v]) => v != null)) } : g.current;
     return {
-      model: ch ? 'MeteoSchweiz ICON-CH (1–2 km), ab Tag 6 globales Modell' : 'Open-Meteo (bestes verfügbares Modell)',
+      model: ch ? 'MeteoSchweiz (ICON-CH) und ein zweites Modell, bei Wind und Niederschlag gilt der höhere Wert. Ab Tag 6 ungenauer' : 'bestes verfügbares Modell',
       cur,
       hours: h.time.map((t, i) => ({ t, hr: +t.slice(11, 13), day: t.slice(0, 10), temp: h.temperature_2m[i], prec: h.precipitation[i], pp: h.precipitation_probability[i], code: h.weather_code[i], wind: h.wind_speed_10m[i], gust: h.wind_gusts_10m[i], fl: h.freezing_level_height[i], snow: h.snowfall[i], sun: h.sunshine_duration?.[i], day1: h.is_day?.[i], feel: h.apparent_temperature?.[i], wdir: h.wind_direction_10m?.[i], cc: h.cloud_cover?.[i], ccl: h.cloud_cover_low?.[i], vis: h.visibility?.[i], cape: h.cape?.[i], w700: h.wind_speed_700hPa?.[i], d700: h.wind_direction_700hPa?.[i] })),
       days: d.time.map((t, i) => ({ date: t, code: d.weather_code[i], tmax: d.temperature_2m_max[i], tmin: d.temperature_2m_min[i], prec: d.precipitation_sum[i], pp: d.precipitation_probability_max[i], gust: d.wind_gusts_10m_max[i], sunrise: d.sunrise[i], sunset: d.sunset[i], sun: d.sunshine_duration?.[i], snow: d.snowfall_sum?.[i], uv: d.uv_index_max?.[i] }))
@@ -337,6 +379,7 @@
       }
     }
     const data = img.data;
+    const lightMap = AP.map?.base !== 'photo';
     for (let py = 0; py < H2; py++) {
       const ny0 = (py / (H2 - 1)) * 2 - 1;
       for (let px = 0; px < W2; px++) {
@@ -347,15 +390,24 @@
           const dl = D[Math.max(0, py - 2) * W2 + Math.max(0, px - 2)], dr = D[Math.min(H2 - 1, py + 2) * W2 + Math.min(W2 - 1, px + 2)];
           const lit = Math.max(-1, Math.min(1, (dr - dl) / 26));
           const thick = sstep(62, 100, d);
-          r = 252 - thick * 70; gg = 253 - thick * 62; b = 255 - thick * 50;
-          const sh = lit * 22; r += sh; gg += sh; b += sh * 0.8;
-          a = a * 0.93;
+          if (lightMap) {
+            // Auf heller Modern-/Landeskarte: klares Schiefer-/Blaugrau für hohen Kontrast
+            r = 160 - thick * 66; gg = 176 - thick * 62; b = 200 - thick * 52;
+            const sh = lit * 20; r += sh; gg += sh; b += sh * 0.85;
+            a = a * 0.86;
+          } else {
+            r = 252 - thick * 70; gg = 253 - thick * 62; b = 255 - thick * 50;
+            const sh = lit * 22; r += sh; gg += sh; b += sh * 0.8;
+            a = a * 0.93;
+          }
         }
         // hohe Schleierwolken: zarte, streifige Bahnen
-        const ha = sstep(22, 100, hi) * 0.42;
+        const ha = sstep(22, 100, hi) * (lightMap ? 0.38 : 0.42);
         if (ha > 0.01) {
-          if (a <= 0.004) { r = 247; gg = 250; b = 255; a = ha; }
-          else { a = a + ha * (1 - a) * 0.6; }
+          if (a <= 0.004) {
+            if (lightMap) { r = 148; gg = 168; b = 196; } else { r = 247; gg = 250; b = 255; }
+            a = ha;
+          } else { a = a + ha * (1 - a) * 0.6; }
         }
         if (!(a > 0.004)) continue;
         const nx0 = (px / (W2 - 1)) * 2 - 1;
@@ -526,8 +578,8 @@
     R.frames = past.concat(fut.filter((f) => f.time > lastPast));
     if (!R.frames.length) {
       R.on = false; // so klappt ein neuer Versuch beim nächsten Antippen
-      bar.innerHTML = `<span>Regen gerade nicht erreichbar</span><button class="map-btn sm" id="rClose">${AP.ic('close', 16)}</button>`;
-      AP.$('#rClose').onclick = closeR;
+      bar.innerHTML = `<span class="grow">${AP.offTxt('Regenradar')}</span><button type="button" class="btn sm" id="rAgain">Nochmals</button><button type="button" class="map-btn sm" id="rClose" aria-label="Schliessen">${AP.ic('close', 16)}</button>`;
+      AP.$('#rClose').onclick = closeR; AP.$('#rAgain').onclick = () => R.toggle(true);
       return;
     }
     R.grid = grid;
@@ -562,6 +614,8 @@
   const dataUrls = {};
   // Schliessen auf der Radar-Seite heisst: Seite verlassen (sonst bliebe eine Seite ohne Radar stehen)
   const closeR = () => { const page = AP.app.view === 'radar'; R.toggle(false); if (page) AP.back(); };
+  // Tag in der Leiste kurz halten, damit sie immer gleich hoch ist
+  const barDay = (d) => { const n = Math.round((new Date(d).setHours(0, 0, 0, 0) - new Date().setHours(0, 0, 0, 0)) / 864e5); return n === 0 ? '' : n === 1 ? 'Morgen ' : `${d.toLocaleDateString('de-CH', { weekday: 'short' })} `; };
   R.show = (i) => {
     const map = AP.map.gl;
     R.idx = i;
@@ -580,7 +634,7 @@
     const t = AP.$('#rTime');
     if (t) {
       const d = new Date(f.time), today = new Date().toDateString() === d.toDateString();
-      t.innerHTML = `${today ? '' : AP.fmtDay(d) + ' '}${AP.fmtTime(f.time)} ${f.future ? '<small class="tag blue">Prognose</small>' : '<small class="tag green">Radar</small>'}`;
+      t.innerHTML = `${barDay(d)}${AP.fmtTime(f.time)} ${f.future ? '<small class="tag blue">Prognose</small>' : '<small class="tag green">Radar</small>'}`;
     }
     const s = AP.$('#rSlider'); if (s) s.value = i;
   };
@@ -594,9 +648,9 @@
         <div class="grow" style="min-width:0">
           <div class="row" style="justify-content:space-between;align-items:center;gap:6px"><span class="rt num" id="rTime"></span><div class="row" style="gap:4px"><button type="button" class="lg-mini" data-rj="0">Jetzt</button><button type="button" class="lg-mini" data-rj="3">+3h</button><button type="button" class="lg-mini" data-rj="12">+12h</button></div></div>
           <input type="range" class="lg-range" id="rSlider" aria-label="Zeitpunkt des Regenradars" min="0" max="${R.frames.length - 1}" value="${R.idx}" style="--past:${pct}%">
-          <div class="r-axis">${(() => { const N = R.frames.length - 1 || 1; const at = (ms) => { let bi = 0, bd = 1e15; R.frames.forEach((f, i) => { const dd = Math.abs(f.time - ms); if (dd < bd) { bd = dd; bi = i; } }); return (bi / N) * 100; }; const now = Date.now(); const L = []; const jn = at(now); if (nPast && jn > 14) L.push([0, `−${Math.round((now - R.frames[0].time) / 36e5)} h`]); L.push([jn, 'jetzt']); if (R.frames.length > nPast) { L.push([at(now + 12 * 36e5), '+12 h']); L.push([at(now + 24 * 36e5), '+24 h']); L.push([at(now + 48 * 36e5), '+48 h']); } return L.map(([p, t]) => `<span style="left:${p}%">${t}</span>`).join(''); })()}</div>
+          <div class="r-axis">${(() => { const N = R.frames.length - 1 || 1; const at = (ms) => { let bi = 0, bd = 1e15; R.frames.forEach((f, i) => { const dd = Math.abs(f.time - ms); if (dd < bd) { bd = dd; bi = i; } }); return (bi / N) * 100; }; const now = Date.now(); const L = []; const jn = at(now); if (nPast && jn > 14) L.push([0, `−${Math.round((now - R.frames[0].time) / 36e5)} h`]); L.push([jn, 'jetzt']); if (R.frames.length > nPast) { if (AP.wide()) L.push([at(now + 12 * 36e5), '+12 h']); L.push([at(now + 24 * 36e5), '+24 h']); L.push([at(now + 48 * 36e5), '+48 h']); } return L.map(([p, t]) => `<span style="left:${p}%">${t}</span>`).join(''); })()}</div>
           <div class="radar-legend"><i style="flex:1;background:#7DD3FC"></i><i style="flex:1;background:#38B6FF"></i><i style="flex:1;background:#1D74F5"></i><i style="flex:1;background:#153E90"></i><i style="flex:1;background:#FACC15"></i><i style="flex:1;background:#F97316"></i><i style="flex:1;background:#DC2626"></i><i style="flex:.9;background:#A21CAF"></i></div>
-          <div class="row muted" style="justify-content:space-between;font-size:9.5px;margin-top:2px"><span>schwach</span><span>mässig</span><span>stark</span><span>heftig</span></div>
+          <div class="row muted" style="justify-content:space-between;font-size:11px;margin-top:2px"><span>schwach</span><span>mässig</span><span>stark</span><span>heftig</span></div>
         </div>
         <button class="lg-orb" id="rClose" aria-label="Schliessen">${AP.ic('close', 17)}</button>
       </div>`;
@@ -649,7 +703,8 @@
     if (!f || !CL.grid) return;
     if (map.getLayer(CLD_ID)) {
       const useLocal = !!(localGrid?.c && localBounds);
-      const key = (useLocal ? 'L:' : 'G:') + f.ti;
+      const theme = AP.map?.base !== 'photo' ? 'LT:' : 'DK:';
+      const key = theme + (useLocal ? 'L:' : 'G:') + f.ti;
       const url = cldUrls[key] || (cldUrls[key] = renderGrid(CL.grid, f.ti, 'clouds'));
       map.getSource(CLD_ID).updateImage({ url, coordinates: fcCoords() });
       map.setPaintProperty(CLD_ID, 'raster-opacity', AP.see.op);
@@ -657,7 +712,7 @@
     const t = AP.$('#cTime');
     if (t) {
       const d = new Date(f.time), today = new Date().toDateString() === d.toDateString();
-      t.innerHTML = `${today ? 'Heute ' : AP.fmtDay(d) + ' '}${AP.fmtTime(f.time)} <small class="tag">Wolken</small>`;
+      t.innerHTML = `${today ? 'Heute ' : barDay(d)}${AP.fmtTime(f.time)} <small class="tag">Wolken</small>`;
     }
     const s = AP.$('#cSlider'); if (s) s.value = i;
   };
@@ -676,7 +731,7 @@
         <div class="grow" style="min-width:0">
           <div class="row" style="justify-content:space-between;align-items:center;gap:6px"><span class="rt num" id="cTime"></span><div class="row" style="gap:4px"><button type="button" class="lg-mini" data-cj="0">Jetzt</button><button type="button" class="lg-mini" data-cj="3">+3h</button><button type="button" class="lg-mini" data-cj="12">+12h</button></div></div>
           <input type="range" class="lg-range" id="cSlider" aria-label="Zeitpunkt der Wolkenprognose" min="0" max="${Math.max(0, CL.frames.length - 1)}" value="${CL.idx}">
-          <div class="row muted" style="justify-content:space-between;font-size:10.5px;margin-top:2px"><span>klar</span><span>aufgelockert</span><span>dicht</span>${AP.see.btn()}</div>
+          <div class="row muted" style="justify-content:space-between;font-size:11px;margin-top:2px"><span>klar</span><span>aufgelockert</span><span>dicht</span>${AP.see.btn()}</div>
         </div>
         <button class="lg-orb" id="cClose" aria-label="Schliessen">${AP.ic('close', 17)}</button>
       </div>`;
@@ -707,7 +762,7 @@
     if (!CL.on) return;
     if (!grid?.c) {
       CL.on = false; AP.emit('clouds', false);
-      if (bar) { bar.innerHTML = `<span>Wolkendaten gerade nicht erreichbar</span><button class="lg-orb" id="cClose">${AP.ic('close', 16)}</button>`; AP.$('#cClose', bar).onclick = () => CL.toggle(false); }
+      if (bar) { bar.innerHTML = `<span class="grow">${AP.offTxt('Wolkenprognose')}</span><button type="button" class="btn sm" id="cAgain">Nochmals</button><button type="button" class="lg-orb" id="cClose" aria-label="Schliessen">${AP.ic('close', 16)}</button>`; AP.$('#cClose', bar).onclick = () => CL.toggle(false); AP.$('#cAgain', bar).onclick = () => CL.toggle(true); }
       return;
     }
     CL.grid = grid;
@@ -751,21 +806,21 @@
     ['Winterthur', 8.724, 47.500, 439], ['Schaffhausen', 8.635, 47.696, 403], ['Aarau', 8.044, 47.392, 384],
     ['Baden', 8.308, 47.473, 381], ['Olten', 7.903, 47.350, 396], ['Solothurn', 7.537, 47.208, 432],
     ['Frauenfeld', 8.898, 47.557, 417], ['Wil SG', 9.045, 47.461, 571], ['Uster', 8.720, 47.347, 464],
-    ['Wädenswil', 8.672, 47.230, 407], ['Rapperswil', 8.818, 47.227, 409], ['Ricken', 9.046, 47.226, 790],
+    ['Wädenswil', 8.672, 47.230, 407], ['Rapperswil', 8.818, 47.227, 409], ['Ricken', 9.0458, 47.2618, 790],
     ['Einsiedeln', 8.749, 47.128, 882], ['Zug', 8.517, 47.172, 425], ['Schwyz', 8.654, 47.021, 516],
     ['Stoos', 8.663, 46.976, 1306], ['Altdorf', 8.644, 46.880, 458], ['Sarnen', 8.246, 46.896, 473],
     ['Biel', 7.247, 47.137, 434], ['Fribourg', 7.162, 46.806, 610], ['Lausanne', 6.632, 46.519, 495],
     ['Montreux', 6.911, 46.431, 390], ['Neuenburg', 6.929, 46.990, 430], ['Thun', 7.628, 46.758, 560],
     ['Meiringen', 8.186, 46.728, 595], ['Grindelwald', 8.034, 46.624, 1034], ['Kandersteg', 7.672, 46.494, 1174],
     ['Adelboden', 7.559, 46.493, 1353], ['Lenk', 7.444, 46.458, 1068], ['Gstaad', 7.284, 46.475, 1050],
-    ['Engelberg', 8.406, 46.821, 1000], ['Titlis', 8.438, 46.772, 3020], ['Andermatt', 8.594, 46.636, 1447],
+    ['Engelberg', 8.406, 46.821, 1000], ['Titlis', 8.4259, 46.7702, 3020], ['Andermatt', 8.594, 46.636, 1447],
     ['Glarus', 9.067, 47.040, 472], ['Flumserberg', 9.286, 47.092, 1390], ['Appenzell', 9.409, 47.331, 780],
     ['Brig', 7.988, 46.315, 691], ['Visp', 7.882, 46.294, 651], ['Sierre', 7.535, 46.292, 533],
     ['Martigny', 7.072, 46.103, 471], ['Verbier', 7.228, 46.096, 1500], ['Saas-Fee', 7.927, 46.108, 1800],
     ['Arosa', 9.679, 46.779, 1775], ['Lenzerheide', 9.557, 46.728, 1473], ['Flims', 9.283, 46.835, 1081],
     ['Ilanz', 9.206, 46.774, 698], ['Disentis', 8.855, 46.705, 1130], ['Scuol', 10.298, 46.797, 1290],
     ['Poschiavo', 10.058, 46.326, 1014], ['Locarno', 8.799, 46.171, 200], ['Ascona', 8.773, 46.156, 196],
-    ['Bellinzona', 9.024, 46.195, 238], ['Mendrisio', 8.986, 45.870, 354], ['Pilatus', 8.255, 46.979, 2128],
+    ['Bellinzona', 9.024, 46.195, 238], ['Mendrisio', 8.986, 45.870, 354], ['Pilatus', 8.2564, 46.9797, 2128],
     ['Rigi Kulm', 8.485, 47.057, 1798], ['Chasseral', 7.059, 47.133, 1607], ['Jungfraujoch', 7.985, 46.547, 3466]
   ];
   const pinMap = new Map(); // key -> Marker (Diffing statt Blinken!)
@@ -836,11 +891,23 @@
     pinMove(k, pinMap.get(k));
   }
   // Merkt sich, ob man die Wetter-Symbole auf der Karte sehen will
+  // 3.96: Bei aktivem Nebel, Wolken, Schnee oder Regenradar Wetter-Symbole ausblenden, damit die Karte übersichtlich bleibt
+  const overlayBlocksPins = () => !!(AP.fog?.on || AP.clouds?.on || AP.snow?.on || AP.radar?.on);
+  W.syncPins = () => {
+    if (overlayBlocksPins()) {
+      if (W.pinsOn) W.pins(false);
+    } else if (AP.app?.view === 'weather' && W.pinPref() && !W.pinsOn) {
+      W.pins(true);
+    }
+  };
+  ['fog', 'clouds', 'snow', 'snow:off', 'radar'].forEach((ev) => AP.on(ev, () => W.syncPins()));
+
   W.pinPref = (v) => { if (v !== undefined) AP.store.set('wxPins', !!v); return AP.store.get('wxPins', true) !== false; };
   W.pins = async (on, date) => {
     const nextDate = date || pinDate || AP.isoDate(new Date());
     if (nextDate !== pinDate) { pinWxCache.clear(); pinMap.forEach((m) => m.remove()); pinMap.clear(); }
     pinDate = nextDate;
+    if (on && overlayBlocksPins()) on = false;
     W.pinsOn = on;
     if (!on) {
       pinTok++;

@@ -5,7 +5,32 @@
   // 3.59: Capacitor-App (https://localhost) zählt auch als App: dort gibt es keinen Service Worker
   AP.isNative = !!(window.Capacitor && typeof window.Capacitor.isNativePlatform === 'function' && window.Capacitor.isNativePlatform());
   AP.isApk = AP.isNative || location.host === 'appassets.androidplatform.net';
-  AP.VERSION = '3.77.0';
+  AP.VERSION = '3.96.0';
+
+  /* Fehlt eine Datei der App (Update ohne Netz abgebrochen, Netz weg mitten im Laden), sagt die App das, statt halb zu laufen:
+     Ohne js/judge.js zum Beispiel stünde bei keiner Tour ein Urteil. Mit Netz lädt sie zuerst einmal von allein neu. */
+  window.addEventListener('error', (e) => { if (e.target?.tagName === 'SCRIPT' || e.error instanceof SyntaxError) AP.lost = e.target?.src || e.filename || '?'; }, true);
+  /* Ein Update war erst halb da: Liegen alle Dateien der neuen Version schon in ihrem Speicher, holt die App sie von dort.
+     So geht sie auch am Berg ohne Netz weiter. true = repariert */
+  const repair = async () => {
+    const need = [...document.querySelectorAll('script[src], link[rel="stylesheet"]')].map((x) => x.src || x.href), all = await Promise.all((await caches.keys()).filter((k) => k.startsWith('ap2-shell-')).map((k) => caches.open(k)));
+    for (const c of all) {
+      if (!(await Promise.all(need.map((u) => c.match(u)))).every(Boolean)) continue;
+      for (const req of await c.keys()) { const r = await c.match(req); for (const o of all) if (o !== c) await o.put(req, r.clone()); }
+      return all.length > 1;
+    }
+    return false;
+  };
+  AP.lostScreen = async () => {
+    const off = navigator.onLine === false; let first = false;
+    try { first = !sessionStorage.getItem('ap_lost'); if (first) sessionStorage.setItem('ap_lost', '1'); } catch { first = false; }
+    if (first && (!off || await repair().catch(() => false))) return location.reload();
+    document.body.classList.add('lost');
+    AP.$('#view').innerHTML = `<div class="boot"><h1>All in Alps</h1><p><b>Die App ist nicht fertig geladen.</b><br>${off ? 'Öffne sie einmal mit Internet. Danach geht sie auch ohne Netz.' : 'Ein Teil fehlt noch. Versuch es nochmals.'}</p><p>Merkliste, Routen und Einstellungen bleiben gespeichert.</p><button type="button" class="btn primary block" id="lostAgain">Nochmals laden</button><p class="boot-sos"><b>Notfall?</b> <a href="tel:1414">Rega 1414</a> <a href="tel:112">Notruf 112</a></p></div>`;
+    AP.$('#lostAgain').onclick = () => location.reload();
+  };
+  if (!window.maplibregl) AP.lost = 'maplibre-gl.js';
+  document.addEventListener('DOMContentLoaded', () => { if (AP.lost || !AP.app) AP.lostScreen(); else try { sessionStorage.removeItem('ap_lost'); } catch {} });
 
   AP.$ = (sel, root = document) => root.querySelector(sel);
   AP.$$ = (sel, root = document) => Array.from(root.querySelectorAll(sel));
@@ -14,17 +39,32 @@
   AP.safeUrl = (u) => { const s = String(u || '').trim(); return /^https?:\/\/[^\s"'<>]+$/i.test(s) ? s : ''; };
   AP.extA = (u, html, cls = '') => { const s = AP.safeUrl(u); return s ? `<a${cls ? ` class="${cls}"` : ''} href="${AP.esc(s)}" target="_blank" rel="noopener noreferrer">${html}</a>` : ''; };
 
+  // Hütten heissen überall gleich (Reihenfolge wie in data/poi.json)
+  AP.HUT = ['Berghütte', 'Biwak', 'Berggasthaus'];
+
   // ---------- Formatierung ----------
   AP.fmtMin = (min) => {
     if (!Number.isFinite(min)) return '–';
     min = Math.round(min);
     const h = Math.floor(min / 60), m = min % 60;
-    if (!h) return `${m} min`;
-    return m ? `${h} h ${String(m).padStart(2, '0')}` : `${h} h`;
+    if (!h) return `${m}\u00a0min`;
+    return m ? `${h}\u00a0h\u00a0${String(m).padStart(2, '0')}` : `${h}\u00a0h`;
   };
   AP.fmtNum = (n) => (Number.isFinite(n) ? Math.round(n).toString().replace(/\B(?=(\d{3})+(?!\d))/g, "'") : '–');
-  AP.fmtKm = (km) => (km < 10 ? km.toFixed(1) : Math.round(km)) + ' km';
+  AP.fmtKm = (km) => (km < 10 ? km.toFixed(1) : Math.round(km)) + '\u00a0km';
+  AP.fmtM = (m) => AP.fmtNum(m) + '\u00a0m';
   AP.fmtTime = (d) => new Date(d).toLocaleTimeString('de-CH', { hour: '2-digit', minute: '2-digit' });
+  // Tag eines Zeitpunkts in der Vergangenheit: «heute», «gestern», sonst «24. Dez.»
+  // Warum etwas Gespeichertes da steht: kein Netz, oder nur diese eine Quelle antwortet nicht
+  // Etwas kam nicht an: ein Satz und der Weg weiter. again lädt es nochmals.
+  AP.failed = (box, what, again, head = '') => {
+    if (!box) return;
+    box.innerHTML = `${head}<div class="card fail-card" role="status"><span>${AP.offTxt(what)}.</span><button type="button" class="btn sm">Nochmals versuchen</button></div>`;
+    const b = box.querySelector('.fail-card .btn');
+    b.onclick = () => { b.disabled = true; b.textContent = 'Lädt …'; AP.netReset(); again(); };
+  };
+  AP.offTxt = (what = 'Datenquelle') => (navigator.onLine === false ? 'Kein Netz' : `${what} nicht erreichbar`);
+  AP.agoDay = (ts) => { const n = Math.round((new Date(AP.isoDate(new Date()) + 'T12:00') - new Date(AP.isoDate(new Date(ts)) + 'T12:00')) / 864e5); return n <= 0 ? 'heute' : n === 1 ? 'gestern' : new Date(ts).toLocaleDateString('de-CH', { day: 'numeric', month: 'short' }); };
   AP.fmtDay = (d) => {
     const x = new Date(d), t = new Date();
     const diff = Math.round((new Date(x.toDateString()) - new Date(t.toDateString())) / 864e5);
@@ -74,8 +114,12 @@
       try { const v = localStorage.getItem('ap2_' + k); return v == null ? def : JSON.parse(v); } catch { return def; }
     },
     // true = gespeichert, false = Speicher voll oder gesperrt
-    set(k, v) { try { localStorage.setItem('ap2_' + k, JSON.stringify(v)); return true; } catch { return false; } }
+    // Geht etwas Persönliches verloren (Merkliste, eigene Routen, Plan …), sagt die App es sofort.
+    set(k, v) { try { localStorage.setItem('ap2_' + k, JSON.stringify(v)); return true; } catch { if (OWN[k]) lost(OWN[k]); return false; } }
   };
+  const OWN = { fav: 'Die Merkliste', own: 'Die eigene Route', plan: 'Dein Plan', trkDone: 'Die Aufzeichnung', origin: 'Der Startort', level: 'Dein Können' };
+  let lostAt = 0;
+  const lost = (what) => { if (Date.now() - lostAt < 20e3) return; lostAt = Date.now(); setTimeout(() => AP.toast(`${what} konnte nicht gespeichert werden. Der Speicher ist voll oder gesperrt. Lösche unter «Meine» offline gespeicherte Touren oder schalte den privaten Modus aus.`, 9000), 500); };
 
   // ---------- Netzwerk mit Cache ----------
   const mem = new Map(), pend = new Map();
@@ -88,6 +132,11 @@
   const slot = (L, prio) => new Promise((res) => { const go = () => { if (L.run < L.max) { L.run++; const w = Math.max(0, L.last + L.gap - Date.now()); L.last = Date.now() + w; setTimeout(res, w); } else if (prio) L.q.unshift(go); else L.q.push(go); }; go(); });
   const free = (L) => { L.run--; const n = L.q.shift(); if (n) n(); };
   AP.fetchStats = { meteo: 0, meteo429: 0 };
+  /* Antwortet der Fahrplan-Dienst zweimal nacheinander nicht, fragt ihn die App eine halbe Minute lang nicht mehr.
+     Sonst wartet man bei einer Störung mehrmals hintereinander 15 Sekunden auf nichts. «Nochmals versuchen» hebt das auf. */
+  const rest = { re: /^https:\/\/transport\.opendata\.ch\//, n: 0, until: 0 };
+  AP.netReset = () => { rest.n = 0; rest.until = 0; };
+  window.addEventListener('online', AP.netReset);
   AP.fetchJSON = async (url, { ttl = 0, timeout = 15000, init, prio = false } = {}) => {
     const key = url + (init?.body ? '|' + init.body : '');
     if (ttl) {
@@ -122,24 +171,34 @@
         }
       }
       if (L) {
-        if (Date.now() < L.block) throw Object.assign(new Error('HTTP 429'), { status: 429 });
+        // wait = so lange antwortet der Dienst noch nicht. Wer fragt, kann es danach von selbst nochmals versuchen.
+        const busy = () => Object.assign(new Error('HTTP 429'), { status: 429, wait: Math.max(0, L.block - Date.now()) });
+        if (Date.now() < L.block) throw busy();
         await slot(L);
-        if (Date.now() < L.block) { free(L); throw Object.assign(new Error('HTTP 429'), { status: 429 }); }
+        if (Date.now() < L.block) { free(L); throw busy(); }
       }
+      const tt = rest.re.test(url);
+      if (tt && Date.now() < rest.until) throw Object.assign(new Error('Fahrplan-Dienst antwortet nicht'), { status: 503 });
       const ctl = new AbortController();
       const to = setTimeout(() => ctl.abort(), timeout);
       try {
         if (L) AP.fetchStats.meteo++;
         const r = await fetch(url, { ...(init || {}), signal: ctl.signal });
         if (r.status === 429 && L) { AP.fetchStats.meteo429++; L.block = Date.now() + 60e3; }
-        if (!r.ok) throw Object.assign(new Error('HTTP ' + r.status), { status: r.status });
+        if (!r.ok) throw Object.assign(new Error('HTTP ' + r.status), { status: r.status, wait: r.status === 429 ? 60e3 : undefined });
         const v = await r.json();
+        // Fahrplan-Dienst: Störung kommt als { errors } mit Code 200. Das heisst «nicht erreichbar», nicht «es fährt nichts»
+        if (v?.errors?.length && !v.connections?.length && !v.stationboard?.length && !v.stations?.length) throw Object.assign(new Error('Dienst gestört: ' + (v.errors[0]?.message || '')), { status: 502 });
+        if (tt) rest.n = 0;
         if (ttl) {
           const o = { t: Date.now(), v };
           mem.set(key, o);
           try { sessionStorage.setItem('c_' + key, JSON.stringify(o)); } catch {}
         }
         return v;
+      } catch (e) {
+        if (tt && !(e.status >= 400 && e.status < 500) && ++rest.n >= 2) { rest.n = 0; rest.until = Date.now() + 30e3; }
+        throw e;
       } finally { clearTimeout(to); if (L) free(L); }
     })();
     pend.set(key, job);
@@ -202,9 +261,19 @@
     if (modalClose) { const prev = modalClose; modalClose = null; prev.keep = true; prev(); }
     c.innerHTML = html;
     m.classList.remove('hidden');
-    const esc = (e) => { if (e.key === 'Escape') close(); };
+    // Tastatur: der Fokus geht ins Fenster, bleibt darin und kehrt danach zum Auslöser zurück
+    const opener = document.activeElement;
+    const esc = (e) => {
+      if (e.key === 'Escape') return close();
+      if (e.key !== 'Tab') return;
+      const f = AP.$$('a[href], button, input, select, textarea, summary, [tabindex]:not([tabindex="-1"])', c).filter((x) => !x.disabled && x.getClientRects().length);
+      if (!f.length) return e.preventDefault();
+      const at = document.activeElement, inside = c.contains(at) && at !== c;
+      if (!inside || at === (e.shiftKey ? f[0] : f[f.length - 1])) { e.preventDefault(); f[e.shiftKey ? f.length - 1 : 0].focus(); }
+    };
     const close = (fromPop) => {
       if (modalClose === close) modalClose = null;
+      if (!close.keep && c.contains(document.activeElement) && opener?.isConnected && opener !== document.body) opener.focus({ preventScroll: true });
       m.classList.add('hidden'); c.innerHTML = ''; document.removeEventListener('keydown', esc);
       if (close.keep) { const i = layers.indexOf(close); if (i >= 0) layers.splice(i, 1, null); return; }
       if (fromPop !== true) AP.layerDone(close); else { const i = layers.indexOf(close); if (i >= 0) layers.splice(i, 1); }
@@ -216,6 +285,7 @@
     m.onclick = (e) => { if (e.target === m) close(); };
     AP.$$('[data-close]', c).forEach((b) => { b.onclick = close; if (!b.getAttribute('aria-label') && !b.textContent.trim()) b.setAttribute('aria-label', 'Schliessen'); });
     onMount && onMount(c, close);
+    if (modalClose === close && !c.contains(document.activeElement)) { c.tabIndex = -1; c.focus({ preventScroll: true }); }
     return close;
   };
   // Teilen: Link auf die App (aus der Einzeldatei: auf die Online-Version)
@@ -224,9 +294,17 @@
   // Strassen und Fusswege: auf Netlify über die eigene Adresse (Weiterleitung in _redirects), sonst direkt
   AP.osrm = /\.netlify\.app$/.test(location.hostname) ? location.origin + '/api/osrm' : 'https://routing.openstreetmap.de';
   AP.appUrl = () => (/^https?:$/.test(location.protocol) && !AP.isApk ? location.origin + location.pathname : 'https://alpenpfad-schweiz.netlify.app/');
+  // Teilen über das Gerät. Geht das nicht (nicht bloss abgebrochen), landet der Text in der Zwischenablage oder steht im Hinweis.
+  AP.shareText = async (data, text) => {
+    try { await navigator.share(data); return true; } catch (e) {
+      if (e?.name === 'AbortError') return false;
+      try { await navigator.clipboard.writeText(text); AP.toast('Teilen geht hier nicht. Der Text ist kopiert.', 5000); } catch { AP.toast(text, 9000); }
+      return false;
+    }
+  };
   AP.share = (title, hash) => {
     const url = AP.appUrl() + hash;
-    if (navigator.share) return navigator.share({ title: title || 'All in Alps', url }).catch(() => {});
+    if (navigator.share) return AP.shareText({ title: title || 'All in Alps', url }, url);
     (navigator.clipboard?.writeText(url) || Promise.reject()).then(() => AP.toast('Link kopiert'), () => AP.toast(url, 6000));
   };
   AP.haptic = (ms = 8) => { try { navigator.vibrate && navigator.vibrate(ms); } catch {} };
@@ -248,8 +326,8 @@
     c.scrollLeft += e.deltaY; e.preventDefault();
   }, { passive: false });
   document.addEventListener('scroll', (e) => { if (e.target?.classList?.contains('chips') || e.target?.classList?.contains('kind-chips')) chipMore(e.target); }, true);
-  let chipRaf = 0;
-  const chipObs = () => { if (!chipRaf) chipRaf = requestAnimationFrame(() => { chipRaf = 0; AP.chipHints(); }); };
+  let chipRaf = 0, chipT = 0;
+  const chipObs = () => { clearTimeout(chipT); chipT = setTimeout(() => { if (!chipRaf) chipRaf = requestAnimationFrame(() => { chipRaf = 0; AP.chipHints(); }); }, 90); };
   if (typeof MutationObserver !== 'undefined') document.addEventListener('DOMContentLoaded', () => { const ps = document.getElementById('panelScroll'); if (ps) new MutationObserver(chipObs).observe(ps, { childList: true, subtree: true }); });
   addEventListener('resize', chipObs);
 
@@ -269,28 +347,42 @@
     init() {
       const p = AP.$('#panel'), grip = AP.$('#panelGrip'), scroll = AP.$('#panelScroll');
       let startY = 0, startT = 0, baseH = 0, dragging = false, fromScroll = false;
-      // Sichtbare Höhe = Unterkante Tableiste minus Oberkante des Blatts; gezogen wird nur per transform
+      // Sichtbare Höhe = Unterkante Tableiste minus Oberkante des Blatts; gezogen wird nur per GPU-transform ohne Reflow
       const PH = () => p.offsetHeight;
-      let raf = 0, lastY = 0;
-      const begin = (y) => { dragging = true; startY = y; startT = performance.now(); baseH = PH() - (new DOMMatrix(getComputedStyle(p).transform).m42 || 0); p.classList.add('dragging'); };
+      let raf = 0, lastY = 0, panelH = 0;
+      const begin = (y) => {
+        dragging = true; startY = y; startT = performance.now();
+        panelH = PH();
+        baseH = panelH - (new DOMMatrix(getComputedStyle(p).transform).m42 || 0);
+        p.classList.add('dragging');
+        document.body.classList.add('sheet-dragging');
+      };
       const move = (y) => {
         if (!dragging) return;
         lastY = y;
         if (raf) return;
-        raf = requestAnimationFrame(() => { raf = 0; const h = Math.max(90, Math.min(PH(), baseH - (lastY - startY))); p.style.transform = `translate3d(0, ${PH() - h}px, 0)`; });
+        raf = requestAnimationFrame(() => {
+          raf = 0;
+          const h = Math.max(90, Math.min(panelH, baseH - (lastY - startY)));
+          p.style.transform = `translate3d(0, ${(panelH - h).toFixed(1)}px, 0)`;
+        });
       };
       const end = (y) => {
         if (!dragging) return;
         dragging = false;
         if (raf) { cancelAnimationFrame(raf); raf = 0; }
-        const F = PH(), h = baseH - (y - startY), dt = performance.now() - startT, v = (y - startY) / Math.max(1, dt);
+        const F = panelH || PH(), h = baseH - (y - startY), dt = performance.now() - startT, v = (y - startY) / Math.max(1, dt);
         let snap;
         // Antippen ohne Ziehen: halb <-> klein, gross -> halb
-        if (Math.abs(y - startY) < 6 && dt < 400) { p.classList.remove('dragging'); p.style.transform = ''; const cur = p.dataset.snap; AP.panel.set(cur === 'full' ? 'half' : cur === 'half' ? 'peek' : 'half'); return; }
+        if (Math.abs(y - startY) < 6 && dt < 400) {
+          p.classList.remove('dragging'); document.body.classList.remove('sheet-dragging'); p.style.transform = '';
+          const cur = p.dataset.snap; AP.panel.set(cur === 'full' ? 'half' : cur === 'half' ? 'peek' : 'half'); return;
+        }
         if (v < -0.5) snap = baseH > F * 0.7 ? 'full' : baseH > 200 ? 'full' : 'half';
         else if (v > 0.5) snap = baseH > F * 0.7 ? 'half' : 'peek';
         else snap = [['full', F], ['half', F * 0.55], ['peek', /^(plan|radar)$/.test(document.body.dataset.view || '') ? 182 : 72]].reduce((a, b) => (Math.abs(b[1] - h) < Math.abs(a[1] - h) ? b : a))[0];
         p.classList.remove('dragging');
+        document.body.classList.remove('sheet-dragging');
         p.style.transform = '';
         AP.panel.set(snap);
       };
@@ -355,6 +447,7 @@
     set tempo(v) { AP.store.set('tempo', v); AP.emit('tempo', v); },
     // Können: 1 Einsteiger, 2 geübt, 3 erfahren
     get level() { const l = AP.store.get('level', 2); return l === 1 || l === 3 ? l : 2; },
+    get levelSet() { return AP.store.get('level', null) != null; }, // false = nie etwas angegeben, dann vorsichtig einstufen
     set level(v) { AP.store.set('level', v); AP.emit('level', v); },
     get origin() { return AP.store.get('origin', null); },
     set origin(v) { AP.store.set('origin', v); AP.emit('origin', v); }

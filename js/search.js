@@ -12,6 +12,22 @@
   const memo = (fn, max = 40000) => { const c = new Map(); return (s) => { let v = c.get(s); if (v === undefined) { if (c.size > max) c.clear(); v = fn(s); c.set(s, v); } return v; }; };
   const words = memo((s) => norm(s).replace(/[^a-z0-9]+/g, ' ').trim());
   const tri = memo((s) => { const t = new Set(), x = `  ${s} `; for (let i = 0; i < x.length - 2; i++) t.add(x.slice(i, i + 3)); return t; });
+  // Buchstabendreher oder ein fehlender/falscher Buchstabe bei Wörtern ab 4 Zeichen («Matterhron», «Eigr», «Zürch»)
+  const near1 = (a, b) => {
+    if (a.length < 4 || b.length < 4 || a[0] !== b[0] || Math.abs(a.length - b.length) > 1) return 0;
+    if (a.length === b.length) {
+      const d = [];
+      for (let i = 0; i < a.length; i++) if (a[i] !== b[i]) { d.push(i); if (d.length > 2) return 0; }
+      if (d.length === 1) return 1 - 1 / a.length;
+      return d.length === 2 && d[1] === d[0] + 1 && a[d[0]] === b[d[1]] && a[d[1]] === b[d[0]] ? 1 - 1 / a.length : 0;
+    }
+    const [s, l] = a.length < b.length ? [a, b] : [b, a];
+    let i = 0, j = 0, miss = 0;
+    while (i < s.length && j < l.length) {
+      if (s[i] === l[j]) { i++; j++; } else { if (++miss > 1) return 0; j++; }
+    }
+    return 1 - 1 / l.length;
+  };
   S.score = (q, name) => {
     const a = words(q), b = words(name);
     if (!a || !b) return 0;
@@ -20,10 +36,11 @@
     const qa = a.split(' '), bw = b.split(' ');
     if (qa.every((w) => bw.some((x) => x.startsWith(w)))) return 0.85;
     if (b.includes(a)) return 0.7;
+    const typo = qa.length <= 3 ? qa.reduce((acc, w) => acc + Math.max(0, ...bw.map((x) => (x.startsWith(w) ? 0.9 : near1(w, x)))), 0) / qa.length : 0;
     const hit = qa.filter((w) => w.length > 1 && bw.some((x) => x.startsWith(w) || (w.length > 3 && x.includes(w)))).length / qa.length;
     const A = tri(a), B = tri(b); let n = 0; A.forEach((g) => B.has(g) && n++);
     const dice = (2 * n) / (A.size + B.size);
-    return Math.max(hit * 0.6, dice);
+    return Math.max(hit * 0.6, dice, typo >= 0.78 ? typo : 0);
   };
   const MIN = 0.45;
   // Kategorien von swisstopo lesbar machen
@@ -37,22 +54,22 @@
     if (q.length < 2) return [];
     await AP.data.ready;
     // Andere Saison und Skitouren im Hintergrund nachladen (höchstens kurz darauf warten)
+    let off = false; // Ortssuche von swisstopo antwortet nicht: das steht dann auch da
     const allP = stationsOnly ? null : Promise.race([AP.data.all.catch(() => null), new Promise((r) => setTimeout(r, 2500))]);
     const [geo, st] = await Promise.all([
-      stationsOnly ? [] : AP.fetchJSON(`https://api3.geo.admin.ch/rest/services/api/SearchServer?type=locations&sr=4326&limit=25&lang=de&searchText=${encodeURIComponent(q)}`, { ttl: 36e5, timeout: 8000 }).then((d) => d.results || []).catch(() => []),
-      AP.fetchJSON(`https://transport.opendata.ch/v1/locations?type=station&query=${encodeURIComponent(q)}`, { ttl: 36e5, timeout: 8000 }).then((d) => d.stations || []).catch(() => []),
-      allP
+      stationsOnly ? [] : AP.fetchJSON(`https://api3.geo.admin.ch/rest/services/api/SearchServer?type=locations&sr=4326&limit=25&lang=de&searchText=${encodeURIComponent(q)}`, { ttl: 36e5, timeout: 8000 }).then((d) => d.results || []).catch(() => { off = true; return []; }),
+      AP.fetchJSON(`https://transport.opendata.ch/v1/locations?type=station&query=${encodeURIComponent(q)}`, { ttl: 36e5, timeout: 8000 }).then((d) => d.stations || []).catch(() => AP.transit.localStations(STATION_WORDS.test(q) ? q.replace(STATION_WORDS, ' ') : q).catch(() => [])),
+      allP, stationsOnly ? null : AP.data.skiAreas().catch(() => null)
     ]);
     const local = [];
     if (!stationsOnly) {
-      (AP.map.skiList || []).forEach((r) => { const sc = Math.max(S.score(q, r[0]), S.score(q, r[0].split(/ \(| – | - /)[0]), S.score(q, String(r[7] || '')) * 0.8); if (sc >= 0.6) local.push({ kind: 'ski', name: r[0], sub: `Skigebiet · ${r[5] ? AP.fmtNum(r[4]) + '–' + AP.fmtNum(r[5]) + ' m' : 'bei ' + AP.fmtNum(r[4]) + ' m'} · ${r[1]}`, ll: [r[3], r[2]], r, sc }); });
+      (AP.data.ski || []).forEach((r) => { const sc = Math.max(S.score(q, r[0]), S.score(q, r[0].split(/ \(| – | - /)[0]), S.score(q, String(r[7] || '')) * 0.8); if (sc >= 0.6) local.push({ kind: 'ski', name: r[0], sub: `Skigebiet · ${r[5] ? AP.fmtNum(r[4]) + '–' + AP.fmtNum(r[5]) + ' m' : 'bei ' + AP.fmtNum(r[4]) + ' m'} · ${AP.data.skiReg(r)}`, ll: [r[3], r[2]], r, sc }); });
       AP.data.sights.forEach((s) => { const sc = S.score(q, s.name); if (sc >= MIN) local.push({ kind: 'sight', name: s.name, sub: (AP.place.CAT[s.cat] || '') + ' · ' + s.region, ll: s.ll, id: s.id, sc }); });
       // 3.64: Hütten der App (mit Höhe, Art und Webseite) statt des nackten Gebäude-Treffers
-      const HUT = ['Bewartete Berghütte', 'Biwak / Unterstand', 'Berggasthaus'];
-      (AP.data.poi?.huts || []).forEach((h) => { const sc = S.score(q, h[0]); if (sc >= 0.6) local.push({ kind: 'hut', name: h[0], sub: `${HUT[h[4]] || 'Berghütte'}${h[3] ? ' · ' + AP.fmtNum(h[3]) + ' m' : ''}`, ll: [h[2], h[1]], ele: h[3] || null, typ: h[4], url: h[5] || '', sc: sc + 0.03 }); });
+      (AP.data.poi?.huts || []).forEach((h) => { const sc = S.score(q, h[0]); if (sc >= 0.6) local.push({ kind: 'hut', name: h[0], sub: `${AP.HUT[h[4]] || AP.HUT[0]}${h[3] ? ' · ' + AP.fmtNum(h[3]) + ' m' : ''}`, ll: [h[2], h[1]], ele: h[3] || null, typ: h[4], url: h[5] || '', sc: sc + 0.03 }); });
       const seen = new Map();
       // Katalog plus eigene Routen; gleiche Touren nur einmal, verschiedene Etappen (gleicher Name, andere Strecke) alle
-      for (const t of AP.data.tours.concat(AP.store.get('own', []))) {
+      for (const t of AP.data.tours.concat(AP.data.own())) {
         const sc = Math.max(S.score(q, t.name), S.score(q, t.fromTo || '') * 0.9, S.score(q, `${t.name} ${t.fromTo || ''}`) * 0.95);
         if (sc < MIN) continue;
         const k = norm(t.name + '|' + (t.fromTo || '')), o = seen.get(k);
@@ -126,9 +143,13 @@ const bare = (n) => n.replace(/ (SBB|HB|[A-Z]{2})$/, ''), rails = q.length < 3 ?
     const r0 = rails[0], town = r0 && placesF.find((p) => (p.settle || p.origin === 'gg25') && AP.dist(p.ll, r0.ll) < 6000 && norm(p.name) === norm(bare(r0.name)));
     if (town) { town.sc = Math.max(town.sc, r0.sc + 0.14); placesF.sort((a, b) => b.sc - a.sc); }
     const rail = r0 && !town ? r0 : null;
-    const sp = [...(rail ? [{ ...rail, sc: rail.sc + 0.14 }] : []), ...sights.map((x) => ({ ...x, sc: x.sc + 0.05 })), ...huts, ...placesF.slice(0, 5)].sort((a, b) => b.sc - a.sc);
-    // Passt etwas sehr gut, fallen die nur entfernt ähnlichen Haltestellen weg («Jungfraujoch» ohne «Lyss, Jungfrauweg»)
+    // Heisst ein bekanntes Ausflugsziel genau so, steht es zuoberst («Stockhorn» im Berner Oberland, nicht ein Gipfel bei Binn).
+    // Gibt es den Namen mehrmals, zählt der Ort, der näher beim Startort liegt.
+    const home = AP.home()?.ll, close = (x) => (home && x.ll ? 0.03 * Math.max(0, 1 - AP.dist(home, x.ll) / 2e5) : 0);
+    let sp = [...(rail ? [{ ...rail, sc: rail.sc + 0.14 }] : []), ...sights.map((x) => ({ ...x, sc: x.sc + (x.sc >= 1 ? 0.12 : 0.05) })), ...huts, ...placesF.map((x) => ({ ...x, sc: x.sc + close(x) })).sort((a, b) => b.sc - a.sc).slice(0, 5)].sort((a, b) => b.sc - a.sc);
+    // Passt etwas sehr gut, fällt weg, was nur entfernt ähnlich klingt («Winterthur» ohne «Winteregg», «Jungfraujoch» ohne «Lyss, Jungfrauweg»)
     const bestSc = Math.max(0, ...stations.map((s) => s.sc), ...sp.map((s) => s.sc));
+    if (bestSc >= 0.9) sp = sp.filter((s) => s.sc >= 0.7);
     const stF = bestSc >= 0.9 ? stations.filter((s) => s.sc >= 0.7) : stations;
     const rest = stF.filter((s) => s.id !== rail?.id).slice(0, 4), head = stFirst ? [...stF.slice(0, 4), ...sp.filter((s) => s.id !== rail?.id || s.kind !== 'station')] : [...sp, ...rest];
     // Der grosse Ort zum angefangenen Namen steht immer unter den ersten zwei
@@ -136,9 +157,14 @@ const bare = (n) => n.replace(/ (SBB|HB|[A-Z]{2})$/, ''), rails = q.length < 3 ?
     if (hi > 1) head.splice(1, 0, head.splice(hi, 1)[0]);
     const lead = hi > 0 ? 2 : 1;
     // Touren, deren Name genau passt, gleich nach dem besten Treffer (nicht ganz unten)
-    const strongT = tours.filter((t) => t.sc >= 0.9), weakT = tours.filter((t) => t.sc < 0.9);
+    const strongT = tours.filter((t) => t.sc >= 0.9), weakT = tours.filter((t) => t.sc < 0.9 && (bestSc < 0.9 || t.sc >= 0.7));
     // höchstens drei davon, sonst verdrängen sie Orte und Haltestellen
-    return [...head.slice(0, lead), ...skis, ...strongT.slice(0, 3), ...head.slice(lead), ...strongT.slice(3), ...weakT];
+    return Object.assign([...head.slice(0, lead), ...skis, ...strongT.slice(0, 3), ...head.slice(lead), ...strongT.slice(3), ...weakT], { off });
+  };
+  // Satz unter der Trefferliste: nichts gefunden, oder Orte und Gipfel fehlen, weil die Ortssuche nicht antwortet
+  S.note = (q, n, off) => {
+    const t = [off ? `${AP.offTxt('Ortssuche')}, darum fehlen Orte und Gipfel.` : '', n ? '' : `Keine Treffer für «${AP.esc(q.trim())}».`, off || n ? '' : 'Prüfe die Schreibweise oder versuche es kürzer.'].filter(Boolean).join(' ');
+    return t ? `<p class="muted" style="padding:10px 12px;margin:0">${t}</p>` : '';
   };
 
   const ICON = { hut: 'home', sight: 'star', tour: 'route', place: 'pin', station: 'train', ski: 'ski' };
@@ -156,7 +182,7 @@ const bare = (n) => n.replace(/ (SBB|HB|[A-Z]{2})$/, ''), rails = q.length < 3 ?
     S.close();
     if (r.kind === 'tour') return AP.data.loadFor(r.key).catch(() => {}).then(() => AP.data.get(r.key) ? AP.tour.open(r.key) : AP.toast('Diese Tour gibt es nicht mehr'));
     if (r.kind === 'sight') return AP.app.go('place', { sight: r.id });
-    if (r.kind === 'station') return AP.app.go('station', { id: r.id, name: r.name, ll: r.ll });
+    if (r.kind === 'station') return AP.app.go('station', { id: r.id, name: r.name, ll: r.ll, kind: r.icon ? AP.place.iconKind(r.icon) : undefined });
     if (r.kind === 'ski') return AP.app.go('place', { ll: r.ll, name: r.name, ele: r.r[5] || r.r[4], type: 'ski' });
     if (r.kind === 'hut') return AP.app.go('place', { ll: r.ll, name: r.name, ele: r.ele || null, typ: r.typ, url: r.url || '', type: 'hut' });
     const typ = /Gipfel/i.test(r.cat || '') ? 'mountain_peak' : /Hütte/i.test(r.cat || '') || (/Gebäude/.test(r.cat || '') && /hütte|cabane|capanna|chamanna|rifugio|refuge|biwak|bivouac/i.test(r.name)) ? 'hut' : r.origin === 'gg25' || r.settle ? 'place' : 'poi';
@@ -172,7 +198,7 @@ const bare = (n) => n.replace(/ (SBB|HB|[A-Z]{2})$/, ''), rails = q.length < 3 ?
     const bar = AP.$('#searchBar'), inp = AP.$('#sbInput'), out = AP.$('#sbResults');
     AP.$('#sbIcon').innerHTML = AP.ic('search', 20);
     AP.$('#sbClear').innerHTML = AP.ic('close', 18);
-    let tm, res = [], tok = 0;
+    let tm, res = [], tok = 0, resFor = null;
     const run = async () => {
       const q = inp.value;
       const my = ++tok;
@@ -182,7 +208,9 @@ const bare = (n) => n.replace(/ (SBB|HB|[A-Z]{2})$/, ''), rails = q.length < 3 ?
       res = await S.query(q).catch(() => []);
       clearTimeout(wait);
       if (my !== tok) return;
-      out.innerHTML = res.length ? res.map(S.rowHtml).join('') + (AP.ai ? `<button class="list-item ai-row" data-ai>${AP.ic('spark')}<div class="grow"><b>KI fragen</b><small>«${AP.esc(q)}»</small></div></button>` : '') : `<p class="muted" style="padding:12px;margin:0">${navigator.onLine === false ? 'Ohne Internet finde ich nur Touren, Skigebiete und Ausflugsziele. Dazu gab es keinen Treffer.' : `Keine Treffer für «${AP.esc(q.trim())}». Prüfe die Schreibweise oder versuche es kürzer.`}</p>`;
+      resFor = q;
+      out.innerHTML = res.length ? res.map(S.rowHtml).join('') + (AP.ai ? `<button class="list-item ai-row" data-ai>${AP.ic('spark')}<div class="grow"><b>KI fragen</b><small>«${AP.esc(q)}»</small></div></button>` : '') : '';
+      out.insertAdjacentHTML('beforeend', S.note(q, res.length, res.off));
       if (document.activeElement !== inp) return;
       show();
       AP.$$('[data-i]', out).forEach((b) => (b.onclick = () => S.open(res[+b.dataset.i])));
@@ -198,8 +226,10 @@ const bare = (n) => n.replace(/ (SBB|HB|[A-Z]{2})$/, ''), rails = q.length < 3 ?
       AP.$('#srClr', out).onclick = () => { AP.store.set(REC, []); hide(); inp.focus(); };
     };
     inp.addEventListener('input', () => { bar.classList.toggle('has-text', !!inp.value); clearTimeout(tm); tm = setTimeout(run, 220); });
-    inp.addEventListener('focus', () => { bar.classList.add('focus'); if (inp.value.trim().length >= 2) show(); else showRecent(); });
-    inp.addEventListener('keydown', (e) => { if (e.key === 'Enter' && res[0]) S.open(res[0]); if (e.key === 'Escape') S.close(); });
+    inp.addEventListener('focus', () => { bar.classList.add('focus'); if (inp.value) setTimeout(() => inp.select(), 0); if (inp.value.trim().length >= 2) show(); else showRecent(); });
+    inp.addEventListener('keydown', async (e) => {
+      // Enter öffnet den ersten Treffer zum getippten Text, nie einen Treffer der vorherigen Suche
+      if (e.key === 'Enter' && inp.value.trim().length >= 2) { if (resFor !== inp.value) { clearTimeout(tm); await run(); } if (resFor === inp.value && res[0]) S.open(res[0]); } if (e.key === 'Escape') S.close(); });
     AP.$('#sbClear').onclick = () => { inp.value = ''; bar.classList.remove('has-text'); hide(); inp.focus(); showRecent(); };
     document.addEventListener('pointerdown', (e) => { if (!e.target.closest('#searchBar, #sbResults')) { hide(); bar.classList.remove('focus'); } });
   };
@@ -211,14 +241,16 @@ const bare = (n) => n.replace(/ (SBB|HB|[A-Z]{2})$/, ''), rails = q.length < 3 ?
       <input class="search" id="pkq" placeholder="${opts.stationsOnly ? 'Haltestelle oder Ort' : 'Ort, Gipfel, Haltestelle'}" autocomplete="off" />
       <div class="card" id="pkRes" style="margin-top:12px;display:none"></div>`, (c, close) => {
       const inp = AP.$('#pkq', c), out = AP.$('#pkRes', c);
-      let tm, res = [];
+      let tm, res = [], my = 0;
       inp.focus();
       inp.oninput = () => { clearTimeout(tm); tm = setTimeout(async () => {
-        res = await S.query(inp.value, opts);
+        const n = ++my, all = await S.query(inp.value, opts).catch(() => []);
+        if (n !== my) return;
+        res = all.filter((r) => !opts.noTours || r.kind !== 'tour');
         // gleiche Haltestelle/gleicher Ort nur einmal
         const seen = new Set(); res = res.filter((r) => { const k = (r.id || r.key || r.name) + '|' + r.kind; if (seen.has(k)) return false; seen.add(k); return true; });
         out.style.display = inp.value.trim().length >= 2 ? '' : 'none';
-        out.innerHTML = res.length ? res.map(S.rowHtml).join('') : '<p class="muted" style="padding:12px;margin:0">Keine Treffer gefunden.</p>';
+        out.innerHTML = res.map(S.rowHtml).join('') + S.note(inp.value, res.length, all.off);
         AP.$$('[data-i]', out).forEach((b) => (b.onclick = () => { close(); done(res[+b.dataset.i]); }));
       }, 220); };
     });

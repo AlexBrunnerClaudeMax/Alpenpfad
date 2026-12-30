@@ -7,6 +7,7 @@
   const pad = (n) => String(n).padStart(2, '0');
 
   // el: Container, f: Ergebnis von AP.weather.forecast, ele: Höhe des Ortes, opt.at: gewünschte Zeit (Date)
+  // opt.short: nur Tage wählen, die Stunden stehen auf der Wetterseite
   WA.mount = (el, f, ele, opt = {}) => {
     if (!f?.hours?.length) { el.innerHTML = ''; return; }
     const standTop = AP.weather?.standHtml ? AP.weather.standHtml(f) : '';
@@ -16,6 +17,7 @@
     // Ohne feste Zeit gilt der Tag aus deinem Plan
     const pd = !opt.at && AP.trip?.get().iso; if (pd && days.includes(pd)) st.day = pd;
     if (!days.includes(st.day)) st.day = days[0];
+    WA.day = () => st.day;
     WA.select = (day, hr, still) => { if (day) st.day = day; if (hr != null) st.hr = hr; draw(); if (!still) el.scrollIntoView({ behavior: 'smooth', block: 'nearest' }); };
 
     async function draw() {
@@ -29,7 +31,7 @@
       const slot = (targetHr, label) => {
         const x = dayHrs.find((o) => o.hr === targetHr) || dayHrs[0];
         if (!x) return '';
-        return `<div class="srf-slot"><small>${label}</small>${AP.wxIcon(x.code, 'wxi sm' + (x.day1 === 0 ? ' night' : ''))}<b class="num">${Math.round(x.temp)}°</b><span>${x.pp != null ? Math.round(x.pp) + '%' : ''}</span></div>`;
+        return `<div class="srf-slot"><small>${label}</small>${AP.wxIcon(x.code, 'wxi sm' + (x.day1 === 0 ? ' night' : ''))}<b class="num">${Math.round(x.temp)}°</b><span class="num hr-pp">${x.pp != null ? `${AP.ic('drop', 12)}${Math.round(x.pp)}%` : ''}</span></div>`;
       };
       const tMax = dayObj?.tmax ?? (dayHrs.length ? Math.max(...dayHrs.map((x) => x.temp)) : h?.temp);
       const tMin = dayObj?.tmin ?? (dayHrs.length ? Math.min(...dayHrs.map((x) => x.temp)) : h?.temp);
@@ -47,10 +49,10 @@
       el.innerHTML = `${/notice/.test(standTop) ? standTop : ''}
         <div class="wa-pick">
           <div class="chips scroll wa-days">${days.map((d, i) => `<button class="chip sm ${d === st.day ? 'on' : ''}" data-d="${d}">${dayLbl(d, i)}</button>`).join('')}</div>
-          <div class="chips scroll wa-hours">
+          ${opt.short ? '' : `<div class="chips scroll wa-hours">
             <button class="chip sm ${isAll ? 'on' : ''}" data-h="all">Ganzer Tag</button>
             ${hrPicks.map((k) => `<button class="chip sm ${st.hr === k ? 'on' : ''}" data-h="${k}">${pad(k)}:00</button>`).join('')}
-          </div>
+          </div>`}
         </div>
         ${h ? (isAll ? `<div class="card wa-card">
           <div class="row" style="gap:12px;align-items:center">
@@ -63,14 +65,14 @@
           </div>
           <div class="srf-slots" style="margin-top:10px">${slot(9, 'Vormittag')}${slot(13, 'Mittag')}${slot(18, 'Abend')}</div>
           <div class="wa-grid" style="margin-top:10px">
-            ${cell('Niederschlag', (precSum >= 0.2 ? (precSum < 1 ? precSum.toFixed(1) : Math.round(precSum)) + ' mm' : 'trocken') + (ppMax != null ? ` <small>${Math.round(ppMax)}%</small>` : ''))}
+            ${cell('Niederschlag', (precSum >= 0.2 ? (precSum < 1 ? precSum.toFixed(1) : Math.round(precSum)) + ' mm' : 'trocken') + (ppMax != null ? ` <small>Risiko ${Math.round(ppMax)}%</small>` : ''))}
             ${cell('Sonne', sunHrs >= 0.1 ? sunHrs + ' h' : 'kaum')}
             ${cell('Wind / Böen', `bis ${Math.round(gustMax)} km/h`)}
             ${cell('Nullgradgrenze', flDay ? AP.fmtNum(flDay) + ' m' : '–')}
             ${snowSum > 0.2 ? cell('Neuschnee', snowSum.toFixed(1) + ' cm') : ''}
           </div>
           <div id="waFog"></div>
-          <p class="muted" style="font-size:11.5px;margin:8px 0 0">${mid ? (far ? 'Tendenz, noch unsicher.' : 'Globales Modell, Details können sich noch ändern.') : 'MeteoSchweiz-Modell ICON-CH · für den ganzen Tag auf dieser Höhe.'}</p>
+          <p class="muted" style="font-size:11.5px;margin:8px 0 0">${mid ? (far ? 'Tendenz, noch unsicher.' : 'Globales Modell, Details können sich noch ändern.') : 'MeteoSchweiz (ICON-CH) und ein zweites Modell, für den ganzen Tag auf dieser Höhe.'}</p>
         </div>` : `<div class="card wa-card">
           <div class="row" style="gap:12px;align-items:center">
             ${AP.wxIcon(h.code, 'wxi xl' + (h.day1 === 0 ? ' night' : ''))}
@@ -79,7 +81,7 @@
           </div>
           <div class="wa-grid">
             ${cell('Gefühlt', h.feel != null ? Math.round(h.feel) + '°' : '–')}
-            ${cell('Niederschlag', (h.prec >= 0.05 ? (h.prec < 1 ? h.prec.toFixed(1) : Math.round(h.prec)) + ' mm' : 'trocken') + (h.pp != null ? ` <small>${Math.round(h.pp)}%</small>` : ''))}
+            ${cell('Niederschlag', (h.prec >= 0.05 ? (h.prec < 1 ? h.prec.toFixed(1) : Math.round(h.prec)) + ' mm' : 'trocken') + (h.pp != null ? ` <small>Risiko ${Math.round(h.pp)}%</small>` : ''))}
             ${cell('Wind', `${Math.round(h.wind ?? 0)} km/h ${h.wdir != null ? DIR[Math.round(h.wdir / 45) % 8] : ''}${h.gust >= 30 ? `<br><small>Böen ${Math.round(h.gust)}</small>` : ''}`)}
             ${cell('Sonne', h.sun != null ? (h.sun >= 3300 ? 'ganze Stunde' : h.sun < 120 ? 'keine' : Math.round(h.sun / 60) + ' min') : '–')}
             ${cell('Bewölkung', h.cc != null ? Math.round(h.cc) + '%' : '–')}
@@ -88,7 +90,7 @@
             ${cell('Sicht', h.vis != null ? (h.vis < 1000 ? Math.round(h.vis / 10) * 10 + ' m' : Math.round(h.vis / 1000) + ' km') : '–')}
           </div>
           <div id="waFog"></div>
-          <p class="muted" style="font-size:11.5px;margin:8px 0 0">${mid ? (far ? 'Tendenz, noch unsicher.' : 'Globales Modell, Details können sich noch ändern.') : 'MeteoSchweiz-Modell ICON-CH, für die Höhe des Ortes gerechnet.'}</p>
+          <p class="muted" style="font-size:11.5px;margin:8px 0 0">${mid ? (far ? 'Tendenz, noch unsicher.' : 'Globales Modell, Details können sich noch ändern.') : 'MeteoSchweiz (ICON-CH) und ein zweites Modell, für die Höhe des Ortes gerechnet.'}</p>
         </div>`) : '<div class="card muted">Für diese Zeit gibt es noch keine Prognose.</div>'}`;
       AP.$$('[data-d]', el).forEach((b) => (b.onclick = () => { st.day = b.dataset.d; draw(); }));
       AP.$$('[data-h]', el).forEach((b) => (b.onclick = () => { st.hr = b.dataset.h === 'all' ? 'all' : +b.dataset.h; draw(); }));
@@ -104,7 +106,8 @@
         const fg = await AP.fog.at(ts).catch(() => null);
         if (fg?.top && Number.isFinite(ele)) {
           // ehrlich bleiben: über dem Nebel ist es nachts nur klar, und bei Wolken oder Niederschlag nicht sonnig
-          const up = fogHere ? 'trotzdem neblig' : h.code >= 51 ? 'nebelfrei, aber mit Niederschlag' : (h.cc ?? 0) >= 75 ? 'nebelfrei, aber bewölkt' : h.day1 === 0 ? 'voraussichtlich klar' : 'voraussichtlich Sonne';
+          const code = isAll ? dayCode : h.code, grey = isAll ? dayCode === 3 || sunHrs < 2 : (h.cc ?? 0) >= 75; // «Ganzer Tag» sagt dasselbe wie das Tagessymbol
+          const up = fogHere ? 'trotzdem neblig' : code >= 51 ? 'nebelfrei, aber mit Niederschlag' : grey ? 'nebelfrei, aber bewölkt' : h.day1 === 0 ? 'voraussichtlich klar' : 'voraussichtlich Sonne';
           if (ele > fg.top + 80) html = note('good', `Über dem Nebelmeer: Nebel bis ca. ${AP.fmtNum(fg.top)} m, hier oben ${up}.`);
           else if (ele > fg.top - 150) html = note('warn', `Nahe der Nebelobergrenze (ca. ${AP.fmtNum(fg.top)} m). Oft wechselnd Nebel und Sonne.`);
           else html = note('info', `Im Nebel: Nebelmeer bis ca. ${AP.fmtNum(fg.top)} m. Weiter oben ist es nebelfrei.`);
@@ -114,7 +117,7 @@
     }
     draw();
   };
-  const IC = { Gefühlt: 'thermo', Niederschlag: 'drop', Wind: 'wind', Sonne: 'sun', Bewölkung: 'cloud', Nullgradgrenze: 'snow', Neuschnee: 'snow', Sicht: 'globe' };
+  const IC = { Gefühlt: 'thermo', Niederschlag: 'drop', Wind: 'wind', 'Wind / Böen': 'wind', Sonne: 'sun', Bewölkung: 'cloud', Nullgradgrenze: 'snow', Neuschnee: 'snow', Sicht: 'globe' };
   const cell = (k, v) => `<div class="wa-c"><span class="wa-ic">${AP.ic(IC[k] || 'info', 18)}</span><span><small>${k}</small><b class="num">${v}</b></span></div>`;
   const note = (k, t) => `<div class="notice ${k === 'good' ? 'info' : k}" style="margin-top:10px">${AP.ic(k === 'good' ? 'sun' : 'cloud')}<span>${t}</span></div>`;
 })();

@@ -18,61 +18,89 @@
     return (lines.length ? `<div class="tleg">${lines.join('')}</div>` : '') + (dots.length ? `<div class="tleg"${lines.length ? ' style="margin-top:8px"' : ''}>${dots.join('')}</div>` : '') || '<p class="muted" style="margin:0">Schalte oben eine Ebene ein, dann erscheint hier die Erklärung dazu.</p>';
   };
 
-  /* Karte-Tab: aufgeräumt & symmetrisch wie swisstopo (Kartenart + Grund-Ebenen, nichts doppelt) */
+  // ---------- Karten-Ebenen ----------
+  // Jede steht einmal hier: Symbol, Name, Erklärung, eingeschaltet?, schalten. So heisst sie in «Karte» und «Wetter» gleich.
+  const over = (k, hint, z) => (v) => { AP.map.overlays[k] = v; AP.store.set('overlays6', AP.map.overlays); AP.map.applyOverlays(); if (v && hint && AP.map.gl.getZoom() < z) AP.toast(hint); };
+  const layers = () => {
+    const winter = AP.settings.season === 'winter', V = AP.map.overlays;
+    return {
+      trails: [winter ? 'snowshoe' : 'walk', winter ? 'Winter\u00ADwege' : 'Wander\u00ADwege', winter ? 'Auch für Schneeschuhe' : 'Gelb, rot und blau', () => !!V.trails, over('trails')],
+      summerTrails: ['walk', 'Wander\u00ADwege', 'Schneefreie Wege im Tal', () => V.summerTrails === true, over('summerTrails')],
+      oev: ['train', 'Bahn und Bus', 'Haltestellen', () => V.oev !== false, over('oev')],
+      ski: ['ski', 'Ski\u00ADgebiete', 'Lage und Grösse', () => V.ski === true, over('ski')],
+      slf: ['avalanche', 'Lawinen', 'Bulletin des SLF', () => !!AP.avalanche.mapOn, (v) => AP.avalanche.toggleMap(v)],
+      radar: ['radar', 'Regenradar', 'Jetzt und 48 Stunden', () => !!AP.radar.on, (v) => (v ? AP.app.go('radar') : AP.radar.toggle(false))],
+      clouds: ['cloud', 'Wolken', 'Prognose 48 Stunden', () => !!AP.clouds.on, (v) => AP.clouds.toggle(v)],
+      fog: ['fog', 'Nebel', 'Wo er liegt', () => !!AP.fog.on, (v) => AP.fog.toggle(v)],
+      snow: ['snow', 'Schneehöhe', 'Gemessen und geschätzt', () => !!AP.snow.on, (v) => AP.snow.toggle(v)],
+      slope: ['alert', 'Steile Hänge', 'Über 30 Grad', () => !!V.slope, over('slope', 'Steile Hänge siehst du, wenn du näher zoomst.', 8)],
+      wrz: ['shield', 'Wildruhe\u00adzonen', 'Schutz für Wildtiere', () => V.wrz === true, over('wrz', 'Für Wildruhezonen näher zoomen.', 9)],
+      pistes: ['ski', 'Pistenplan', 'Im Skigebiet', () => V.pistes === true, over('pistes', 'Pisten siehst du, wenn du in ein Skigebiet zoomst.', 12.2)],
+      cams: ['camera', 'Webcams', `${AP.webcams.list?.length || 419} Kameras`, () => !!AP.webcams.on, (v) => AP.webcams.toggle(v)],
+      pins: ['sun', 'Wetter\u00adsymbole', 'Bei den grossen Orten', () => AP.weather.pinPref(), (v) => AP.weather.pins(AP.weather.pinPref(v))],
+      regs: ['map', 'Gebiete', 'In Wetterfarben', () => AP.store.get('wxReg', true), (v) => { AP.store.set('wxReg', v); AP.wxview.regions(); }]
+    };
+  };
+  MO.setLayer = async (k, v) => { const L = layers()[k]; if (L && L[3]() !== v) await L[4](v); };
+  MO.layerTiles = (keys) => { const L = layers(); return `<div class="ml-grid">${keys.map((k) => { const [ic, n, s, on] = L[k]; return `<label class="ml-card"><input type="checkbox" data-ly="${k}" ${on() ? 'checked' : ''}><span class="ml-ic">${AP.ic(ic, 19)}</span><span class="ml-txt"><b>${n}</b><small>${s}</small></span></label>`; }).join('')}</div>`; };
+  // «Mehr Ebenen», zugeklappt: groups = [[Titel, [Ebenen]]]. Der Untertitel sagt, was davon eingeschaltet ist.
+  const foldTxt = (groups) => { const L = layers(), on = groups.flatMap(([, l]) => l).filter((k) => L[k][3]()).map((k) => L[k][1].replace('\u00ad', '')); return on.length ? 'Ein: ' + on.join(', ') : groups.map(([t]) => t).join(', '); };
+  MO.layerFold = (groups, open) => `<details class="fold" data-lyfold ${open ? 'open' : ''}>
+      <summary>${AP.ic('layers', 18)}<span class="grow"><b>Mehr Ebenen</b><small>${foldTxt(groups)}</small></span><i class="ws-ch">${AP.ic('next', 16)}</i></summary>
+      ${groups.map(([t, l]) => `${groups.length > 1 ? `<div class="label">${t}</div>` : ''}${MO.layerTiles(l)}`).join('')}
+    </details>`;
+  MO.syncLayers = (el, groups) => {
+    const L = layers();
+    AP.$$('[data-ly]', el).forEach((c) => (c.checked = L[c.dataset.ly][3]()));
+    const s = AP.$('[data-lyfold] summary small', el); if (s && groups) s.textContent = foldTxt(groups);
+  };
+  MO.bindLayers = (el, done) => AP.$$('[data-ly]', el).forEach((c) => (c.onchange = async () => {
+    const k = c.dataset.ly, on = c.checked;
+    AP.haptic(5);
+    await layers()[k][4](on);
+    done?.(k, on);
+    // Handy: Was man einschaltet, soll man auf der Karte auch sehen
+    if (on && !AP.wide() && AP.app.view !== 'radar') { if (k === 'clouds') { AP.panel.set('peek'); if (AP.map.gl?.getZoom?.() < 7.6) setTimeout(() => AP.map.showCH(500), 320); } else if (AP.panel.get() === 'full') AP.panel.set('half'); }
+  }));
+
+  /* Karte-Tab: Kartenbild, «Touren hier» und die vier wichtigsten Ebenen. Alles andere liegt unter «Mehr Ebenen». */
+  let moreOpen = false;
   MO.mapView = async (el) => {
-    const winter = AP.settings.season === 'winter';
-    const M = AP.map;
-    const bases = [['photo', 'camera', 'Luftbild', 'Foto von oben'], ['map', 'map', 'Landeskarte', 'Wanderkarte'], ['modern', 'compass', 'Modern', 'Einfach und klar']];
-    const legOn = (b) => !winter && (b === 'modern' || (M.is3d && b !== 'photo'));
-    const t = (id, on, ic, label, sub) => `<label class="ml-card"><input type="checkbox" id="${id}" ${on ? 'checked' : ''}><span class="ml-ic">${AP.ic(ic, 19)}</span><span class="ml-txt"><b>${label}</b><small>${sub}</small></span></label>`;
+    const winter = AP.settings.season === 'winter', M = AP.map;
+    const MAIN = winter ? ['trails', 'summerTrails', 'slf', 'oev'] : ['trails', 'oev', 'radar', 'cams'];
+    const MORE = winter ? [['Wetter', ['snow', 'radar', 'clouds', 'fog']], ['Wintersport & Gelände', ['ski', 'pistes', 'slope', 'wrz']], ['Orte', ['cams']]]
+      : [['Wetter', ['clouds', 'fog', 'snow']], ['Gelände und Schutz', ['slope', 'wrz']]];
+    const bases = [['modern', 'compass', 'Modern', 'Einfach und klar'], ['photo', 'camera', 'Luftbild', 'Foto von oben'], ['map', 'map', 'Landeskarte', 'Wanderkarte']];
+    const keptT = AP.app.kept?.t || null;
     el.innerHTML = `
       <div class="row" style="justify-content:space-between;align-items:center;margin-bottom:12px;gap:8px">
         <h1 style="margin:0;font-size:22px">Karte</h1>
-        <div class="row" style="gap:6px">
-          <div class="seg season-seg" id="mvSeason" role="group" aria-label="Karten-Saison">
-            <button data-s="summer" class="${!winter ? 'on' : ''}">${AP.ic('sun', 16)}<span>Sommer</span></button>
-            <button data-s="winter" class="${winter ? 'on' : ''}">${AP.ic('snow', 16)}<span>Winter</span></button>
-          </div>
-          <button class="icon-btn sm" id="mvToMap" aria-label="Zur freien Karte" title="Blatt schliessen – zur Karte">${AP.ic('close', 16)}</button>
-        </div>
+        <button class="icon-btn sm" id="mvToMap" aria-label="Nur die Karte zeigen" title="Nur die Karte zeigen">${AP.ic('close', 16)}</button>
       </div>
+      ${keptT ? `<div class="ctx-link-card" id="mvKeptBox" style="margin:0 0 12px">
+        <div class="grow" style="min-width:0"><small>Aktive Route auf der Karte</small><b>${AP.esc(keptT.name)}</b></div>
+        <button type="button" class="chip sm" id="mvKept3d">${AP.ic('globe', 14)} 3D</button>
+        <button type="button" class="chip sm" id="mvKeptBack">${AP.ic('route', 14)} Zur Tour</button>
+        <button type="button" class="icon-btn sm" id="mvKeptDrop" title="Route von Karte entfernen" aria-label="Route von Karte entfernen">${AP.ic('close', 15)}</button>
+      </div>` : ''}
       <div class="base-pick bp-clean" id="mvBase">${bases.map(([k, ic, l, s]) => `<button data-b="${k}" class="${M.base === k ? 'on' : ''}" aria-pressed="${M.base === k}"><i class="bp-ok">${AP.ic('check', 12)}</i><span class="bp-ic bp-${k}">${AP.ic(ic, 22)}</span><b>${l}</b><small>${s}</small></button>`).join('')}</div>
-      <div class="label" style="margin-top:16px">Wege & Touren</div>
-      <div class="ml-grid">
-        ${t('mvTrails', M.overlays.trails, winter ? 'snowshoe' : 'walk', winter ? 'Winterwege' : 'Wanderwege', winter ? 'Auch Schneeschuh' : 'Gelb, rot & blau')}
-        ${t('mvTours', M.showAll, 'route', 'Touren', 'Alle Routenlinien')}
-        ${winter ? t('mvSki', M.overlays.ski === true, 'ski', 'Skigebiete', '85 Gebiete') + t('mvPistes', M.overlays.pistes === true, 'ski', 'Pistenplan', 'Im Skigebiet') : ''}
-      </div>
+      <button type="button" class="btn block mv-tours" id="mvTours"></button>
       <div id="mvTourList"></div>
-      <div class="label" style="margin-top:14px">Gelände & Bedingungen</div>
-      <div class="ml-grid">
-        ${t('mvClouds', AP.clouds?.on, 'cloud', 'Wolken', 'Bewölkung 48 h')}
-        ${t('mvFog', AP.fog?.on, 'fog', 'Nebel', 'Wo er liegt')}
-        ${t('mvSnow', AP.snow?.on, 'snow', 'Schnee live', 'Messstationen')}
-        ${t('mvSlope', M.overlays.slope, 'alert', 'Steile Hänge', 'Neigung über 30°')}
-        ${t('mvWrz', M.overlays.wrz === true, 'shield', 'Wildruhe', 'Schutzgebiete')}
-        ${t('mvRadar', AP.radar?.on, 'radar', 'Regenradar', 'Jetzt & 48 h')}
-        ${winter ? t('mvSlf', AP.avalanche?.mapOn, 'avalanche', 'Lawinen', 'SLF Bulletin') : ''}
-      </div>
-      <div class="label" style="margin-top:14px">Orte & ÖV</div>
-      <div class="ml-grid">
-        ${t('mvOev', M.overlays.oev !== false, 'train', 'ÖV-Stationen', 'Zug, Bus & Bahnen')}
-        ${t('mvCams', AP.webcams?.on, 'camera', 'Webcams', `${AP.webcams?.list?.length || 419} Live-Kameras`)}
-      </div>
-      ${M.base === 'map' && (M.gl?.getZoom?.() || 0) < 7.5 ? `<p class="muted" style="margin:10px 2px 0;font-size:12.5px">Landeskarte: Für mehr Details hineinzoomen.</p>` : ''}
-      <div class="row leg-toggle-head" style="justify-content:space-between;align-items:center;margin-top:16px">
-        <div class="label" style="margin:0">Karten-Legende</div>
-        <button type="button" class="leg-hide-btn" id="mvLegToggle">${AP.store.get('legHidden', false) ? 'Einblenden' : 'Ausblenden'}</button>
-      </div>
-      <div class="card map-leg-card" id="mvLeg" ${AP.store.get('legHidden', false) ? 'hidden' : ''}>
-        <div id="mvStatLeg">${MO.legendNow()}</div>
-        <div id="mvDynLeg">${M.legendHtml?.() || ''}</div>
-      </div>
-      <div class="spacer"></div>
-      <button class="btn block" id="mvOff">${AP.ic('dl', 18)} Diesen Ausschnitt offline speichern</button>
-      <p class="muted" style="margin:10px 2px 0;font-size:12px">3D, Fotos und Route planen findest du rechts oben auf der Karte.</p>`;
+      <div class="label" style="margin-top:16px">Auf der Karte zeigen</div>
+      ${MO.layerTiles(MAIN)}
+      ${MO.layerFold(MORE, moreOpen)}
+      <details class="fold" id="mvLeg">
+        <summary>${AP.ic('info', 18)}<span class="grow"><b>Was bedeuten die Farben?</b><small>Legende zur Karte</small></span><i class="ws-ch">${AP.ic('next', 16)}</i></summary>
+        <div id="mvStatLeg"></div>
+        <div id="mvDynLeg"></div>
+      </details>
+      <div class="mv-quick-grid">
+        <button type="button" class="mv-qtile" id="mvPlan"><span class="me-ic">${AP.ic('pen', 20)}</span><b>Route zeichnen</b><small>Eigene Tour planen</small></button>
+        <button type="button" class="mv-qtile" id="mvOff"><span class="me-ic">${AP.ic('dl', 20)}</span><b>Offline speichern</b><small>Diesen Ausschnitt</small></button>
+      </div>`;
     // 3.63: Liste «Touren hier» zu den Linien: Zeigen/Antippen hebt die Linie hervor, andere werden blass
     const TCOL = M.TOUR_COL || [];
+    const tourBtn = () => { const b = AP.$('#mvTours', el); if (!b) return; b.classList.toggle('primary', !M.showAll); b.setAttribute('aria-pressed', String(!!M.showAll)); b.innerHTML = M.showAll ? `${AP.ic('close', 17)} Touren ausblenden` : `${AP.ic('route', 18)} Touren hier zeigen`; };
     const tourList = () => {
       const box = AP.$('#mvTourList', el); if (!box || !el.isConnected) return;
       if (!M.showAll || !M.gl) { box.innerHTML = ''; return; }
@@ -81,7 +109,7 @@
       inView.sort((x, y) => AP.dist(c, x.s) - AP.dist(c, y.s));
       const top = inView.slice(0, 40);
       box.innerHTML = `<div class="label" style="margin-top:14px;display:flex;align-items:center;gap:6px">Touren hier${AP.where.has(AP.trip.get().iso) ? `, Wetter ${AP.trip.when(AP.trip.get().iso)}` : ''} <span class="muted" style="font-weight:600">${inView.length > 40 ? '40 von ' + AP.fmtNum(inView.length) : inView.length}</span></div>
-        ${top.length ? `<div class="tl-list">${top.map((t) => `<button type="button" class="tl-row" data-k="${AP.esc(t.key)}"><i style="background:${TCOL[t.effort] || '#0891B2'}"></i><span class="grow"><b>${AP.esc(t.name || t.t || '')}</b><small>${AP.fmtKm(t.km)} · ↑ ${AP.fmtNum(t.up)} m · ${AP.fmtMin(AP.data.time(t))}${t.loop ? ' · Rundtour' : t.back || t.retour ? ' · hin & zurück' : ''}</small></span>${AP.trip.wxFor(t)}${AP.ic('next', 15)}</button>`).join('')}</div>` : `<p class="muted" style="margin:4px 2px 0;font-size:13px">Hier keine Touren. Verschiebe oder zoome die Karte.</p>`}`;
+        ${top.length ? `<div class="tl-list">${top.map((t) => `<button type="button" class="tl-row" data-k="${AP.esc(t.key)}"><i style="background:${TCOL[t.effort] || '#0891B2'}"></i><span class="grow"><b>${AP.esc(t.name || t.t || '')}</b><small>${AP.fmtMin(AP.data.time(t))} · ${AP.data.grade(t).word} · ${AP.fmtKm(t.km)}${t.loop ? ' · Rundtour' : ''}</small></span>${AP.trip.wxFor(t)}${AP.ic('next', 15)}</button>`).join('')}</div>` : `<p class="muted" style="margin:4px 2px 0;font-size:13px">Hier keine Touren. Verschiebe oder zoome die Karte.</p>`}`;
       AP.$$('.tl-row', box).forEach((r) => {
         r.onmouseenter = () => M.tourFocus?.(r.dataset.k);
         r.onmouseleave = () => M.tourHoverOff?.();
@@ -96,51 +124,37 @@
     if (!MO._hlBound) { MO._hlBound = true; AP.on('tour:hl', (k) => { document.querySelectorAll('#mvTourList .tl-row').forEach((r) => r.classList.toggle('hl', r.dataset.k === k)); }); }
     MO._tlOff = () => { M.gl?.off('moveend', tlLater); };
     const showTours = async () => { await AP.data.ready; if (AP.app.view !== 'map') return; M.showTours(M.showAll ? AP.data.tours.filter((x) => x.winter === winter) : []); setTimeout(tourList, 400); if (M.showAll) AP.where.load().then(tourList).catch(() => {}); };
-    const save = () => { AP.store.set('overlays6', M.overlays); M.applyOverlays(); };
-    const on = (id, fn) => { const c = AP.$('#' + id, el); if (c) c.onchange = (e) => fn(e.target.checked); };
-    AP.$$('#mvSeason button', el).forEach((b) => (b.onclick = () => AP.setup.apply(b.dataset.s)));
     AP.$('#mvToMap', el).onclick = () => {
       if (!AP.wide()) AP.panel.set('hidden');
       else { document.body.classList.add('map-free'); setTimeout(() => M.gl?.resize?.(), 240); }
     };
     AP.$('#mvOff', el).onclick = () => AP.offline.saveArea();
-    const lt = AP.$('#mvLegToggle', el), lb = AP.$('#mvLeg', el);
-    if (lt && lb) lt.onclick = () => { const hid = !lb.hidden; lb.hidden = hid; AP.store.set('legHidden', hid); lt.textContent = hid ? 'Einblenden' : 'Ausblenden'; };
+    AP.$('#mvPlan', el).onclick = () => AP.plan.start();
+    if (keptT) {
+      AP.$('#mvKeptBack', el).onclick = () => AP.tour.open(keptT.key);
+      AP.$('#mvKept3d', el).onclick = () => { if (!AP.wide()) AP.panel.set('peek'); if (!M.is3d) { M.set3d(true); AP.$('#btn3d')?.classList.add('on'); } setTimeout(() => AP.app.kept && M.fit(AP.app.kept.coords, { pitch: 60, bearing: -18, duration: 1400 }), 320); };
+      AP.$('#mvKeptDrop', el).onclick = () => { AP.haptic(6); AP.app.dropRoute(); AP.$('#mvKeptBox', el)?.remove(); };
+    }
+    AP.$('[data-lyfold]', el).ontoggle = (e) => { moreOpen = e.target.open; };
     const sync = () => {
       if (!el.isConnected || AP.app.view !== 'map') return;
-      const sl = AP.$('#mvSlf', el); if (sl) sl.checked = !!AP.avalanche?.mapOn;
+      MO.syncLayers(el, MORE);
+      AP.$$('#mvBase button', el).forEach((x) => { const on = x.dataset.b === M.base; x.classList.toggle('on', on); x.setAttribute('aria-pressed', String(on)); });
       const dl = AP.$('#mvDynLeg', el); if (dl) dl.innerHTML = M.legendHtml?.() || '';
       const st = AP.$('#mvStatLeg', el); if (st) st.innerHTML = MO.legendNow();
-      const rd = AP.$('#mvRadar', el); if (rd) rd.checked = !!AP.radar?.on;
-      const cl = AP.$('#mvClouds', el); if (cl) cl.checked = !!AP.clouds?.on;
-      const fg = AP.$('#mvFog', el); if (fg) fg.checked = !!AP.fog?.on;
-      const sn = AP.$('#mvSnow', el); if (sn) sn.checked = !!AP.snow?.on;
-      const sp = AP.$('#mvSlope', el); if (sp) sp.checked = !!M.overlays.slope;
-      const wz = AP.$('#mvWrz', el); if (wz) wz.checked = M.overlays.wrz === true;
-      const sk = AP.$('#mvSki', el); if (sk) sk.checked = M.overlays.ski === true;
-      const pi = AP.$('#mvPistes', el); if (pi) pi.checked = M.overlays.pistes === true;
-      const cm = AP.$('#mvCams', el); if (cm) cm.checked = !!AP.webcams?.on;
+      tourBtn();
+      if (!M.showAll) tourList();
     };
     if (!MO._syncBound) {
       MO._syncBound = true;
-      ['3d', 'overlays', 'fog', 'clouds', 'snow', 'snow:off', 'webcams', 'radar', 'avalanche'].forEach((ev) => AP.on(ev, () => MO._sync?.()));
+      ['3d', 'overlays', 'fog', 'clouds', 'snow', 'snow:off', 'webcams', 'radar', 'avalanche', 'map:style'].forEach((ev) => AP.on(ev, () => MO._sync?.()));
       AP.on('season', () => { if (AP.app.view === 'map') MO.mapView(AP.$('#view')); });
     }
     MO._sync = sync;
-    AP.$$('#mvBase button', el).forEach((b) => (b.onclick = () => { M.setBase(b.dataset.b); AP.$$('#mvBase button', el).forEach((x) => { x.classList.toggle('on', x === b); x.setAttribute('aria-pressed', String(x === b)); }); sync(); }));
-    on('mvTours', (v) => { M.showAll = v; showTours(); sync(); });
-    on('mvRadar', (v) => { if (v) AP.app.go('radar'); else AP.radar.toggle(false); });
-    on('mvTrails', (v) => { M.overlays.trails = v; save(); });
-    on('mvOev', (v) => { M.overlays.oev = v; save(); });
-    on('mvSki', (v) => { M.overlays.ski = v; save(); });
-    on('mvPistes', (v) => { M.overlays.pistes = v; save(); if (v && AP.map.gl.getZoom() < 12.2) AP.toast('Pistenlinien erscheinen, sobald du näher in ein Skigebiet zoomst'); });
-    on('mvClouds', (v) => AP.clouds.toggle(v));
-    on('mvFog', (v) => AP.fog.toggle(v));
-    on('mvSnow', (v) => AP.snow.toggle(v));
-    on('mvSlope', (v) => { M.overlays.slope = v; save(); if (v && M.gl.getZoom() < 8) AP.toast('Steile Hänge sieht man ab Zoom 8'); });
-    on('mvWrz', (v) => { M.overlays.wrz = v; save(); if (v && M.gl.getZoom() < 9) AP.toast('Wildruhezonen: für Details hineinzoomen'); });
-    on('mvCams', (v) => AP.webcams.toggle(v));
-    on('mvSlf', (v) => AP.avalanche.toggleMap(v));
+    AP.$$('#mvBase button', el).forEach((b) => (b.onclick = () => { M.setBase(b.dataset.b); sync(); }));
+    MO.bindLayers(el, sync);
+    AP.$('#mvTours', el).onclick = () => { AP.haptic(6); M.showAll = !M.showAll; showTours(); sync(); AP.emit('overlays'); };
+    sync();
     if (!AP.app.kept) M.clearRoute();
     M.showSights([]);
     showTours();
@@ -153,33 +167,32 @@
     const sw = (id, on, t, s) => `<label class="list-item switch-row" style="margin:0;border:0;border-radius:0"><input type="checkbox" id="${id}" ${on ? 'checked' : ''}><span><b>${t}</b><small>${s}</small></span></label>`;
     const ph = AP.street?.gKey?.() ? 'Google Street View eingeschaltet' : 'Panoramax, Wikimedia Commons';
     const row = (id, ic, t, s) => `<button class="list-item" id="${id}"><div class="li-ic">${AP.ic(ic)}</div><div class="grow"><b>${t}</b><small>${s}</small></div>${AP.ic('next', 18)}</button>`;
-    return `<h3 id="setH">${AP.ic('sliders')} Einstellungen und Hilfe</h3>
-      <div class="card">
-        <div class="sea-in">${AP.setup.cards('mSeason', 'slim')}</div>
-        ${row('mSetup', 'sliders', 'Einrichtung', AP.esc(AP.setup.brief()))}
+    return `
         ${row('mOrigin', 'home', 'Startort', AP.esc(AP.home()?.name || 'nicht gewählt'))}
-        ${row('mAi', 'spark', 'Planungs-KI', ai)}
-        ${row('mPhotos', 'camera', 'Fotos und Street View', ph)}
-        ${sw('mSharp', AP.map.sharp?.(), 'Hohe Kartenschärfe', 'Volle Auflösung, auch auf schwächeren Geräten (braucht mehr Akku)')}
-        ${sw('mWake', AP.mytour?.wakeOn?.(), 'Display wachhalten', 'Bildschirm bleibt an, solange «Unterwegs» läuft')}
-        ${row('mInstall', 'dl', MO.deferred ? 'App jetzt installieren' : 'App aufs Handy', MO.deferred ? 'Ein Klick, dann ist die App auf dem Gerät' : 'QR-Code, Android-APK oder iPhone')}
-        ${MO.deferred ? row('mPhone', 'dl', 'App aufs Handy', 'QR-Code, Android-APK oder iPhone') : ''}
+        ${row('mSetup', 'walk', 'Können und Anreise', AP.esc(AP.setup.brief()))}
+        ${row('mResetSetup', 'undo', 'Ersteinrichtung neu testen', 'Anfangseinstellungen leeren und selber neu eingeben')}
+        ${row('mInstall', 'dl', MO.deferred ? 'App jetzt installieren' : 'App aufs Handy', MO.deferred ? 'Ein Klick, dann ist die App auf dem Gerät' : `QR-Code, Android-APK ${AP.VERSION} oder iPhone`)}
+        ${MO.deferred ? row('mPhone', 'dl', 'App aufs Handy', `QR-Code, Android-APK ${AP.VERSION} oder iPhone`) : ''}
         ${row('mBack', 'share', 'Sichern und übertragen', 'Merkliste und Routen aufs andere Gerät')}
-        ${row('mHelp', 'info', 'Hilfe', 'Fragen und Antworten, kurze Einführung')}
-      </div>
-      <div class="label">Rechtliches</div>
-      <div class="card">
+      <details class="set-sub"><summary>Weitere Einstellungen<i class="ws-ch">${AP.ic('next', 16)}</i></summary>
+        ${row('mAi', 'spark', 'Berg-KI', ai)}
+        ${row('mPhotos', 'camera', 'Fotos und Street View', ph)}
+        ${sw('mSharp', AP.map.sharp?.(), 'Hohe Kartenschärfe', 'Auch auf schwächeren Geräten, braucht mehr Akku')}
+        ${sw('mWake', AP.mytour?.wakeOn?.(), 'Display wachhalten', 'Bildschirm bleibt an, solange du unterwegs bist')}
+      </details>
+      <details class="set-sub"><summary>Impressum, Datenschutz, Haftung<i class="ws-ch">${AP.ic('next', 16)}</i></summary>
         <button class="list-item" data-legal="impressum"><div class="grow"><b>Impressum</b></div>${AP.ic('next', 18)}</button>
         <button class="list-item" data-legal="privacy"><div class="grow"><b>Datenschutz</b></div>${AP.ic('next', 18)}</button>
         <button class="list-item" data-legal="disclaimer"><div class="grow"><b>Haftung und Eigenverantwortung</b></div>${AP.ic('next', 18)}</button>
         <button class="list-item" data-legal="sources"><div class="grow"><b>Datenquellen</b></div>${AP.ic('next', 18)}</button>
-      </div>
-      <p class="muted" style="text-align:center;margin:16px 0 4px;font-size:12px">All in Alps ${AP.VERSION}</p>`;
+      </details>
+      <p class="muted" style="text-align:center;margin:14px 0 2px;font-size:12.5px">All in Alps ${AP.VERSION}</p>`;
   };
   MO.bindSettings = (el, again) => {
     const on = (id, fn) => { const b = AP.$('#' + id, el); if (b) b.onclick = fn; };
-    AP.$$('#mSeason [data-s]', el).forEach((b) => (b.onclick = () => AP.setup.apply(b.dataset.s)));
-    on('mSetup', () => AP.setup.open(1));
+    on('mSetup', () => AP.setup.open('me'));
+    on('mResetSetup', () => AP.setup.reset(true));
+    on('mResetQuick', () => AP.setup.reset(true));
     on('mOrigin', () => AP.discover.pickOrigin(again));
     on('mAi', () => AP.ai.settings(again));
     on('mPhotos', () => AP.street.settings(again));
@@ -193,17 +206,15 @@
   };
   MO.render = (el) => AP.mytour.render(el);
 
-  /* Kurze Einführung beim ersten Start (und unter Meine > So funktioniert die App) */
-  MO.intro = (force) => {
-    if (!force && AP.store.get('intro38')) return;
+  /* Kurze Einführung, zu finden in der Hilfe */
+  MO.intro = () => {
+    // [Symbol, Titel, Text, worauf in der App gezeigt wird]
     const S = [
-      ['mountain', 'Willkommen bei All in Alps', 'Touren, Karte, Wetter und Sicherheit für die Schweizer Berge. So findest du dich in 30 Sekunden zurecht.'],
-      ['compass', 'Entdecken', 'Die Karte zeigt dir für jeden Tag, wo es schön wird. Tippe ein Gebiet an und du siehst die Touren dort, mit Anreise, Wetter und im Winter mit dem Schnee auf der Route.'],
-      ['map', 'Karte', 'Die Landkarte mit Wanderwegen. Im Blatt unten schaltest du Regen, Nebel, Schnee und Webcams ein, eine geöffnete Tour bleibt dabei liegen. Rechts auf der Karte zeigt das Männchen Fotos vom Ort, der Stift zeichnet deine eigene Route.'],
-      ['cloud', 'Wetter', 'Wetterkarte der Schweiz für jeden Tag der Woche, Wetter für jeden Ort, Regenradar mit Vorhersage und im Winter die Lawinenlage.'],
-      ['route', 'Meine', 'Deine gewählte Tour mit Packliste und eigenen Routen. Unten findest du die Einstellungen.'],
-      ['sos', 'Notruf', 'Der rote Knopf unten rechts ist immer da. Ein Tipp zeigt die Nummern (Rega 1414, Notruf 112) zum direkten Anrufen und deinen Standort zum Vorlesen.'],
-      ['spark', 'Fragen statt suchen', 'Tippe oben rechts auf den violetten Knopf und schreib einfach, worauf du Lust hast. Die App schlägt dir passende Touren vor.']
+      ['compass', 'Entdecken', 'Wähle deinen Startort und den Tag. Zuoberst stehen die Touren, die an diesem Tag passen. Grün heisst Ja, Gelb heisst Mit Vorsicht, Rot heisst Eher nicht.', '[data-tab="discover"]'],
+      ['map', 'Karte und Wetter', '«Karte» zeigt Wege, Bahn und Bus und die Touren rundherum. «Wetter» zeigt, wo es schön wird, und im Winter die Lawinengefahr.', '[data-tab="map"], [data-tab="weather"]'],
+      ['route', 'Meine', 'Tippe bei einer Tour auf «Tour machen». Unter «Meine» stehen dann Abfahrt, Packliste und der Weg. Dort startest du auch.', '[data-tab="mytour"]'],
+      ['sos', 'Notruf', 'Der rote Knopf ist immer da. Er zeigt die Nummern der Rega (1414) und des Notrufs (112) und deinen Standort zum Vorlesen.', '#sosBtn'],
+      ['spark', 'Fragen statt suchen', 'Tippe oben rechts auf den violetten Knopf und schreib, worauf du Lust hast. Die Berg-KI schlägt dir passende Touren vor.', '#sbAi']
     ];
     let i = 0;
     const ov = document.createElement('div');
@@ -211,17 +222,15 @@
     const draw = () => {
       const [ic, t, x] = S[i];
       ov.innerHTML = `<div class="intro-card" role="dialog" aria-label="Einführung">
-        <div class="intro-ic">${ic === 'mountain' ? '<svg viewBox="0 0 24 24" width="44" height="44" aria-hidden="true"><path d="M2 20 9 8l4 6 3-4 6 10z" fill="currentColor" opacity=".9"/><path d="m9 8 1.6 2.7L9 12l-1.4-1.6z" fill="#fff"/></svg>' : AP.ic(ic, 40)}</div>
+        <div class="intro-ic">${AP.ic(ic, 40)}</div>
         <h2>${t}</h2><p>${x}</p>
         <div class="intro-dots">${S.map((_, k) => `<i class="${k === i ? 'on' : ''}"></i>`).join('')}</div>
         <div class="row" style="gap:8px;width:100%"><button class="btn ghost" id="inSkip">${i === S.length - 1 ? 'Zurück' : 'Überspringen'}</button><button class="btn primary grow" id="inNext">${i === S.length - 1 ? 'Los geht\'s' : 'Weiter'}</button></div>
       </div>`;
       AP.$('#inNext', ov).onclick = () => { if (i < S.length - 1) { i++; draw(); } else done(); };
       AP.$('#inSkip', ov).onclick = () => { if (i === S.length - 1) { i--; draw(); } else done(); };
-      const tabs = { 1: 'discover', 2: 'map', 3: 'weather', 4: 'mytour' };
-      AP.$$('.tabbar [data-tab]').forEach((b) => b.classList.toggle('intro-hl', b.dataset.tab === tabs[i]));
-      AP.$('#sbAi')?.classList.toggle('intro-hl', i === 6);
-      AP.$('#sosBtn')?.classList.toggle('intro-hl', i === 5);
+      AP.$$('.intro-hl').forEach((b) => b.classList.remove('intro-hl'));
+      AP.$$(S[i][3]).forEach((b) => b.classList.add('intro-hl'));
     };
     const done = (fromPop) => { AP.store.set('intro38', 1); ov.remove(); document.removeEventListener('keydown', key); AP.$$('.intro-hl').forEach((b) => b.classList.remove('intro-hl')); if (fromPop !== true) AP.layerDone(done); };
     ov.addEventListener('intro:close', () => done());
@@ -240,7 +249,7 @@
   MO.radarView = (el) => {
     const M = AP.map;
     const start = M.me?.ll ? { ll: M.me.ll, name: 'Dein Standort' } : AP.home() ? { ll: AP.home().ll, name: AP.home().name } : { ll: [8.23, 46.8], name: 'Mitte der Schweiz' };
-    el.innerHTML = `<div class="row" style="justify-content:space-between"><button class="back" data-back>${AP.ic('back', 18)} Zurück</button><span class="live"><i></i> Live</span></div>
+    el.innerHTML = `<h1 class="sr">Regenradar</h1><div class="row" style="justify-content:space-between"><button class="back" data-back>${AP.ic('back', 18)} Zurück</button><span class="live"><i></i> Live</span></div>
       <div class="card nc" id="ncCard"><div class="skeleton" style="height:46px"></div></div>
       <div class="label">Springen zu</div>
       <div class="chips" id="rJump">${[['Jetzt', 0], ['+1 h', 1], ['+3 h', 3], ['+6 h', 6], ['+12 h', 12], ['Morgen', 'm'], ['+48 h', 47]].map(([l, h]) => `<button class="chip" data-h="${h}">${l}</button>`).join('')}</div>
@@ -271,7 +280,7 @@
         const nc = await AP.weather.nowcast(p.ll);
         if (AP.app.view !== 'radar' || my !== ncTok) return;
         card.innerHTML = `<div class="nc-where">${AP.ic('pin', 16)} ${AP.esc(p.name)}</div>${AP.weather.nowcastHtml(nc)}`;
-      } catch { if (my === ncTok) card.innerHTML = `<div class="nc-where">${AP.ic('pin', 16)} ${AP.esc(p.name)}</div><p class="muted">Vorhersage gerade nicht erreichbar. Bitte später nochmals versuchen.</p>`; }
+      } catch { if (my === ncTok) AP.failed(card, 'Vorhersage', () => load(p), `<div class="nc-where">${AP.ic('pin', 16)} ${AP.esc(p.name)}</div>`); }
     };
     MO._rainTap && AP.off?.('radar:tap', MO._rainTap);
     MO._rainTap = async (ll) => { if (AP.app.view !== 'radar') return; AP.panel.set(AP.wide() ? 'full' : 'half'); const pl = { ll, name: 'Gewählter Ort' }; load(pl); const mine = ncTok; const r = AP.place?.commune ? await AP.place.commune(ll).catch(() => null) : null; if (r && mine === ncTok && AP.app.view === 'radar') { pl.name = r; const w = AP.$('.nc-where', el); if (w) w.innerHTML = `${AP.ic('pin', 16)} ${AP.esc(r)}`; } };
@@ -282,7 +291,7 @@
   MO.install = async () => {
     if (MO.deferred) {
       const d = MO.deferred; MO.deferred = null;
-      try { d.prompt(); const r = await d.userChoice; AP.toast(r?.outcome === 'accepted' ? 'App wird installiert' : 'Installation abgebrochen'); } catch {}
+      try { d.prompt(); const r = await d.userChoice; AP.toast(r?.outcome === 'accepted' ? 'App wird installiert' : 'Installation abgebrochen'); } catch { AP.toast('Installieren ging nicht. Im Browser-Menü «Zum Startbildschirm hinzufügen» wählen.', 6000); }
       return;
     }
     AP.setup.phone();

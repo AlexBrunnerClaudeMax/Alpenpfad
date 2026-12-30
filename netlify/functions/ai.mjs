@@ -1,83 +1,112 @@
-// KI-Assistent: leitet Fragen an Claude weiter. Der API-Schlüssel bleibt auf dem Server (Netlify-Umgebungsvariable ANTHROPIC_API_KEY).
-// Die App-Werkzeuge (Touren, Wetter, ÖV ...) laufen im Browser; hier wird nur eine Runde des Modells gestreamt.
+// KI der App: leitet Fragen an Claude weiter. Läuft über das Netlify AI Gateway: Netlify setzt Schlüssel und Adresse selbst ein
+// und zieht die Kosten vom Netlify-Guthaben ab. Damit das Guthaben (und die Website) nie leerläuft, gibt es eine Grenze pro Tag und Monat.
+// Die Werkzeuge (Touren, Wetter, ÖV ...) laufen im Browser; hier wird nur eine Runde des Modells gestreamt
+// (NDJSON: {t:'d'} Text, {t:'m'} fertige Nachricht, {t:'e'} Fehler). Auftrag und Werkzeuge: js/ai-prompt.js, gleich wie in der App.
 import Anthropic from '@anthropic-ai/sdk';
+import { getStore } from '@netlify/blobs';
+import '../../js/ai-prompt.js';
 
-const MODEL = 'claude-opus-5-5';
+const { system: SYSTEM, reqOpts } = globalThis.AP_PROMPT;
+const MODEL = 'claude-haiku-5-5';
+// USD pro Million Tokens: Eingabe, Ausgabe, in den Zwischenspeicher, aus dem Zwischenspeicher (über 100'000 Tokens gilt der fünffache Preis)
+const PRICE = { in: 0.1, out: 0.5, write: 0.125, read: 0.01 };
+const SEARCH = 0.01; // USD pro Websuche
+// 1 USD sind 180 Netlify-Credits: 0.60 USD im Monat = 108 von 300 Credits
+const MONTH_USD = +(process.env.KI_MONAT_USD || 0.6), DAY_USD = +(process.env.KI_TAG_USD || 0.12), DAY_CALLS = 150;
 const MAX_BODY = 400_000;
 
-const SYSTEM = `Du bist der Planungsassistent der App «AlpenPfad Schweiz». Du hilfst beim Planen von Wanderungen, Winterwanderungen, Schneeschuhtouren, Skitagen und Ausflügen in der Schweiz.
-Sprache: Schweizer Hochdeutsch (kein ß), freundlich, kurz und konkret. Antworte in wenigen Sätzen oder einer kurzen Liste, ohne Tabellen.
-Nutze die App-Werkzeuge für Touren, Wetter, ÖV, Schnee, Lawinen und Orte. Erfinde nie Gehzeiten, Fahrpläne, Wetter- oder Schneewerte: hole sie mit einem Werkzeug oder sage, dass du es nicht weisst. Für aktuelle Infos aus dem Netz (Öffnungszeiten, Bahnbetrieb, Hüttenöffnung, Veranstaltungen) darfst du die Websuche nutzen und nennst kurz die Quelle.
-Sicherheit geht vor: Bei Gewitter, Sturm, Lawinenstufe 3 oder höher, Dunkelheit oder hochalpinem Gelände warnst du klar und schlägst eine sichere Alternative vor. Im Notfall: Rega 1414, Notruf 112.
-Wenn du eine Tour, einen Ort oder eine Haltestelle empfiehlst, öffne sie mit open_in_app, damit der Nutzer sie auf der Karte sieht. Bevorzuge Rundtouren mit guter ÖV-Anbindung.`;
+const ALLOWED = [/^https:\/\/[a-z0-9-]+\.github\.io$/, /^https:\/\/([a-z0-9-]+--)?alpenpfad-schweiz\.netlify\.app$/, /^https?:\/\/localhost(:\d+)?$/, /^capacitor:\/\/localhost$/, /^https:\/\/appassets\.androidplatform\.net$/, /^http:\/\/127\.0\.0\.1(:\d+)?$/, /^https?:\/\/(192\.168|10\.\d{1,3})\.\d{1,3}\.\d{1,3}(:\d+)?$/, /^null$/];
+const cors = (req) => {
+  const o = req.headers.get('origin') || '';
+  const h = { 'access-control-allow-methods': 'GET, POST, OPTIONS', 'access-control-allow-headers': 'content-type', 'access-control-max-age': '86400', vary: 'Origin' };
+  if (o && ALLOWED.some((r) => r.test(o))) h['access-control-allow-origin'] = o;
+  return h;
+};
 
-const TOOLS = [
-  { name: 'search_tours', description: 'Sucht offizielle Wanderrouten (SchweizMobil) im Katalog der App. Gibt Schlüssel, Name, Gehzeit, Länge, Auf-/Abstieg, höchsten Punkt, Rundtour ja/nein und Start-Haltestelle zurück.',
-    input_schema: { type: 'object', properties: {
-      near: { type: 'string', description: 'Ort oder Region, in deren Nähe die Tour starten soll, z. B. "Grindelwald" oder "Berner Oberland". Leer = ab Startort des Nutzers.' },
-      radius_km: { type: 'number', description: 'Suchradius um near in km (Standard 25)' },
-      season: { type: 'string', enum: ['summer', 'winter'], description: 'summer = Wandern, winter = Winterwandern und Schneeschuh' },
-      kind: { type: 'string', enum: ['any', 'hike', 'winterhike', 'snowshoe', 'skitour'], description: 'skitour = SAC-Skitouren (nur für Erfahrene mit Lawinenausrüstung)' },
-      loop_only: { type: 'boolean' }, max_minutes: { type: 'number' }, min_minutes: { type: 'number' }, max_ascent_m: { type: 'number' }, min_top_m: { type: 'number' },
-      text: { type: 'string', description: 'Text im Namen, z. B. "See" oder "Panorama"' }, limit: { type: 'number' } }, required: [] } },
-  { name: 'tour_details', description: 'Details zu einer Tour aus search_tours: Höhenprofil-Kennzahlen, Start/Ziel-Haltestellen, Rundtour, Link.',
-    input_schema: { type: 'object', properties: { key: { type: 'string' } }, required: ['key'] } },
-  { name: 'find_place', description: 'Findet Orte, Gipfel, Seen, Adressen, Haltestellen und Ausflugsziele in der Schweiz und gibt Koordinaten zurück.',
-    input_schema: { type: 'object', properties: { query: { type: 'string' } }, required: ['query'] } },
-  { name: 'weather', description: 'Wetterprognose (MeteoSchweiz-Modell) für einen Ort und Tag: Symbol, Temperaturen, Regen, Wind, Nullgradgrenze, Sonne, stündlich 6–21 Uhr. Bis 16 Tage voraus.',
-    input_schema: { type: 'object', properties: { place: { type: 'string' }, lat: { type: 'number' }, lon: { type: 'number' }, elevation_m: { type: 'number' }, date: { type: 'string', description: 'YYYY-MM-DD, Standard heute' } }, required: [] } },
-  { name: 'connections', description: 'ÖV-Verbindungen (SBB-Fahrplan, alle Transportunternehmen) zwischen zwei Haltestellen oder Orten.',
-    input_schema: { type: 'object', properties: { from: { type: 'string', description: 'Leer = Startort des Nutzers' }, to: { type: 'string' }, date: { type: 'string' }, time: { type: 'string', description: 'HH:MM' }, arrival: { type: 'boolean' } }, required: ['to'] } },
-  { name: 'departures', description: 'Nächste Abfahrten an einer Haltestelle.', input_schema: { type: 'object', properties: { station: { type: 'string' } }, required: ['station'] } },
-  { name: 'snow_and_avalanche', description: 'Gemessene Schneehöhe der nächsten MeteoSchweiz-Stationen (live) und Lawinengefahrenstufe des SLF für einen Ort.',
-    input_schema: { type: 'object', properties: { place: { type: 'string' }, lat: { type: 'number' }, lon: { type: 'number' } }, required: [] } },
-  { name: 'sights', description: 'Sehenswürdigkeiten und Ausflugsziele (Wasserfälle, Schluchten, Seen, Aussicht, Kultur) in der Nähe eines Ortes oder einer Region.',
-    input_schema: { type: 'object', properties: { near: { type: 'string' }, radius_km: { type: 'number' } }, required: ['near'] } },
-  { name: 'open_in_app', description: 'Zeigt eine Tour, einen Ort oder eine Haltestelle in der App an (Karte und Detailseite).',
-    input_schema: { type: 'object', properties: { type: { type: 'string', enum: ['tour', 'place', 'station', 'weather'] }, key: { type: 'string' }, name: { type: 'string' }, lat: { type: 'number' }, lon: { type: 'number' } }, required: ['type'] } },
-  { type: 'web_search_20260318', name: 'web_search', max_uses: 3, user_location: { type: 'approximate', country: 'CH', timezone: 'Europe/Zurich' } }
-];
+const usd = (u = {}) => {
+  const i = u.input_tokens || 0, w = u.cache_creation_input_tokens || 0, r = u.cache_read_input_tokens || 0, f = i + w + r > 100_000 ? 5 : 1;
+  return (f * (i * PRICE.in + w * PRICE.write + r * PRICE.read + (u.output_tokens || 0) * PRICE.out)) / 1e6 + (u.server_tool_use?.web_search_requests || 0) * SEARCH;
+};
+const day = () => new Date().toISOString().slice(0, 10);
+const book = () => getStore({ name: 'ki-budget', consistency: 'strong' });
+// Adresse nur als Tages-Prüfsumme zählen, nie speichern
+const who = async (ip) => Buffer.from(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(day() + '|' + ip))).toString('hex').slice(0, 16);
+const read = async (s, k) => (await s.getWithMetadata(k, { type: 'json' }).catch(() => null)) || { data: null, etag: null };
+// Zählen, auch wenn zwei Anfragen gleichzeitig kommen: nur schreiben, wenn sich nichts geändert hat, sonst nochmals
+const add = async (s, k, fn) => {
+  for (let n = 0; n < 5; n++) {
+    const { data, etag } = await read(s, k), next = fn(data || {});
+    const r = await s.setJSON(k, next, etag ? { onlyIfMatch: etag } : { onlyIfNew: true });
+    if (r?.modified !== false) return next;
+  }
+  return null;
+};
 
-const CORS = { 'access-control-allow-origin': 'https://appassets.androidplatform.net', 'access-control-allow-methods': 'POST, OPTIONS', 'access-control-allow-headers': 'content-type' };
-const json = (status, obj) => new Response(JSON.stringify(obj), { status, headers: { 'content-type': 'application/json', ...CORS } });
-
-export default async (req) => {
+export default async (req, ctx) => {
+  const CORS = cors(req);
+  const json = (status, obj) => new Response(JSON.stringify(obj), { status, headers: { 'content-type': 'application/json', 'cache-control': 'no-store', ...CORS } });
   if (req.method === 'OPTIONS') return new Response(null, { status: 204, headers: CORS });
-  if (req.method !== 'POST') return json(405, { error: 'Nur POST' });
-  if (!process.env.ANTHROPIC_API_KEY) return json(503, { error: 'not_configured' });
+  const ready = !!process.env.ANTHROPIC_API_KEY;
+  if (req.method === 'GET') return json(200, { ok: true, configured: ready, v: 2 });
+  if (req.method !== 'POST') return json(405, { error: 'Nur GET und POST' });
+  if (!ready) return json(503, { error: 'not_configured' });
   const raw = await req.text();
   if (raw.length > MAX_BODY) return json(413, { error: 'Unterhaltung zu lang. Bitte neu beginnen.' });
   let body;
   try { body = JSON.parse(raw); } catch { return json(400, { error: 'Ungültige Anfrage' }); }
-  const messages = Array.isArray(body.messages) ? body.messages.slice(-60) : null;
+  const messages = Array.isArray(body.messages) ? body.messages.slice(-80) : null;
   if (!messages?.length || messages.some((m) => !['user', 'assistant'].includes(m?.role))) return json(400, { error: 'Ungültige Nachrichten' });
-  const ctx = typeof body.context === 'string' ? body.context.slice(0, 1500) : '';
+  const extra = typeof body.context === 'string' ? body.context.slice(0, 3000) : '';
 
-  const client = new Anthropic();
+  // Budget prüfen. Ist der Zähler nicht lesbar, wird nichts ausgegeben.
+  const store = book(), D = day(), M = D.slice(0, 7), id = await who(ctx?.ip || '');
+  // Vor der Antwort einen Betrag reservieren und danach berichtigen: so zählt auch, was mittendrin abbricht
+  const hold = usd({ cache_creation_input_tokens: Math.ceil(raw.length / 3) + 7000, output_tokens: 3000 });
+  let d;
+  try {
+    const m = (await store.get('m-' + M, { type: 'json' })) || {};
+    if ((m.usd || 0) >= MONTH_USD) return json(429, { error: 'budget', text: 'Das KI-Budget für diesen Monat ist aufgebraucht.' });
+    const t = (await store.get('d-' + D, { type: 'json' })) || {};
+    if ((t.usd || 0) >= DAY_USD || (t.ip?.[id] || 0) >= DAY_CALLS) return json(429, { error: 'budget', text: 'Das KI-Budget für heute ist aufgebraucht. Morgen geht es weiter.' });
+    d = await add(store, 'd-' + D, (x) => ({ usd: (x.usd || 0) + hold, n: (x.n || 0) + 1, ip: { ...(x.ip || {}), [id]: (x.ip?.[id] || 0) + 1 } })) && await add(store, 'm-' + M, (x) => ({ usd: (x.usd || 0) + hold }));
+  } catch (e) { console.error('Budget', e?.message); }
+  if (!d) return json(503, { error: 'budget', text: 'Die KI ist gerade nicht erreichbar.' });
+  const settle = (cost) => Promise.all(['m-' + M, 'd-' + D].map((k) => add(store, k, (x) => ({ ...x, usd: +Math.max(0, (x.usd || 0) + cost - hold).toFixed(6) })))).catch((e) => console.error('Budget', e?.message));
+
+  const client = new Anthropic({ maxRetries: 1 });
   const enc = new TextEncoder();
   const stream = new ReadableStream({
     async start(ctrl) {
-      const send = (o) => ctrl.enqueue(enc.encode(JSON.stringify(o) + '\n'));
+      const send = (o) => { try { ctrl.enqueue(enc.encode(JSON.stringify(o) + '\n')); } catch {} };
+      let opts = reqOpts(MODEL, false), sent = false;
       try {
-        const s = client.beta.messages.stream({
-          model: MODEL,
-          max_tokens: 16000,
-          betas: ['server-side-fallback-2026-07-01'],
-          fallbacks: 'default',
-          thinking: { type: 'adaptive' },
-          output_config: { effort: 'medium' },
-          system: [{ type: 'text', text: SYSTEM, cache_control: { type: 'ephemeral' } }, ...(ctx ? [{ type: 'text', text: 'Kontext aus der App: ' + ctx }] : [])],
-          tools: TOOLS,
-          messages
-        });
-        s.on('text', (t) => send({ t: 'd', v: t }));
-        const msg = await s.finalMessage();
-        send({ t: 'm', stop: msg.stop_reason, content: msg.content });
+        for (let n = 0; ; n++) {
+          try {
+            const s = client.messages.stream({
+              model: MODEL,
+              max_tokens: 8000,
+              ...opts,
+              cache_control: { type: 'ephemeral' },
+              system: [{ type: 'text', text: SYSTEM, cache_control: { type: 'ephemeral' } }, ...(extra ? [{ type: 'text', text: 'Angaben aus der App:\n' + extra }] : [])],
+              messages
+            });
+            s.on('text', (t) => { sent = true; send({ t: 'd', v: t }); });
+            const msg = await s.finalMessage();
+            await settle(usd(msg.usage));
+            send({ t: 'm', stop: msg.stop_reason, content: msg.content, usage: msg.usage });
+            break;
+          } catch (e) {
+            // Lehnt das Gateway die Websuche ab, geht es ohne sie weiter
+            if (e?.status === 400 && !n && !sent && /web_search|tool/i.test(e.message || '')) { console.warn('ohne Websuche:', e.message); opts = { ...opts, tools: opts.tools.filter((t) => t.name !== 'web_search') }; continue; }
+            throw e;
+          }
+        }
       } catch (e) {
-        const status = e?.status;
-        send({ t: 'e', error: status === 429 ? 'Gerade zu viele Anfragen. Bitte kurz warten.' : status === 401 ? 'Der KI-Schlüssel ist ungültig.' : 'Die KI ist gerade nicht erreichbar.' });
+        console.error('KI', e?.status, e?.message);
+        if (e?.status && !sent) await settle(0); // abgelehnt: kostet nichts
+        send({ t: 'e', code: e?.status || 0, error: e?.status === 429 ? 'Gerade zu viele Anfragen. Bitte kurz warten.' : 'Die KI ist gerade nicht erreichbar.' });
       }
-      ctrl.close();
+      try { ctrl.close(); } catch {}
     }
   });
   return new Response(stream, { headers: { 'content-type': 'application/x-ndjson; charset=utf-8', 'cache-control': 'no-store', ...CORS } });

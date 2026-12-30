@@ -276,7 +276,7 @@
 
   // Turbo-Vorschaubild: persistenter 7-Tage-Cache (0 ms beim Wiederöffnen) + parallele 500px-Suche (3-5x schneller, nur echte Ortsbilder!)
   const thCache = new Map();
-  const TH_LS = 'ap2_th500_v1';
+  const TH_LS = 'ap2_th500_v2';
   let thDisk = {};
   try { thDisk = JSON.parse(localStorage.getItem(TH_LS) || '{}') || {}; } catch { thDisk = {}; }
   let thSaveT = 0;
@@ -302,9 +302,11 @@
     const t = x?.thumbnail;
     if (!t?.source || RXNOIMG.test(x.pageimage || '') || RXJUNK.test((x.pageimage || '').replace(/_/g, ' ')) || RXOLD.test(x.pageimage || '')) return false;
     if (t.width && t.height && t.width < t.height * 0.85) return false;
+    const c = x.coordinates?.[0];
     if (ll && maxM) {
-      const c = x.coordinates?.[0];
       if (!c || AP.dist(ll, [c.lon, c.lat]) > maxM) return false;
+    } else if (ll && c) {
+      if (c.lat < 45.65 || c.lat > 47.9 || c.lon < 5.8 || c.lon > 10.65) return false;
     }
     return true;
   };
@@ -357,9 +359,9 @@
           return best ? size(best, (window.devicePixelRatio || 1) > 1.3 ? 500 : 330) : null;
         }).catch(() => null) : Promise.resolve(null),
         geoWp(10000, lang),
-        nameWp(parts[1] || opts.region || '', 'de', 0)
+        nameWp(parts[1] || opts.region || '', 'de', ll ? (parts[1] ? 22000 : 55000) : 0)
       ]);
-      let res = cm || g10 || n2 || (opts.region ? await nameWp(opts.region, 'de', 0) : null) || null;
+      let res = cm || g10 || n2 || (opts.region ? await nameWp(opts.region, 'de', ll ? 55000 : 0) : null) || null;
       if (res) res = cleanThumb(res);
       if (res) saveThDisk(k, res);
       else setTimeout(() => thCache.delete(k), 60e3); // nichts gefunden oder kurz kein Netz: später nochmals versuchen
@@ -565,11 +567,12 @@
     // Live-Standort & Blickrichtungs-Leiste direkt auf der Karte neben/unter dem Foto
     const hud = document.createElement('div');
     hud.className = 'sv-maphud hidden'; hud.id = 'svMapHud';
-    hud.innerHTML = `<span class="sv-mh-dot"></span><span id="svMhTxt">Standort</span><button type="button" id="svRotMap" title="Karte in Blickrichtung drehen">Drehen</button><button type="button" id="svCenter" title="Auf Standort zentrieren">${AP.ic('locate', 15)}</button>`;
+    hud.innerHTML = `<span class="sv-mh-dot"></span><span id="svMhTxt">Standort</span><button type="button" id="svPlace" title="Infos und Touren an diesem Aufnahmeort">${AP.ic('route', 14)} Ort & Routen</button><button type="button" id="svRotMap" title="Karte in Blickrichtung drehen">Drehen</button><button type="button" id="svCenter" title="Auf Standort zentrieren">${AP.ic('locate', 15)}</button>`;
     document.body.appendChild(hud);
     viewer = { el, hud, rotMap: false, canvas: AP.$('.sv-gl', el), img: AP.$('.sv-img', el), pan: AP.$('.sv-pan', el), yaw: 0, pitch: 0, fov: 1.35, pano: false };
     viewer.panImg = AP.$('img', viewer.pan);
     AP.$('#svClose', el).onclick = () => S.close();
+    AP.$('#svPlace', hud).onclick = () => { const cur = S.cur; if (!cur?.ll) return; S.close(); AP.app.go('place', { ll: cur.ll, name: cur.wp || cur.name || '' }); };
     AP.$('#svCenter', hud).onclick = () => { if (S.cur) placeMarker(S.cur, Math.max(16, AP.map.gl?.getZoom?.() || 16)); };
     AP.$('#svRotMap', hud).onclick = (e) => {
       viewer.rotMap = !viewer.rotMap;
@@ -744,11 +747,21 @@
     }
   }
 
-  // Bild laden und passend zeigen. want: auto (360° erkennen), flat (nie 360°)
-  async function pic(it, url, hd, want = 'auto') {
+  // Bild laden und passend zeigen (mit sauberer Fallback-Kette, damit 404/429 bei Einzelgrössen nie eine Fehlermeldung auslösen)
+  async function pic(it, url, hd, want = 'auto', fallbacks = []) {
     const v = viewer;
-    let img = null, cors = true;
-    try { img = await loadImg(url, true); } catch { cors = false; try { img = await loadImg(url, false); } catch { img = null; } }
+    const cands = [...new Set([url, ...fallbacks, it.th, it.thumb, it.url].filter(Boolean))];
+    let img = null, cors = true, usedUrl = url;
+    for (const u of cands) {
+      cors = true;
+      try { img = await loadImg(u, true); usedUrl = u; break; }
+      catch {
+        cors = false;
+        try { img = await loadImg(u, false); usedUrl = u; break; }
+        catch { img = null; }
+      }
+      if (S.cur !== it) return;
+    }
     if (S.cur !== it) return;
     if (!img) { msg(`<b>Dieses Bild ist gerade nicht erreichbar.</b>${AP.extA(it.page, `${AP.ic('external', 15)} Quelle öffnen`, 'btn sm ghost')}`); return; }
     const ar = img.naturalWidth / img.naturalHeight;
@@ -759,15 +772,15 @@
       mode('pano'); v.draw();
       hint('Ziehen zum Umschauen');
       // Schärfer nachladen, wenn das Handy es kann
-      if (hd && hd !== url && !AP.map.lowEnd) loadImg(hd, true).then((big) => { if (S.cur === it && v.pano && big.naturalWidth <= v.maxTex) { gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, big); v.draw(); } }).catch(() => {});
+      if (hd && hd !== usedUrl && !AP.map.lowEnd) loadImg(hd, true).then((big) => { if (S.cur === it && v.pano && big.naturalWidth <= v.maxTex) { gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, big); v.draw(); } }).catch(() => {});
     } else if (m === 'pan') {
       v.panImg.style.height = '';
       v.panImg.onload = () => { const pi = v.panImg; pi.style.height = Math.round(Math.min(v.pan.clientHeight, pi.naturalHeight * 1.6)) + 'px'; v.pan.scrollLeft = (v.pan.scrollWidth - v.pan.clientWidth) / 2; };
-      v.panImg.src = (hd && !AP.map.lowEnd) ? hd : url;
+      v.panImg.src = (hd && !AP.map.lowEnd) ? hd : usedUrl;
       mode('pan');
       hint('Wischen zum Umschauen');
     } else {
-      v.img.src = url; mode('img');
+      v.img.src = usedUrl; mode('img');
       const n = S.list.length, i = S.list.indexOf(it); if (n > 1 && i >= 0) hint(`${i + 1} von ${n}`);
     }
     load(false);
@@ -818,7 +831,7 @@
     placeMarker(it, 16);
     const a = f.assets || {};
     const nav = !$v('#svPrev').disabled || !$v('#svNext').disabled;
-    return pic(it, a.sd?.href || a.thumb?.href, a.hd?.href, 'auto').then(() => { if (S.cur === it && !viewer.pano && nav) hint('Pfeile: weitergehen'); S._keepView = false; });
+    return pic(it, a.sd?.href || a.thumb?.href, a.hd?.href, 'auto', [a.thumb?.href, a.hd?.href]).then(() => { if (S.cur === it && !viewer.pano && nav) hint('Pfeile: weitergehen'); S._keepView = false; });
   }
   function showCommons(it) {
     const kl = { 360: '360°-Panorama', drone: 'Drohnenbild', wide: 'Panorama' }[it.kind];
@@ -1089,8 +1102,8 @@
         if (at !== el) wrap.insertBefore(el, at || (hero ? foot : null));
       });
       if (hero) {
-        foot.setAttribute('aria-label', `Alle ${list.length} Fotos als Raster zeigen`);
-        foot.innerHTML = `${AP.ic('grid', 22)}<b>Alle ${list.length} Fotos</b><small>Wikipedia, Wikidata & Commons</small>`;
+        foot.setAttribute('aria-label', list.length === 1 ? 'Foto gross zeigen' : `Alle ${list.length} Fotos als Raster zeigen`);
+        foot.innerHTML = `${AP.ic('grid', 22)}<b>${list.length === 1 ? 'Foto gross' : `Alle ${list.length} Fotos`}</b><small>Wikipedia und Commons</small>`;
         if (foot !== wrap.lastElementChild) wrap.appendChild(foot);
       } else {
         const n360 = list.filter((x) => x.kind === '360').length, nDr = list.filter((x) => x.kind === 'drone').length;
@@ -1106,7 +1119,11 @@
       paint();
       return;
     }
-    if (hero) box.innerHTML = '<div class="ph-hero"><div class="phh sk"></div><div class="phh sk"></div></div>';
+    if (hero) {
+      box.innerHTML = '<div class="ph-hero"><div class="phh sk"></div><div class="phh sk"></div></div>';
+      // Kommt nach 8 Sekunden kein Bild, verschwindet der graue Platzhalter. Spätere Bilder erscheinen trotzdem.
+      setTimeout(() => { if (!list.length && box.isConnected && box.querySelector('.sk')) box.innerHTML = ''; }, 8000);
+    }
     // Erste Bilder zeigen, sobald die erste Quelle antwortet (kurz sammeln, damit vorne ein gutes Bild steht), danach schrittweise einfügen
     let raf = 0, first = 0;
     const schedule = () => {

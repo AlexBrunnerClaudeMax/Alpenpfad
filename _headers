@@ -1,0 +1,29 @@
+# Antwort-Kopfzeilen für Netlify. Bewusst als Datei im Ausgabe-Ordner: Änderungen in netlify.toml kamen live nicht an (24.12.).
+# connect-src: Karten, Wetter, Fahrplan, Lawinen, Routen (BRouter, routing.openstreetmap.de), Fotos und KI.
+/sw.js
+  Cache-Control: no-cache, no-store, must-revalidate
+/manifest.webmanifest
+  Cache-Control: no-cache, must-revalidate
+  Content-Type: application/manifest+json; charset=utf-8
+/index.html
+  Cache-Control: no-cache, must-revalidate
+/
+  Cache-Control: no-cache, must-revalidate
+/js/*
+  Cache-Control: no-cache
+/css/*
+  Cache-Control: no-cache
+/data/*
+  Cache-Control: public, max-age=86400, stale-while-revalidate=86400
+/vendor/*
+  Cache-Control: public, max-age=604800
+/icons/*
+  Cache-Control: public, max-age=604800
+/api/*
+  Cache-Control: no-store
+/*
+  X-Content-Type-Options: nosniff
+  X-Frame-Options: SAMEORIGIN
+  Referrer-Policy: strict-origin-when-cross-origin
+  Permissions-Policy: geolocation=(self), accelerometer=(self), gyroscope=(self), magnetometer=(self), screen-wake-lock=(self), camera=(), microphone=(), payment=()
+  Content-Security-Policy: default-src 'self'; script-src 'self'; worker-src 'self' blob:; child-src 'self' blob:; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; img-src 'self' data: blob: https:; font-src 'self' data: https://fonts.gstatic.com; manifest-src 'self'; media-src 'self' blob: https:; connect-src 'self' https://api.open-meteo.com https://*.open-meteo.com https://transport.opendata.ch https://api3.geo.admin.ch https://wmts.geo.admin.ch https://wms.geo.admin.ch https://vectortiles.geo.admin.ch https://data.geo.admin.ch https://tiles.mapterhorn.com https://tiles.opensnowmap.org https://aws.slf.ch https://api.rainviewer.com https://tilecache.rainviewer.com https://brouter.de https://routing.openstreetmap.de https://api.panoramax.xyz https://*.panoramax.xyz https://panoramax.openstreetmap.fr https://panoramax.ign.fr https://commons.wikimedia.org https://upload.wikimedia.org https://*.wikimedia.org https://*.wikipedia.org https://tiles.mapillary.com https://graph.mapillary.com https://query.wikidata.org https://overpass-api.de https://alpenpfad-schweiz.netlify.app https://api.anthropic.com https://generativelanguage.googleapis.com; frame-src https://www.google.com https://*.roundshot.com; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'self'; upgrade-insecure-requests

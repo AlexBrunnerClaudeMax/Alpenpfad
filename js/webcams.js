@@ -6,38 +6,71 @@
   let marks = [];
   // Liste laden; hat es nicht geklappt, beim nächsten Mal nochmals versuchen
   let readyP = null;
-  const ready = () => (readyP ||= fetch('data/webcams.json').then((r) => r.json()).then((a) => (C.list = a.map((w) => ({ name: w[0], ll: [w[2], w[1]], ele: w[3], url: w[4] })))).catch(() => { readyP = null; return []; }));
+  const ready = () => (readyP ||= fetch('data/webcams.json').then((r) => r.json()).then((a) => (C.list = a.map((w) => ({ name: w[0], ll: [w[2], w[1]], ele: w[3], url: w[4], camId: w[5] || null })))).catch(() => { readyP = null; return []; }));
   ready();
+
+  C.thumbUrl = (w) => {
+    try { return w?.camId && w.url ? `${new URL(w.url).origin}/cams/${w.camId}/thumbnail` : null; } catch { return null; }
+  };
 
   C.nearby = async (ll, maxKm = 25, limit = 16) => {
     await ready();
     return C.list.map((w) => ({ ...w, d: AP.dist(ll, w.ll) / 1000 })).filter((w) => w.d <= maxKm).sort((a, b) => a.d - b.d).slice(0, limit);
   };
-  // Zeile mit direktem Vorschaubild: öffnet das Livebild immer direkt in der App (kein App-Wechsel)
+
+  C.along = async (coords, maxKm = 5.5, limit = 4) => {
+    await ready();
+    const pts = Array.isArray(coords) && coords.length ? coords.filter((_, i, a) => i % Math.max(1, Math.floor(a.length / 80)) === 0 || i === a.length - 1) : [];
+    if (!pts.length) return [];
+    return C.list.map((w) => {
+      let best = Infinity;
+      for (const p of pts) { const d = AP.dist(p, w.ll); if (d < best) best = d; }
+      return { ...w, d: best / 1000 };
+    }).filter((w) => w.d <= maxKm).sort((a, b) => a.d - b.d).slice(0, limit);
+  };
+
+  // Zeile mit echtem Live-Vorschaubild (Roundshot) direkt in der App
   C.rowHtml = (w, active) => `<button type="button" class="list-item cam-row ${active ? 'on' : ''}" data-cam="${AP.esc(w.url)}">
       <div class="cam-th" data-cthumb="${AP.esc(w.url)}">${AP.ic('camera', 18)}</div>
-      <div class="grow"><b>${AP.esc(w.name)}</b><small>${w.ele ? AP.fmtNum(w.ele) + ' m' : ''}${w.d != null ? ` · ${w.d.toFixed(w.d < 10 ? 1 : 0)} km entfernt` : ''}</small></div>
+      <div class="grow"><b>${AP.esc(w.name)}</b><small>${w.ele ? AP.fmtNum(w.ele) + ' m' : ''}${w.d != null ? ` · ${w.d < 1 ? Math.max(50, Math.round(w.d * 20) * 50) + ' m' : w.d.toFixed(w.d < 10 ? 1 : 0) + ' km'} entfernt` : ''}</small></div>
       <span class="cam-play">${AP.ic('next', 16)}</span></button>`;
   C.loadThumbs = (root) => {
     if (!root) return;
-    const loadOne = (box) => {
-      if (!box || box.dataset.loaded) return;
-      box.dataset.loaded = '1';
-      const w = C.list.find((x) => x.url === box.dataset.cthumb);
-      if (!w) return;
+    const loadFallback = (box, w) => {
       AP.street?.thumbFor?.(w.ll, w.name, { seed: 'cam:' + w.name }).then((url) => {
         if (!url || !box.isConnected || box.querySelector('img')) return;
         const img = document.createElement('img');
         img.src = url; img.alt = ''; img.loading = 'lazy'; img.referrerPolicy = 'no-referrer';
         img.onload = () => img.classList.add('ok');
+        img.onerror = () => img.remove();
         box.appendChild(img);
       });
     };
+    const loadOne = (box) => {
+      if (!box || box.dataset.loaded) return;
+      box.dataset.loaded = '1';
+      const w = C.list.find((x) => x.url === box.dataset.cthumb);
+      if (!w) return;
+      const liveUrl = navigator.onLine !== false ? C.thumbUrl(w) : null;
+      if (liveUrl) {
+        const img = document.createElement('img');
+        img.alt = ''; img.loading = 'eager'; img.decoding = 'async'; img.referrerPolicy = 'no-referrer';
+        img.onload = () => img.classList.add('ok');
+        img.onerror = () => { img.remove(); loadFallback(box, w); };
+        img.src = liveUrl;
+        box.appendChild(img);
+        return;
+      }
+      loadFallback(box, w);
+    };
     const boxes = AP.$$('[data-cthumb]', root);
-    if ('IntersectionObserver' in window) {
-      const io = new IntersectionObserver((es) => { es.forEach((e) => { if (e.isIntersecting) { io.unobserve(e.target); loadOne(e.target); } }); }, { rootMargin: '220px' });
-      boxes.forEach((b) => io.observe(b));
-    } else boxes.slice(0, 12).forEach(loadOne);
+    boxes.slice(0, 10).forEach(loadOne);
+    const rest = boxes.slice(10);
+    if (rest.length && 'IntersectionObserver' in window) {
+      const scroller = root.closest?.('#view') || null;
+      const io = new IntersectionObserver((es) => { es.forEach((e) => { if (e.isIntersecting) { io.unobserve(e.target); loadOne(e.target); } }); }, { root: scroller, rootMargin: '320px' });
+      rest.forEach((b) => io.observe(b));
+    } else rest.slice(0, 10).forEach(loadOne);
   };
 
   /* Viele Kameras: nur sichtbare zeigen, pro ~68 px höchstens eine; aktive Kamera immer sichtbar & scharf */
@@ -99,15 +132,16 @@
     C.open(w);
   });
   function frameHtml(w, tall) {
-    const url = AP.safeUrl(w.url);
-    return `<div class="cam-prev ${tall ? 'tall' : ''}" id="camPrev">${url && navigator.onLine !== false ? `<iframe src="${AP.esc(url)}" title="Livebild ${AP.esc(w.name)}" loading="eager" referrerpolicy="no-referrer" sandbox="allow-scripts allow-same-origin allow-popups" allow="fullscreen"></iframe>` : ''}<div class="cam-fb" id="camFb">${navigator.onLine === false ? 'Kein Netz. Das Livebild braucht Internet.' : '360°-Livebild wird geladen …'}</div></div>`;
+    const url = AP.safeUrl(w.url), th = C.thumbUrl(w), on = navigator.onLine !== false;
+    return `<div class="cam-prev ${tall ? 'tall' : ''}" id="camPrev">${url && on ? `<iframe src="${AP.esc(url)}" title="Livebild ${AP.esc(w.name)}" loading="eager" referrerpolicy="no-referrer" sandbox="allow-scripts allow-same-origin allow-popups" allow="fullscreen"></iframe>` : ''}<div class="cam-fb ${th && on ? 'has-th' : ''}" id="camFb">${th && on ? `<img src="${AP.esc(th)}" alt="" loading="eager" decoding="async" referrerpolicy="no-referrer">` : ''}<span>${!on ? 'Kein Netz. Das Livebild braucht Internet.' : '360°-Livebild wird geladen …'}</span></div></div>`;
   }
   function bindFrame(root) {
     const f = AP.$('iframe', root), fb = AP.$('#camFb', root);
     if (!f || !fb) return;
-    const t = setTimeout(() => { if (fb.isConnected) fb.textContent = 'Lädt langsam … Du kannst unten auch die Vollansicht oder den Direktlink nutzen.'; }, 12000);
+    const sp = AP.$('span', fb) || fb;
+    const t = setTimeout(() => { if (fb.isConnected && sp) sp.textContent = 'Live-Vorschau · 360°-Ansicht lädt …'; }, 10000);
     f.addEventListener('load', () => { clearTimeout(t); fb.remove(); });
-    f.addEventListener('error', () => { clearTimeout(t); fb.textContent = 'Das Livebild lässt sich gerade nicht einbetten.'; });
+    f.addEventListener('error', () => { clearTimeout(t); if (sp) sp.textContent = 'Live-Vorschau (360° gerade nicht einbettbar)'; });
   }
 
   // Vollbild-Betrachter direkt in der App (kein Verlassen der App, mit Vor/Zurück zwischen nahen Kameras)
@@ -123,14 +157,20 @@
           <button class="icon-btn" data-close aria-label="Schliessen">${AP.ic('close')}</button>
         </div>
         ${frameHtml(cur, true)}
-        <div class="row" style="gap:8px;margin-top:8px">
+        <div class="row" style="gap:6px;margin-top:8px;flex-wrap:wrap">
           ${cams.length > 1 ? `<button class="btn sm" id="camPrevBtn" aria-label="Vorherige Webcam">${AP.ic('back', 16)}</button><button class="btn sm" id="camNextBtn" aria-label="Nächste Webcam">${AP.ic('next', 16)}</button>` : ''}
-          <button class="btn sm grow" id="camMap">${AP.ic('map', 16)} Auf Karte</button>
+          <button class="btn sm" id="camMap">${AP.ic('map', 15)} Karte</button>
+          <button class="btn sm" id="cam3d">${AP.ic('globe', 15)} 3D-Blick</button>
+          <button class="btn sm" id="camWx">${AP.ic('cloud', 15)} Wetter</button>
+          <button class="btn sm" id="camTours">${AP.ic('route', 15)} Routen hier</button>
           ${AP.extA(cur.url, `${AP.ic('external', 15)} Extern`, 'btn sm ghost')}
         </div>`;
       bindFrame(c);
       AP.$('[data-close]', c).onclick = close;
-      AP.$('#camMap', c).onclick = () => { close(); AP.panel.set('peek'); AP.map.flyTo(cur.ll, 12); };
+      AP.$('#camMap', c).onclick = () => { close(); AP.panel.set('peek'); AP.map.flyTo(cur.ll, 12.6); };
+      AP.$('#cam3d', c).onclick = () => { close(); AP.panel.set('peek'); AP.map.orbit(cur.ll, { zoom: 13.4, pitch: 66 }); };
+      AP.$('#camWx', c).onclick = () => { close(); AP.app.go('weather', { ll: cur.ll, name: cur.name }); };
+      AP.$('#camTours', c).onclick = () => { close(); AP.discover.around(cur.ll, cur.name, 6); };
       const pb = AP.$('#camPrevBtn', c), nb = AP.$('#camNextBtn', c);
       if (pb) pb.onclick = () => { idx = (idx - 1 + cams.length) % cams.length; draw(c, close); };
       if (nb) nb.onclick = () => { idx = (idx + 1) % cams.length; draw(c, close); };
@@ -177,10 +217,24 @@
           <button class="btn sm" id="stNext" aria-label="Nächste">${AP.ic('next', 15)}</button>
           <button class="btn sm primary grow" id="stBig">${AP.ic('grid', 15)} Gross ansehen</button>
           <button class="btn sm" id="stMap" aria-label="Auf Karte">${AP.ic('map', 15)}</button>
+        </div>
+        <div class="cam-links">
+          <button type="button" class="chip sm" id="st3d">${AP.ic('globe', 14)} 3D-Blick</button>
+          <button type="button" class="chip sm" id="stWx">${AP.ic('cloud', 14)} Wetter</button>
+          <button type="button" class="chip sm" id="stTours">${AP.ic('route', 14)} Routen</button>
+          <button type="button" class="chip sm" id="stPlace">${AP.ic('pin', 14)} Zum Ort</button>
         </div>`;
       bindFrame(stage);
       AP.$('#stBig', stage).onclick = () => C.open(w, shown.slice(0, 20));
-      AP.$('#stMap', stage).onclick = () => { AP.panel.set('peek'); AP.map.flyTo(w.ll, 12); };
+      AP.$('#stMap', stage).onclick = () => { AP.panel.set('peek'); AP.map.flyTo(w.ll, 12.6); };
+      AP.$('#st3d', stage).onclick = () => { AP.panel.set('peek'); AP.map.orbit(w.ll, { zoom: 13.4, pitch: 66 }); };
+      AP.$('#stWx', stage).onclick = () => AP.app.go('weather', { ll: w.ll, name: w.name });
+      AP.$('#stTours', stage).onclick = () => AP.discover.around(w.ll, w.name, 6);
+      AP.$('#stPlace', stage).onclick = () => {
+        const nearSight = AP.data?.sights?.find((s) => AP.dist(s.ll, w.ll) < 550);
+        if (nearSight) AP.app.go('place', { sight: nearSight.id });
+        else AP.app.go('place', { ll: w.ll, name: w.name.replace(/\s*360°.*$/, '').trim() || w.name, ele: w.ele, fromCam: true });
+      };
       AP.$('#stPrev', stage).onclick = () => { if (!shown.length) return; selectCam(shown[(idx - 1 + shown.length) % shown.length]); };
       AP.$('#stNext', stage).onclick = () => { if (!shown.length) return; selectCam(shown[(idx + 1) % shown.length]); };
     };

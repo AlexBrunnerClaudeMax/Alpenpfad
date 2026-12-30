@@ -12,13 +12,13 @@
     ['Touren finden', 'Was bedeutet «Mit Vorsicht» bei einer Tour?', 'Etwas passt an diesem Tag nicht ganz, zum Beispiel Regen, zu wenig oder zu viel Schnee, Lawinengefahr oder knappes Tageslicht. Auf der Tour-Seite steht bei «Passt es?» genau, was es ist.'],
     ['Touren finden', 'Was heissen T1 bis T6 und WT1 bis WT6?', 'Das sind die Schwierigkeiten des Schweizer Alpen-Clubs. T1 ist ein gewöhnlicher Wanderweg, T2 und T3 sind Bergwege, ab T4 ist es alpines Gelände für Erfahrene. WT gilt für Schneeschuhtouren: Ab WT3 brauchst du Kenntnisse in der Beurteilung von Lawinen.'],
     ['Anreise und Preis', 'Wie genau sind Abfahrtszeiten und Preise?', 'Die Zeiten kommen aus dem Fahrplan. ÖV-Preise sind nach dem amtlichen Tarif geschätzt, ohne Sparbillette. Bergbahn-Preise stehen nur dort, wo wir einen Preis mit Quelle haben. Kauf dein Billett immer bei der Bahn.'],
-    ['Anreise und Preis', 'Wo stelle ich Halbtax oder GA ein?', 'In der Einrichtung bei «Billett». Danach gelten alle Preise in der App mit deinem Abo.', 'Einrichtung öffnen', () => AP.setup.open(2)],
+    ['Anreise und Preis', 'Wo stelle ich Halbtax oder GA ein?', 'Unter «Können und Anreise» bei «Billett». Danach gelten alle Preise in der App mit deinem Abo.', 'Können und Anreise öffnen', () => AP.setup.open('me')],
     ['Anreise und Preis', 'Warum steht bei einer Tour «kein ÖV»?', 'An diesem Tag fährt laut Fahrplan nichts zum Start. Viele Bergbahnen und Berg-Busse fahren nur in der Saison. Wähle einen anderen Tag oder schau, ob es mit dem Auto geht.'],
     ['Unterwegs', 'Geht die App ohne Empfang?', 'Ja, wenn du vorher speicherst. Tippe auf der Tour-Seite auf «Offline». Dann sind Karte, Linie und Höhenprofil auf dem Gerät. Wetter und Fahrplan brauchen Netz, du siehst dann den letzten Stand.'],
     ['Unterwegs', 'Wie nutze ich die App während der Tour?', 'Wähle die Tour mit «Tour machen» und starte sie unter «Meine». Du siehst dann, wo du bist, wie weit es noch ist und wann du umkehren solltest.', 'Zu Meine', () => AP.app.go('mytour')],
     ['Unterwegs', 'Was mache ich im Notfall?', 'Tippe unten rechts auf den roten Knopf «Notruf». Er zeigt die Nummern der Rega (1414) und den Notruf 112 und deinen Standort zum Vorlesen. Anrufen geht nur mit Telefonempfang.', 'Notruf ansehen', () => AP.$('#sosBtn')?.click()],
     ['Karte und Wetter', 'Wo sehe ich Schnee, Regen, Nebel und Webcams?', 'Unter «Karte» im Blatt unten schaltest du sie ein. Die Schneehöhen zwischen den Messstationen sind geschätzt.', 'Zur Karte', () => AP.app.go('map')],
-    ['Karte und Wetter', 'Woher kommt das Wetter?', 'Vom Modell ICON-CH von MeteoSchweiz, für die Höhe des Ortes gerechnet. Nach etwa fünf Tagen übernimmt ein gröberes Modell, dann ist die Prognose nur noch eine Richtung.', 'Zum Wetter', () => AP.app.go('weather')],
+    ['Karte und Wetter', 'Woher kommt das Wetter?', 'Von MeteoSchweiz (Modell ICON-CH) und einem zweiten Modell, für die Höhe des Ortes gerechnet. Bei Wind und Niederschlag gilt der höhere Wert. Nach etwa fünf Tagen ist die Prognose nur noch eine Richtung.', 'Zum Wetter', () => AP.app.go('weather')],
     ['Karte und Wetter', 'Wie zeichne ich eine eigene Route?', 'Tippe rechts auf der Karte auf den Stift und setze Punkte. Der Weg folgt den Wanderwegen. Danach kannst du die Route speichern und als GPX weitergeben.', 'Route zeichnen', () => AP.app.go('plan')],
     ['App', 'Wie bringe ich meine Touren aufs andere Gerät?', 'Mit «Sichern und übertragen»: auf dem einen Gerät als Datei speichern, auf dem anderen einlesen. Es gibt kein Konto, darum bleibt sonst alles nur auf dem Gerät.', 'Sichern und übertragen', () => H.backup()],
     ['App', 'Die KI antwortet nicht. Was nun?', 'Die eingebaute KI hat ein Budget pro Tag und pro Monat. Ist es aufgebraucht, antwortet die App mit einfachen eigenen Regeln weiter. Ohne Netz geht die KI nicht.'],
@@ -39,7 +39,7 @@
       AP.$$('[data-hp]', list).forEach((b) => (b.onclick = () => { const fn = all[+b.dataset.hp][4]; close(); setTimeout(fn, 60); }));
     };
     inp.oninput = draw;
-    AP.$('#hpIntro', c).onclick = () => { close(); setTimeout(() => AP.more.intro(true), 60); };
+    AP.$('#hpIntro', c).onclick = () => { close(); setTimeout(() => AP.more.intro(), 60); };
     draw();
   });
 
@@ -71,7 +71,7 @@
     <p class="muted" style="margin:0 0 12px">Deine Touren liegen nur auf diesem Gerät. Mit einer Datei nimmst du sie aufs Handy oder auf den Laptop mit. Auf diesem Gerät: ${sum(pack())}.</p>
     <button class="btn primary block" id="bkOut">${AP.ic('dl', 18)} Als Datei speichern</button>
     <button class="btn block" id="bkIn" style="margin-top:8px">${AP.ic('share', 18)} Datei einlesen</button>
-    <p class="muted" style="margin:12px 0 0;font-size:12.5px">In der Datei stehen Merkliste, eigene Routen, die gewählte Tour, der letzte Track, dein Startort und die Einstellungen. Schlüssel für KI und Fotos sind nicht dabei. Gib die Datei nur weiter, wenn du das teilen willst.</p>`, (c, close) => {
+    <p class="muted" style="margin:12px 0 0;font-size:12.5px">In der Datei stehen Merkliste, eigene Routen, die gewählte Tour, deine letzte Spur, dein Startort und die Einstellungen. Schlüssel für KI und Fotos sind nicht dabei. Gib die Datei nur weiter, wenn du das teilen willst.</p>`, (c, close) => {
     AP.$('#bkOut', c).onclick = async () => {
       try { await AP.tour.download(`All-in-Alps-Sicherung-${AP.isoDate(new Date())}`, JSON.stringify({ app: 'all-in-alps', v: 1, version: AP.VERSION, date: AP.isoDate(new Date()), data: pack() }), 'json', 'application/json'); AP.toast('Sicherung gespeichert'); close(); }
       catch (e) { AP.toast('Speichern ging nicht: ' + (e.message || 'unbekannter Fehler')); }

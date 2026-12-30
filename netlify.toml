@@ -1,44 +1,19 @@
 "$schema" = "https://open-api.netlify.com/netlify.schema.json"
 
+# AlpenPfad Schweiz 3.12 - ausgeliefert wird nur der saubere Ordner dist/ (siehe verify-all.ps1),
+# ohne Skripte, Archive oder Werkzeuge. Die KI-Funktion liegt in netlify/functions/ai.mjs.
 [build]
-  publish = "."
+  publish = "dist"
+  command = "node tools/build-dist.mjs"
 
 [functions]
   directory = "netlify/functions"
   node_bundler = "esbuild"
 
-# Service Worker, Manifest & Startseite nie dauerhaft cachen, damit App-Updates sofort ankommen!
-[[headers]]
-  for = "/sw.js"
-  [headers.values]
-  Cache-Control = "no-cache, no-store, must-revalidate"
+# Altes Manifest auf das eine gültige Manifest umleiten
+[[redirects]]
+  from = "/manifest.json"
+  to = "/manifest.webmanifest"
+  status = 301
 
-[[headers]]
-  for = "/manifest.json"
-  [headers.values]
-  Cache-Control = "no-cache, must-revalidate"
-  Content-Type = "application/manifest+json; charset=utf-8"
-
-[[headers]]
-  for = "/index.html"
-  [headers.values]
-  Cache-Control = "no-cache, must-revalidate"
-
-[[headers]]
-  for = "/data/*"
-  [headers.values]
-  Cache-Control = "public, max-age=86400, stale-while-revalidate=86400"
-
-[[headers]]
-  for = "/icons/*"
-  [headers.values]
-  Cache-Control = "public, max-age=604800"
-
-# Globale Sicherheits-Header fuer Produktion (HTTPS PWA)
-[[headers]]
-  for = "/*"
-  [headers.values]
-  X-Content-Type-Options = "nosniff"
-  X-Frame-Options = "SAMEORIGIN"
-  Referrer-Policy = "strict-origin-when-cross-origin"
-  Permissions-Policy = "geolocation=(self), accelerometer=(self), gyroscope=(self), magnetometer=(self)"
+# Kopfzeilen (Zwischenspeicher, Sicherheitsregeln) stehen in der Datei _headers

@@ -43,36 +43,50 @@
   const fmtLV = (n) => AP.fmtNum(Math.round(n));
   const ago = (t) => { const m = Math.round((Date.now() - t) / 60000); return m < 1 ? 'gerade eben' : m < 60 ? `vor ${m} Min.` : m < 1440 ? `vor ${Math.round(m / 60)} Std.` : `am ${new Date(t).toLocaleDateString('de-CH')}`; };
 
+  /* Nächste Hütte oder Haltestelle aus den Daten in der App, auch ohne Netz: «rund 600 m nordöstlich von Grosse Scheidegg».
+     Das versteht am Telefon jeder, die Koordinaten kommen dazu. */
+  const DIR = ['nördlich', 'nordöstlich', 'östlich', 'südöstlich', 'südlich', 'südwestlich', 'westlich', 'nordwestlich'];
+  S.near = (ll) => {
+    let b = null;
+    const test = (name, x, y) => { if (Math.abs(y - ll[1]) > 0.045) return; const d = AP.dist(ll, [x, y]); if (d < 4000 && (!b || d < b.d)) b = { name, d, x, y }; };
+    try { (AP.map?.stopList || []).forEach((a) => test(a[0], a[1], a[2])); (AP.data?.poi?.huts || []).forEach((h) => test(h[0], h[2], h[1])); } catch {}
+    if (!b) return '';
+    if (b.d < 120) return `bei ${b.name}`;
+    const w = (Math.atan2((ll[0] - b.x) * Math.cos((ll[1] * Math.PI) / 180), ll[1] - b.y) * 180) / Math.PI;
+    return `rund ${b.d < 950 ? `${Math.round(b.d / 50) * 50} m` : `${(b.d / 1000).toFixed(1)} km`} ${DIR[Math.round(((w + 360) % 360) / 45) % 8]} von ${b.name}`;
+  };
+
   // pos: { ll, acc, alt, src: 'gps' | 'old' | 'ctr', t }
   function text(pos, ele) {
     const [lon, lat] = pos.ll, [E, N] = AP.toLV95(lon, lat);
     const src = pos.src === 'gps' ? `GPS ±${Math.round(pos.acc || 0)} m` : pos.src === 'old' ? `letzter bekannter Standort ${ago(pos.t)}, KEIN aktuelles GPS` : 'Kartenmitte, KEIN GPS-Signal';
     const warn = pos.src === 'gps' ? '' : pos.src === 'old' ? `ACHTUNG: nicht gemessen, letzter bekannter Standort ${ago(pos.t)}. ` : 'ACHTUNG: KEIN GPS, Punkt von Hand auf der Karte gewählt. ';
-    return `NOTFALL. ${warn}Standort: ${lat.toFixed(5)}, ${lon.toFixed(5)} (WGS84). LV95: ${fmtLV(E)} / ${fmtLV(N)}.${Number.isFinite(ele) ? ` Höhe ca. ${fmtLV(ele)} m.` : ''} Quelle: ${src}.${AP.mytour?.active && AP.mytour.t?.name ? ` Unterwegs auf «${AP.mytour.t.name}».` : ''} Karte: https://map.geo.admin.ch/?swisssearch=${lat.toFixed(5)},${lon.toFixed(5)}`;
+    return `NOTFALL. ${warn}Standort: ${lat.toFixed(5)}, ${lon.toFixed(5)} (WGS84). LV95: ${fmtLV(E)} / ${fmtLV(N)}.${Number.isFinite(ele) ? ` Höhe ca. ${fmtLV(ele)} m.` : ''}${S.near(pos.ll) ? ` Lage: ${S.near(pos.ll)}.` : ''} Quelle: ${src}.${AP.mytour?.active && AP.mytour.t?.name ? ` Unterwegs auf «${AP.mytour.t.name}».` : ''} Karte: https://map.geo.admin.ch/?swisssearch=${lat.toFixed(5)},${lon.toFixed(5)}`;
   }
   function show(c, pos, ele) {
     const box = AP.$('#sosPos', c); if (!box) return;
     const [lon, lat] = pos.ll, [E, N] = AP.toLV95(lon, lat);
     const acc = Math.round(pos.acc || 0);
-    const label = pos.src === 'gps' ? (acc > 100 ? `<span class="sos-src old">${AP.ic('alert', 14)} GPS ungenau · ±${AP.fmtNum(acc)} m. Wenn möglich kurz ins Freie gehen und warten.</span>` : `<span class="sos-src gps">${AP.ic('gps', 14)} GPS aktiv · ±${acc} m</span>`)
+    const label = pos.src === 'gps' ? (acc > 100 ? `<span class="sos-src old">${AP.ic('alert', 14)} GPS noch ungenau, auf ${AP.fmtNum(acc)} m. Geh wenn möglich kurz ins Freie und warte.</span>` : `<span class="sos-src gps">${AP.ic('gps', 14)} Mit GPS gemessen, auf ${Math.max(1, acc)} m genau</span>`)
       : pos.src === 'old' ? `<span class="sos-src old">${AP.ic('alert', 14)} NICHT gemessen: letzter bekannter Standort (${ago(pos.t)}). Kein aktives GPS-Signal!</span>`
         : `<span class="sos-src ctr">${AP.ic('alert', 14)} NICHT dein gemessener Standort: Mitte der Karte. Nur verwenden, wenn du die Karte genau auf deinen Ort geschoben hast.</span>`;
     box.innerHTML = `${label}
       <div class="sos-pos" style="margin-top:8px">
-        <div class="muted">WGS84</div><div class="coords num">${lat.toFixed(5)}, ${lon.toFixed(5)}</div>
-        <div class="muted" style="margin-top:6px">LV95 (Schweizer Koordinaten)</div><div class="num"><b>${fmtLV(E)} / ${fmtLV(N)}</b></div>
+        ${S.near(pos.ll) ? `<div class="muted">Lage</div><div class="num"><b>${AP.esc(S.near(pos.ll).replace(/^./, (x) => x.toUpperCase()))}</b></div>` : ''}
+        <div class="muted" style="margin-top:6px">Schweizer Koordinaten</div><div class="num"><b>${fmtLV(E)} / ${fmtLV(N)}</b></div>
+        <div class="muted" style="margin-top:6px">GPS-Koordinaten (Breite, Länge)</div><div class="num"><b>${lat.toFixed(5)}, ${lon.toFixed(5)}</b></div>
         <div class="muted" style="margin-top:6px">Höhe</div><div class="num"><b>${Number.isFinite(ele) ? 'ca. ' + fmtLV(ele) + ' m ü. M.' : 'unbekannt'}</b>${Number.isFinite(ele) && pos.eleSrc === 'gps' ? ' <span class="muted">(GPS-Höhe, ±30 m)</span>' : ''}</div>
       </div>
       <div class="row" style="gap:8px;margin-top:12px;flex-wrap:wrap">
-        <button class="btn sm grow" id="sosCopy">${AP.ic('check', 16)} Koordinaten kopieren</button>
-        <a class="btn sm primary grow" id="sosSms" href="${smsHref(text(pos, ele))}">${AP.ic('send', 16)} Notfall-SMS vorbereiten</a>
+        <button class="btn sm grow" id="sosCopy">${AP.ic('copy', 16)} Kopieren</button>
+        <a class="btn sm primary grow" id="sosSms" href="${smsHref(text(pos, ele))}">SMS vorbereiten</a>
       </div>
-      <p class="muted" style="margin:8px 0 0;font-size:13px"><b>Wichtig: Rega 1414 und 112 empfangen keine regulären SMS!</b> SMS an eine Kontaktperson oder Hütte senden, damit diese 1414 anruft.</p>
+      <p class="muted" style="margin:8px 0 0;font-size:13px"><b>1414 und 112 empfangen keine SMS.</b> Schick sie jemandem, der für dich 1414 anruft.</p>
       ${pos.src !== 'gps' ? `<button class="btn sm block" id="sosRetry" style="margin-top:8px">${AP.ic('gps', 16)} GPS nochmals suchen</button>` : ''}
       ${navigator.share ? `<button class="btn sm ghost block" id="sosShare" style="margin-top:8px">${AP.ic('share', 16)} Standort teilen</button>` : ''}`;
     AP.$('#sosCopy', c).onclick = async () => { const t = text(pos, ele); try { await navigator.clipboard.writeText(t); AP.toast('Koordinaten kopiert'); } catch { AP.toast(t, 9000); } };
     const rt = AP.$('#sosRetry', c); if (rt) rt.onclick = () => S.open();
-    const sh = AP.$('#sosShare', c); if (sh) sh.onclick = async () => { try { await navigator.share({ text: text(pos, ele) }); } catch {} };
+    const sh = AP.$('#sosShare', c); if (sh) sh.onclick = () => AP.shareText({ text: text(pos, ele) }, text(pos, ele));
   }
 
   S.open = () => {
@@ -84,11 +98,11 @@
       <div class="row" style="gap:8px;flex-wrap:wrap">
         <a class="chip" href="tel:144">144 Sanität</a><a class="chip" href="tel:117">117 Polizei</a><a class="chip" href="tel:118">118 Feuerwehr</a><a class="chip" href="tel:145">145 Vergiftung</a>
       </div>
-      <p class="muted" style="margin:8px 0 0;font-size:13px">Im Wallis alarmiert 144 die Bergrettung (Air Zermatt, Air-Glaciers). Mit ausländischer SIM-Karte: Rega <a href="tel:+41333333333">+41 333 333 333</a>.</p>
-      <div class="label">Standort für die Rettung</div>
+      <p class="muted" style="margin:8px 0 0;font-size:13px">Im Wallis alarmiert 144 die Bergrettung (Air Zermatt, Air-Glaciers). Mit ausländischer SIM-Karte: Rega <a class="tap" href="tel:+41333333333" style="display:inline-block;white-space:nowrap">+41 333 333 333</a>.</p>
+      <div class="label">Dein Standort, lies ihn am Telefon vor</div>
       <div class="card" id="sosPos" aria-live="polite"><span class="muted">GPS wird gesucht …</span></div>
       <details class="card" style="margin-top:10px"><summary><b>Was sage ich am Telefon?</b></summary>
-        <ol class="muted" style="padding-left:18px;line-height:1.7;margin:8px 0 0"><li>Wer ruft an, Rückrufnummer</li><li>Was ist passiert, wie viele Verletzte</li><li>Wo genau (Koordinaten oben vorlesen)</li><li>Wetter und Sicht vor Ort</li><li>Hindernisse für den Helikopter (Kabel, Seilbahnen)</li></ol></details>`, (c) => {
+        <ol class="muted" style="padding-left:18px;line-height:1.7;margin:8px 0 0"><li>Wer ruft an, Rückrufnummer</li><li>Was ist passiert, wie viele Verletzte</li><li>Wo genau (Lage und Koordinaten oben vorlesen)</li><li>Wetter und Sicht vor Ort</li><li>Hindernisse für den Helikopter (Kabel, Seilbahnen)</li></ol></details>`, (c) => {
       let have = 'none';
       // Höhe: swisstopo-Gelände am Punkt (m ü. M.); GPS-Höhe nur als Ersatz (ungenauer, bezieht sich aufs Ellipsoid)
       // GPS-Höhe ist über dem Ellipsoid gemessen, in der Schweiz rund 50 m über der Meereshöhe -> abziehen
@@ -100,7 +114,8 @@
       const put = (pos) => {
         shown = pos;
         pos.eleSrc = 'gps'; show(c, pos, gpsAlt(pos));
-        height(pos).then((h) => { if (AP.$('#sosPos', c) && shown === pos) { if (Number.isFinite(h)) pos.eleSrc = 'dem'; show(c, pos, Number.isFinite(h) ? h : gpsAlt(pos)); } });
+        if (!AP.map?.stopList) AP.map?.loadStops?.().then(() => { if (AP.$('#sosPos', c) && shown === pos) show(c, pos, pos.eleV ?? gpsAlt(pos)); }).catch(() => {});
+        height(pos).then((h) => { if (AP.$('#sosPos', c) && shown === pos) { if (Number.isFinite(h)) { pos.eleSrc = 'dem'; pos.eleV = h; } show(c, pos, Number.isFinite(h) ? h : gpsAlt(pos)); } });
       };
       const fallback = () => {
         if (have === 'gps') return;

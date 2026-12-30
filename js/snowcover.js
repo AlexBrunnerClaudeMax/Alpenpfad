@@ -5,38 +5,8 @@
   const AP = window.AP;
   const SC = (AP.snowcover = { on: false, ver: 0, grid: null });
   const SRC = 'snowc-src', LAYER = 'snowc-layer';
-  const G = { w: 5.8, e: 10.6, s: 45.75, n: 47.9, d: 0.05 };
-
-  // Grundwert d0 je Station: Schneehöhe = d0 + GR * Höhe (rund 8 cm mehr pro 100 m)
-  const GR = 0.08;
-  function buildGrid(list) {
-    const est = list.filter((s) => Number.isFinite(s.ele) && s.ele > 0).map((s) => ({
-      ll: s.ll,
-      v: s.cm >= 1 ? s.cm - GR * s.ele : -GR * (s.ele + 180),
-      w: s.cm >= 1 ? 1.4 : 1
-    }));
-    if (!est.length) return null;
-    const nx = Math.round((G.e - G.w) / G.d) + 1, ny = Math.round((G.n - G.s) / G.d) + 1;
-    const g = new Float32Array(nx * ny);
-    for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) {
-      const lon = G.w + i * G.d, lat = G.n - j * G.d;
-      let ws = 0, ls = 0;
-      for (const e of est) {
-        const dk = Math.hypot((e.ll[1] - lat) * 111, (e.ll[0] - lon) * 76);
-        const w = e.w / (dk * dk + 64);
-        ws += w; ls += w * e.v;
-      }
-      g[j * nx + i] = Math.max(-300, Math.min(150, ls / ws));
-    }
-    return { g, nx, ny };
-  }
-  const lineAt = (lat, lon) => {
-    const { g, nx, ny } = SC.grid;
-    const fx = Math.max(0, Math.min(nx - 1.001, (lon - G.w) / G.d)), fy = Math.max(0, Math.min(ny - 1.001, (G.n - lat) / G.d));
-    const i = Math.floor(fx), j = Math.floor(fy), tx = fx - i, ty = fy - j;
-    const a = g[j * nx + i] * (1 - tx) + g[j * nx + i + 1] * tx, b = g[(j + 1) * nx + i] * (1 - tx) + g[(j + 1) * nx + i + 1] * tx;
-    return a * (1 - ty) + b * ty;
-  };
+  // Schätzung zwischen den Stationen: js/snowgrid.js. Karte, Liste und Tour-Seite lesen alle aus dem gleichen Raster.
+  const SG = AP.snowgrid, buildGrid = (list) => SG.build(list);
 
   const RAMP = [[0, 219, 234, 254, 0], [4, 219, 234, 254, 0.42], [30, 165, 205, 252, 0.52], [60, 96, 165, 250, 0.58], [100, 59, 130, 246, 0.62], [160, 109, 64, 230, 0.64], [260, 76, 29, 149, 0.68]];
   const ramp = (d) => { for (let i = 1; i < RAMP.length; i++) if (d < RAMP[i][0]) { const a = RAMP[i - 1], b = RAMP[i], t = (d - a[0]) / (b[0] - a[0]); return a.map((v, k) => v + (b[k] - v) * t); } return RAMP[RAMP.length - 1]; };
@@ -51,7 +21,7 @@
     for (let py = 0; py < S; py++) for (let px = 0; px < S; px++) {
       const lat = F.tLat(y + py / S, z), lon = F.tLon(x + px / S, z);
       const h = E(Math.floor(ox0 + (px / S) * sub), Math.floor(oy0 + (py / S) * sub));
-      const dd = Math.min(400, lineAt(lat, lon) + GR * h);
+      const dd = Math.min(400, SG.at(SC.grid, lat, lon, h).cm);
       if (dd < 1) continue;
       const c = ramp(dd), o = (py * S + px) * 4;
       img.data[o] = c[1]; img.data[o + 1] = c[2]; img.data[o + 2] = c[3]; img.data[o + 3] = Math.round(c[4] * 255);
@@ -67,7 +37,11 @@
     maplibregl.addProtocol('apsnow', async (params, ctl) => {
       const m = /apsnow:\/\/(\d+)\/(\d+)\/(\d+)/.exec(params.url);
       const S = AP.map?.mobile ? 128 : 192;
-      if (AP.tw?.ok && SC.grid) { if (SC._sent !== SC.grid) { AP.tw.grid(SC.grid); SC._sent = SC.grid; } return { data: await AP.tw.run({ kind: 'snow', z: +m[1], x: +m[2], y: +m[3], S }, ctl?.signal) }; }
+      if (AP.tw?.ok && SC.grid) {
+        const F = AP.fog, z = +m[1], x = +m[2], y = +m[3], N = 9, at = Array.from({ length: N }, (_, i) => i / (N - 1)), g = SC.grid;
+        const lg = SG.tile(g, at.map((f) => F.tLat(y + f, z)), at.map((f) => F.tLon(x + f, z)));
+        return { data: await AP.tw.run({ kind: 'snow', z, x, y, S, lg, N, K: g.nh, h0: g.h0, dh: g.dh }, ctl?.signal) };
+      }
       return { data: await renderTile(+m[1], +m[2], +m[3], ctl?.signal) };
     });
   }
@@ -87,7 +61,7 @@
   // Raster ohne Kartenebene bereitstellen (Schnee pro Tour in Liste und Tourseite)
   SC.prepare = async () => {
     const list = await AP.snow.fresh();
-    if (!SC.grid || SC._list !== list) { SC.grid = buildGrid(list); SC._list = list; SC.res = null; SC.ver++; }
+    if (!SC.grid || SC._list !== list) { SC.grid = buildGrid(list); SC._list = list; SC.ver++; }
     return SC.grid;
   };
 
@@ -96,25 +70,12 @@
     if (!on) return setLayer();
     try {
       const list = AP.snow.list.length ? AP.snow.list : await AP.snow.load();
-      SC.grid = buildGrid(list); SC._list = list; SC.res = null;
+      SC.grid = buildGrid(list); SC._list = list;
       SC.ver++;
       if (!SC.grid) AP.toast('Keine Schneemessungen, Schneedecke nicht darstellbar');
     } catch { SC.grid = null; AP.toast('Schneemessungen gerade nicht erreichbar'); }
     setLayer();
   };
-  // geschätzte Schneehöhe an einem Ort mit Höhe (für Infos)
-  // Schätzung an einem Punkt. Die Fläche ist bewusst weich (gut 8 km), darum zählt hier zusätzlich, was die nächsten
-  // Stationen auf ähnlicher Höhe wirklich messen: direkt daneben gilt praktisch der Messwert.
-  const base = (ll, ele) => lineAt(ll[1], ll[0]) + GR * ele;
-  SC.depthAt = (ll, ele) => {
-    if (!SC.grid || !Number.isFinite(ele)) return null;
-    if (!SC.res) SC.res = (SC._list || []).filter((s) => Number.isFinite(s.ele) && s.ele > 0 && Number.isFinite(s.cm)).map((s) => ({ ll: s.ll, ele: s.ele, r: s.cm - Math.max(0, base(s.ll, s.ele)) }));
-    let ws = 0.25, rs = 0;
-    for (const s of SC.res) {
-      const dy = (s.ll[1] - ll[1]) * 111; if (dy > 12 || dy < -12) continue;
-      const dx = (s.ll[0] - ll[0]) * 76, d2 = dx * dx + dy * dy; if (d2 > 144) continue;
-      const w = Math.exp(-d2 / 25 - ((s.ele - ele) / 300) ** 2); ws += w; rs += w * s.r;
-    }
-    return Math.max(0, Math.round(Math.max(0, base(ll, ele)) + rs / ws));
-  };
+  // Geschätzte Schneehöhe an einem Ort: { cm, u } mit u = Unsicherheit
+  SC.at = (ll, ele) => (SC.grid && Number.isFinite(ele) ? SG.at(SC.grid, ll[1], ll[0], ele) : null);
 })();

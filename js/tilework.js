@@ -32,22 +32,13 @@ function dem(z, x, y) {
   if (demCache.size > 30) demCache.delete(demCache.keys().next().value);
   return p;
 }
-let grid = null;
-const G = { w: 5.8, e: 10.6, s: 45.75, n: 47.9, d: 0.05 };
-const lineAt = (lat, lon) => {
-  const { g, nx, ny } = grid;
-  const fx = Math.max(0, Math.min(nx - 1.001, (lon - G.w) / G.d)), fy = Math.max(0, Math.min(ny - 1.001, (G.n - lat) / G.d));
-  const i = Math.floor(fx), j = Math.floor(fy), tx = fx - i, ty = fy - j;
-  const a = g[j * nx + i] * (1 - tx) + g[j * nx + i + 1] * tx, b = g[(j + 1) * nx + i] * (1 - tx) + g[(j + 1) * nx + i + 1] * tx;
-  return a * (1 - ty) + b * ty;
-};
 async function base(z, x, y) {
   const zz = Math.min(z, 12), k = 2 ** (z - zz), bx = Math.floor(x / k), by = Math.floor(y / k);
   const { e, w } = await dem(zz, bx, by);
   const sub = w / k;
   return { e, w, sub, ox0: (x - bx * k) * sub, oy0: (y - by * k) * sub, zz };
 }
-async function fog(z, x, y, top, S) {
+async function fog(z, x, y, top, S, light = false) {
   const { e, w, sub, ox0, oy0 } = await base(z, x, y);
   const img = new ImageData(S, S), D = img.data;
   const size = 40075016.7 / 2 ** z, pxM = size / S;
@@ -69,10 +60,15 @@ async function fog(z, x, y, top, S) {
       const a = smooth(edge + 35, edge - 130, h) * rw;
       if (a <= 0.01) continue;
       const o = (py * S + px) * 4, depth = Math.min(1, Math.max(0, (edge - h) / 320));
-      const c = 248 - depth * 18 + (n - 0.5) * 10;
       // Nach realer Nebeldicke: am Rand leicht durchscheinend, im tiefen Nebelmeer komplett blickdicht (255)!
       const thick = depth > 0.45 ? 255 : Math.round(165 + depth * 200);
-      D[o] = c; D[o + 1] = c + 2; D[o + 2] = c + 5; D[o + 3] = Math.min(255, Math.round(a * thick));
+      if (light) {
+        const r0 = 154 - depth * 36 + (n - 0.5) * 10;
+        D[o] = r0; D[o + 1] = r0 + 16; D[o + 2] = r0 + 38; D[o + 3] = Math.min(255, Math.round(a * thick * 0.92));
+      } else {
+        const c = 248 - depth * 18 + (n - 0.5) * 10;
+        D[o] = c; D[o + 1] = c + 2; D[o + 2] = c + 5; D[o + 3] = Math.min(255, Math.round(a * thick));
+      }
     }
   }
   return img;
@@ -88,20 +84,20 @@ function ramp(d) {
   }
   return RAMP[0];
 }
-async function snow(z, x, y, S) {
+// lg = Grundwerte aus js/snowgrid.js für N mal N Orte und K Höhenstufen ab h0, alle dh Meter
+async function snow({ z, x, y, S, lg, N, K, h0, dh }) {
   const { e, w, sub, ox0, oy0, zz } = await base(z, x, y);
   const img = new ImageData(S, S), D = img.data;
   const latC = tLat(y + 0.5, z), pxM = (40075016.7 * Math.cos((latC * Math.PI) / 180)) / (2 ** zz * w);
   const E = (sx, sy) => e[Math.max(0, Math.min(w - 1, sy)) * w + Math.max(0, Math.min(w - 1, sx))];
   const st = Math.max(1, Math.round(sub / S * 2));
-  const N = 9, lg = new Float32Array(N * N);
-  for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) lg[j * N + i] = lineAt(tLat(y + j / (N - 1), z), tLon(x + i / (N - 1), z));
   for (let py = 0; py < S; py++) {
     const v = py / S, fy = v * (N - 1), j0 = Math.min(N - 2, Math.floor(fy)), ty = fy - j0, sy = Math.floor(oy0 + v * sub);
     for (let px = 0; px < S; px++) {
       const u = px / S, fx = u * (N - 1), i0 = Math.min(N - 2, Math.floor(fx)), tx = fx - i0;
-      const d0 = (lg[j0 * N + i0] * (1 - tx) + lg[j0 * N + i0 + 1] * tx) * (1 - ty) + (lg[(j0 + 1) * N + i0] * (1 - tx) + lg[(j0 + 1) * N + i0 + 1] * tx) * ty;
       const sx = Math.floor(ox0 + u * sub), h = E(sx, sy);
+      const fh = Math.max(0, Math.min(K - 1.001, (h - h0) / dh)), k0 = fh | 0, tk = fh - k0, c0 = (j0 * N + i0) * K + k0, c1 = c0 + K, c2 = c0 + N * K, c3 = c2 + K;
+      const lay = (n) => (lg[c0 + n] * (1 - tx) + lg[c1 + n] * tx) * (1 - ty) + (lg[c2 + n] * (1 - tx) + lg[c3 + n] * tx) * ty, d0 = lay(0) * (1 - tk) + lay(1) * tk;
       if (h < 0 || d0 + GR * h < -10) continue;
       const dzdx = (E(sx + st, sy) - E(sx - st, sy)) / (2 * st * pxM), dzdy = (E(sx, sy - st) - E(sx, sy + st)) / (2 * st * pxM);
       const slope = Math.hypot(dzdx, dzdy), north = -dzdy / (slope + 1e-6);
@@ -125,9 +121,8 @@ async function encode(img) {
 }
 self.onmessage = async (ev) => {
   const m = ev.data;
-  if (m.grid) { grid = m.grid; return; }
   try {
-    const img = m.kind === 'fog' ? await fog(m.z, m.x, m.y, m.top, m.S) : await snow(m.z, m.x, m.y, m.S);
+    const img = m.kind === 'fog' ? await fog(m.z, m.x, m.y, m.top, m.S, !!m.light) : await snow(m);
     const buf = await encode(img);
     self.postMessage({ id: m.id, buf }, [buf]);
   } catch (e) { self.postMessage({ id: m.id, err: String(e) }); }

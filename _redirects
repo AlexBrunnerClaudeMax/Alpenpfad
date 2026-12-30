@@ -1,0 +1,2 @@
+# Strassen- und Fussweg-Dienst über die eigene Adresse (Sicherheitsregeln erlauben dann nur 'self')
+/api/osrm/*  https://routing.openstreetmap.de/:splat  200

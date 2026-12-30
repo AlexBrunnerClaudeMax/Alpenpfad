@@ -106,18 +106,20 @@
       const el = (f) => { const x = f * (p.length - 1), i = Math.min(p.length - 2, Math.floor(x)); return p[i] + (p[i + 1] - p[i]) * (x - i); };
       pts = Array.from({ length: N }, (_, i) => { const f = i / (N - 1); return { ll: g.length > 1 ? AP.data.along(g, f, cum) : g[0], h: el(f), d: f * L }; });
     }
-    const a = pts.map((x) => ({ ...x, cm: SC.depthAt(x.ll, x.h) ?? 0 }));
+    const a = pts.map((x) => { const p = SC.at(x.ll, x.h) || { cm: 0, u: 0 }; return { ...x, cm: p.cm, u: p.u, safe: AP.snowgrid.safe(p.cm, p.u) }; });
     if (!a.length) return null;
     const hi = a.reduce((x, y) => (y.h > x.h ? y : x), a[0]), lo = a.reduce((x, y) => (y.h < x.h ? y : x), a[0]);
-    const out = { pts: a, start: a[0].cm, end: a[a.length - 1].cm, top: hi.cm, topH: hi.h, low: lo.cm, max: Math.max(...a.map((x) => x.cm)), min: Math.min(...a.map((x) => x.cm)) };
+    const out = { pts: a, start: a[0].cm, startT: SN.range(a[0]), topT: SN.range(hi), end: a[a.length - 1].cm, top: hi.cm, topH: hi.h, low: lo.cm, max: Math.max(...a.map((x) => x.cm)), min: Math.min(...a.map((x) => x.cm)) };
     if (lite) { t._snG = SC.grid; t._sn = out; }
     return out;
   };
-  // Reicht der Schnee? ok = fast überall, part = erst weiter oben, low = kaum
+  // Schätzung als Spanne, auf 5 cm gerundet: «10–25 cm». Eine einzelne Zahl wäre genauer, als wir es wissen.
+  SN.range = ({ cm, u }) => { const r = (v) => Math.round(v / 5) * 5, lo = r(Math.max(0, cm - u)), hi = r(cm + Math.max(u, 2.5)); return hi < 5 ? 'kein Schnee' : lo === hi ? `ca. ${hi}\u00a0cm` : `${lo}–${hi}\u00a0cm`; };
+  // Reicht der Schnee? ok = fast überall, part = erst weiter oben, low = kaum. Gerechnet mit dem vorsichtigen Wert.
   SN.state = (t, s, pref) => {
     if (!s) return null;
-    const need = SN.need(t, pref), n = s.pts.length, share = s.pts.filter((p) => p.cm >= need).length / n;
-    const from = s.pts.filter((p) => p.cm >= need).reduce((m, p) => Math.min(m, p.h), 1e9);
+    const need = SN.need(t, pref), n = s.pts.length, share = s.pts.filter((p) => p.safe >= need).length / n;
+    const from = s.pts.filter((p) => p.safe >= need).reduce((m, p) => Math.min(m, p.h), 1e9);
     return { cls: share >= 0.75 ? 'ok' : share >= 0.25 ? 'part' : 'low', share, need, from: from < 1e9 ? Math.round(from / 50) * 50 : null };
   };
   const cmT = (v) => (v < 1 ? '0' : v < 10 ? Math.round(v) : v < 100 ? Math.round(v / 5) * 5 : Math.round(v / 10) * 10) + '\u00a0cm';

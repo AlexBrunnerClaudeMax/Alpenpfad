@@ -12,7 +12,6 @@
     const tmin = wx?.verdict?.tmin;
     const water = Math.max(0.5, Math.round((h * 0.45 + (winter ? 0 : 0.3)) * 2) / 2);
 
-    add('Basis', 'Rucksack');
     add('Basis', `Wasser, ${String(water).replace('.', ',')} Liter`, `für ${AP.fmtMin(t.min)} Gehzeit`);
     add('Basis', h > 3 ? 'Proviant für unterwegs' : 'Snack / Riegel');
     if (AP.tour?.travelMode?.() === 'auto') add('Basis', 'Kleingeld oder App für den Parkplatz');
@@ -26,27 +25,28 @@
       add('Kleidung', 'Zwiebelprinzip: Funktionsshirt, Fleece, Daunen- oder Isojacke');
       add('Kleidung', 'Wasserdichte Jacke und Hose');
       add('Kleidung', 'Mütze, warme Handschuhe und Ersatzhandschuhe');
-      if (t.kind !== 'skitour') add('Kleidung', 'Gamaschen', 'gegen Schnee im Schuh');
+      if (t.kind === 'snowshoe') add('Kleidung', 'Gamaschen', 'gegen Schnee im Schuh');
       add('Ausrüstung', 'Sonnenbrille und Sonnencreme', 'Schnee reflektiert stark');
       add('Ausrüstung', 'Thermoskanne mit warmem Tee');
-      add('Ausrüstung', 'Stöcke mit Schneetellern');
+      if (t.kind === 'winterhike') add('Ausrüstung', 'Gleitschutz für die Schuhe (Grödel)', 'gegen Ausrutschen auf Eis');
+      if (t.kind !== 'winterhike' || t.up >= 300) add('Ausrüstung', 'Stöcke mit Schneetellern');
       if (t.kind === 'skitour') {
-        add('Notfall', 'LVS-Gerät (eingeschaltet, Batterie geprüft)', 'Pflicht abseits gesicherter Pisten');
+        add('Notfall', 'LVS-Gerät, eingeschaltet und Batterie geprüft', 'Sender, mit dem man Verschüttete findet. ' + 'Pflicht abseits gesicherter Pisten.');
         add('Notfall', 'Lawinenschaufel und Sonde');
-        add('Notfall', 'Erste Hilfe, Rettungsdecke, ggf. Lawinenairbag');
+        add('Notfall', 'Erste Hilfe und Rettungsdecke, wenn vorhanden Lawinenairbag');
         add('Ausrüstung', 'Tourenski mit Bindung, Skischuhe, Felle und Harscheisen');
         add('Ausrüstung', 'Skibrille und Skihelm');
         add('Notfall', 'Biwaksack', 'Schutz bei Unfall oder Wettersturz');
       }
       if (t.kind === 'snowshoe' && t.sac) {
-        add('Notfall', 'LVS-Gerät (eingeschaltet, Batterie geprüft)', 'nicht signalisierte SAC-Route');
+        add('Notfall', 'LVS-Gerät, eingeschaltet und Batterie geprüft', 'Sender, mit dem man Verschüttete findet. ' + 'Die Route ist nicht gesichert.');
         add('Notfall', 'Lawinenschaufel und Sonde');
         add('Notfall', 'Biwaksack');
       }
       if (h >= 4) add('Ausrüstung', 'Stirnlampe', 'im Winter wird es früh dunkel');
       if (t.kind === 'snowshoe') {
         add('Ausrüstung', 'Schneeschuhe (oft im Sportgeschäft vor Ort zu mieten)');
-        if (!t.sac) add('Sicherheit', 'Nur auf dem signalisierten Trail bleiben', 'abseits davon braucht es LVS, Schaufel und Sonde und Lawinenwissen');
+        if (!t.sac) add('Sicherheit', 'Nur auf dem signalisierten Trail bleiben', 'abseits davon braucht es LVS-Gerät, Schaufel, Sonde und Lawinenwissen');
         else add('Sicherheit', 'Route und Hänge selbst beurteilen', 'nicht markiert und nicht gesichert');
       }
       add('Sicherheit', 'Lawinenbulletin am Vorabend und am Morgen prüfen');
@@ -68,7 +68,6 @@
       if (wx?.verdict?.level !== 'g') add('Ausrüstung', 'Rucksack-Regenhülle');
     }
     add('Sicherheit', 'Jemandem sagen, welche Tour du machst');
-    add('Sicherheit', 'Notruf: Rega 1414, Notruf 112 (Handy hat in der App einen Notruf-Knopf)');
     return items;
   };
 
@@ -80,12 +79,12 @@
     const was = AP.$$('.pack-grp', box), open = new Set(was.length ? was.filter((d) => d.open).map((d) => d.dataset.g) : [(Object.entries(groups).find(([, l]) => l.some((it) => !done.has(it.i))) || [])[0]]);
     if (AP.$('#packAdd', box) && groups.Eigene) open.add('Eigene');
     const pct = plan.items.length ? Math.round((done.size / plan.items.length) * 100) : 0;
+    const sum = box.closest('.fold')?.querySelector('summary small'); if (sum) sum.textContent = `${done.size} von ${plan.items.length} eingepackt`;
     box.innerHTML = `
-      <div class="row" style="justify-content:space-between;margin-bottom:6px"><b>${done.size} von ${plan.items.length} gepackt</b><span class="muted num">${pct} %</span></div>
       <div class="progress"><i style="width:${pct}%"></i></div>
       ${Object.entries(groups).map(([g, list]) => { const n = list.filter((it) => done.has(it.i)).length, full = n === list.length; return `<details class="pack-grp ${full ? 'full' : ''}" data-g="${AP.esc(g)}" ${open.has(g) ? 'open' : ''}><summary><b class="grow">${AP.esc(g)}</b><span class="num">${full ? AP.ic('check', 16) : ''}${n} von ${list.length}</span>${AP.ic('next', 15)}</summary>${list.map((it) => `
         <div class="pack-row"><label class="pack-item ${done.has(it.i) ? 'done' : ''}"><input type="checkbox" data-i="${it.i}" ${done.has(it.i) ? 'checked' : ''}><span>${AP.esc(it.name)}${it.why ? `<br><em>${AP.esc(it.why)}</em>` : ''}</span></label>${it.own ? `<button class="pack-del" type="button" data-del="${it.i}" aria-label="${AP.esc(it.name)} entfernen">${AP.ic('close', 16)}</button>` : ''}</div>`).join('')}</details>`; }).join('')}
-      <div class="row pack-add" style="gap:8px;margin-top:12px"><input class="search grow" id="packAdd" placeholder="Eigenen Gegenstand hinzufügen" aria-label="Eigenen Gegenstand hinzufügen"><button class="btn" id="packAddBtn" aria-label="Hinzufügen">${AP.ic('plus', 18)}</button></div>`;
+      <div class="row pack-add" style="gap:8px;margin-top:12px"><input class="search grow" id="packAdd" placeholder="Eigener Gegenstand" aria-label="Eigenen Gegenstand hinzufügen"><button class="btn" id="packAddBtn" aria-label="Hinzufügen">${AP.ic('plus', 18)}</button></div>`;
     AP.$$('input[type=checkbox]', box).forEach((c) => (c.onchange = () => {
       const i = +c.dataset.i;
       c.checked ? done.add(i) : done.delete(i);
