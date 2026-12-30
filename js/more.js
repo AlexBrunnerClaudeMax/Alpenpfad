@@ -12,7 +12,7 @@
     if (ov.trails || ov.skitours === true) {
       if (winter) {
         if (ov.trails && ov.wtrails !== false) lines.push(ln('#E044C2', 'Winterwege präpariert (Hellpink)'));
-        if (ov.trails && ov.snowshoe !== false) lines.push(ln('#8C0A50', 'Schneeschuhrouten (Dunkelpink/Rot)', 1));
+        if (ov.trails && ov.snowshoe !== false) lines.push(ln('#8C0A50', 'Schneeschuhrouten (Dunkelpink/Rot)'));
         if (ov.skitours === true) lines.push(ln('#0033FF', 'Skitouren (Blau)'));
       } else {
         lines.push('<span><i class="tl-h"></i>Wanderweg (T1 · gelb durchgezogen)</span>', '<span><i class="tl-m"></i>Bergweg (T2–T3 · rot gestrichelt)</span>', '<span><i class="tl-a"></i>Alpinweg (T4–T6 · blau gepunktet)</span>');
@@ -106,11 +106,11 @@
       <div id="mvTourList"></div>
       <div class="label" style="margin-top:16px">Auf der Karte zeigen</div>
       ${MO.layerTiles(MAIN)}
-      ${winter ? `<details class="fold" id="mvWinWays" open style="margin-top:8px">
+      ${winter ? `<details class="fold" id="mvWinWays" style="margin-top:8px">
         <summary>${AP.ic('snowshoe', 18)}<span class="grow"><b>Winterwege einzeln wählen</b><small>Präpariert, Schneeschuh &amp; Skitouren</small></span><i class="ws-ch">${AP.ic('next', 16)}</i></summary>
         <div class="leg-col" style="padding:4px 2px 6px">
           <label class="leg-tog"><input type="checkbox" data-ww="wtrails" ${M.overlays.trails && M.overlays.wtrails !== false ? 'checked' : ''}><i class="ln" style="background:#E044C2"></i><span>Winterwege präpariert (Hellpink)</span></label>
-          <label class="leg-tog"><input type="checkbox" data-ww="snowshoe" ${M.overlays.trails && M.overlays.snowshoe !== false ? 'checked' : ''}><i class="ln dash-sn" style="background:#8C0A50"></i><span>Schneeschuhrouten (Dunkelpink/Rot)</span></label>
+          <label class="leg-tog"><input type="checkbox" data-ww="snowshoe" ${M.overlays.trails && M.overlays.snowshoe !== false ? 'checked' : ''}><i class="ln" style="background:#8C0A50"></i><span>Schneeschuhrouten (Dunkelpink/Rot)</span></label>
           <label class="leg-tog"><input type="checkbox" data-ww="skitours" ${M.overlays.trails && M.overlays.skitours !== false ? 'checked' : ''}><i class="ln" style="background:#0033FF"></i><span>Skitouren (Blau)</span></label>
         </div>
       </details>` : ''}

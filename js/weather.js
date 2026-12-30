@@ -72,8 +72,13 @@
       timezone: 'Europe/Zurich', forecast_days: String(n), models: W.MODELS
     });
     if (Number.isFinite(ele)) q.set('elevation', Math.round(ele));
-    const d = W.mix((await AP.fetchJSON(`${OM}?${q}`, { ttl: 30 * 60e3 })).daily);
-    return (d.time || []).map((date, i) => { const x = { date, code: d.weather_code?.[i], tmax: d.temperature_2m_max?.[i], pp: d.precipitation_probability_max?.[i], gust: d.wind_gusts_10m_max?.[i], mm: d.precipitation_sum?.[i], snow: d.snowfall_sum?.[i], uv: d.uv_index_max?.[i] }; return { ...x, risk: W.risk(x) }; });
+    try {
+      const d = W.mix((await AP.fetchJSON(`${OM}?${q}`, { ttl: 30 * 60e3 })).daily);
+      return (d.time || []).map((date, i) => { const x = { date, code: d.weather_code?.[i], tmax: d.temperature_2m_max?.[i], pp: d.precipitation_probability_max?.[i], gust: d.wind_gusts_10m_max?.[i], mm: d.precipitation_sum?.[i], snow: d.snowfall_sum?.[i], uv: d.uv_index_max?.[i] }; return { ...x, risk: W.risk(x) }; });
+    } catch {
+      const f = await W.forecast(ll, ele);
+      return (f.days || []).slice(0, n).map((dd) => { const x = { date: dd.date, code: dd.code, tmax: dd.tmax, pp: dd.pp, gust: dd.gust, mm: dd.prec, snow: dd.snow, uv: dd.uv }; return { ...x, risk: W.risk(x) }; });
+    }
   };
 
   // Stündlich für einen Punkt (Tour: höchster Punkt)
@@ -85,16 +90,23 @@
       timezone: 'Europe/Zurich', start_date: date, end_date: date, models: W.MODELS
     });
     if (Number.isFinite(ele)) q.set('elevation', Math.round(ele));
-    const d = await AP.fetchJSON(`${OM}?${q}`, { ttl: 30 * 60e3 }), h = W.mix(d.hourly), day = W.mix(d.daily);
-    const hours = (h.time || []).map((t, i) => ({ _d: t.slice(0, 10),
-      t, hr: +t.slice(11, 13),
-      temp: h.temperature_2m?.[i], feel: h.apparent_temperature?.[i],
-      pp: h.precipitation_probability?.[i], prec: h.precipitation?.[i],
-      code: h.weather_code?.[i], wind: h.wind_speed_10m?.[i], gust: h.wind_gusts_10m?.[i],
-      fl: h.freezing_level_height?.[i], cape: h.cape?.[i], snow: h.snowfall?.[i]
-    }));
-    const sameDay = hours.filter((x) => x._d === date);
-    return { hours: sameDay.length ? sameDay : hours, sunrise: day.sunrise?.[0], sunset: day.sunset?.[0], uv: day.uv_index_max?.[0] };
+    try {
+      const d = await AP.fetchJSON(`${OM}?${q}`, { ttl: 30 * 60e3 }), h = W.mix(d.hourly), day = W.mix(d.daily);
+      const hours = (h.time || []).map((t, i) => ({ _d: t.slice(0, 10),
+        t, hr: +t.slice(11, 13),
+        temp: h.temperature_2m?.[i], feel: h.apparent_temperature?.[i],
+        pp: h.precipitation_probability?.[i], prec: h.precipitation?.[i],
+        code: h.weather_code?.[i], wind: h.wind_speed_10m?.[i], gust: h.wind_gusts_10m?.[i],
+        fl: h.freezing_level_height?.[i], cape: h.cape?.[i], snow: h.snowfall?.[i]
+      }));
+      const sameDay = hours.filter((x) => x._d === date);
+      return { hours: sameDay.length ? sameDay : hours, sunrise: day.sunrise?.[0], sunset: day.sunset?.[0], uv: day.uv_index_max?.[0] };
+    } catch {
+      const f = await W.forecast(ll, ele);
+      const sameDay = (f.hours || []).filter((x) => x.day === date);
+      const dd = (f.days || []).find((x) => x.date === date) || f.days?.[0] || {};
+      return { hours: sameDay.length ? sameDay : (f.hours || []).slice(0, 24), sunrise: dd.sunrise, sunset: dd.sunset, uv: dd.uv };
+    }
   };
 
   // Stündlich für viele Punkte in einer Anfrage (Trefferliste). Gleiche Modelle wie auf der Tour-Seite, damit beide dasselbe sagen.
@@ -1015,7 +1027,8 @@
         for (const s of need) {
           const rid = AP.where.of([s[1], s[2]]), rw = rid && AP.where.day?.(rid, pinDate);
           if (rw && rw.code != null) {
-            const w = { code: rw.code, tmax: rw.tmax ?? rw.t ?? 0 };
+            const tmax = s[3] >= 1200 ? (rw.high?.tmax ?? rw.low?.tmax ?? 0) : (rw.low?.tmax ?? rw.high?.tmax ?? 0);
+            const w = { code: rw.code, tmax };
             paintPin(s, w);
             painted++;
           }

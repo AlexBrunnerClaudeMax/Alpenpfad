@@ -1444,7 +1444,7 @@
       const ck = (k, on, lineHtml, lbl) => `<label class="leg-tog"><input type="checkbox" data-leg-ov="${k}" ${on ? 'checked' : ''}>${lineHtml}<span>${lbl}</span></label>`;
       h += `<div class="leg-box"><b>Winterwege</b><div class="leg-col">
         ${ck('wtrails', ov.trails && ov.wtrails !== false, '<i class="ln" style="background:#E044C2"></i>', 'Winterwege präpariert (Hellpink)')}
-        ${ck('snowshoe', ov.trails && ov.snowshoe !== false, '<i class="ln dash-sn" style="background:#8C0A50"></i>', 'Schneeschuhrouten (Dunkelpink/Rot)')}
+        ${ck('snowshoe', ov.trails && ov.snowshoe !== false, '<i class="ln" style="background:#8C0A50"></i>', 'Schneeschuhrouten (Dunkelpink/Rot)')}
         ${ck('skitours', ov.trails && ov.skitours !== false, '<i class="ln" style="background:#0033FF"></i>', 'Skitouren (Blau)')}
         ${ck('summerTrails', ov.summerTrails === true, '<i class="ln" style="background:#EE8A12"></i>', 'Sommer-Wanderwege (durchgezogen = schneefrei)')}
       </div>${ov.summerTrails === true ? '<div class="leg-row" style="margin-top:5px"><span><i class="ln" style="background:#EE8A12"></i>Gelb durchgezogen</span><span><i class="ln" style="background:#E0362C"></i>Rot durchgezogen</span><span><i class="ln dash" style="background:#2563EB"></i>Blau gestrichelt (Schnee)</span></div>' : ''}</div>`;
@@ -1455,7 +1455,7 @@
     if (M.overlays.wrz === true) h += `<div class="leg-box"><b>Wildruhezonen</b><div class="leg-row"><span><i style="background:#FF9B8D"></i>rechtsverbindlich</span><span><i style="background:#FFE680"></i>empfohlen</span><span><i class="ln" style="background:#139800"></i>erlaubter Weg</span><span><i class="ln dash" style="background:#139800"></i>Weg mit Einschränkung</span></div><small>BAFU und Kantone. In rechtsverbindlichen Zonen nur die eingezeichneten Wege benutzen.</small></div>`;
     return h;
   };
-  M.ovLegHidden = false;
+  M.ovLegHidden = AP.store.get('ovLegHidden', true) !== false;
   M.legends = () => {
     let el = document.getElementById('ovLeg');
     const html = M.legendHtml();

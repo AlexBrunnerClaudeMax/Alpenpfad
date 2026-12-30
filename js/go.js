@@ -169,21 +169,118 @@
     saveHistory(list);
     return item;
   };
-  // ---------- 4.30: Ausgebautes Profil (Avatar, Name, Saison-Ziel, Rekorde & saubere Reiter) ----------
+  // ---------- 4.40: Ausgebautes Profil (Avatar, Name, Alpen-Rang, Aktivität, Abzeichen, Regionen, Monats-Chart & GPX-Import) ----------
   MT.profTab = 'active';
-  MT.profile = () => AP.store.get('userProfile', { name: 'Mein Alpen-Profil', bio: 'Unterwegs in den Schweizer Bergen', goal: 20, avatar: '' });
+  const ACT_OPTS = ['Alles', 'Wandern', 'Bergwandern', 'Schneeschuh', 'Skitour'];
+  MT.profile = () => ({ name: 'Mein Alpen-Profil', bio: 'Unterwegs in den Schweizer Bergen', goal: 20, avatar: '', favAct: 'Alles', ...(AP.store.get('userProfile', {}) || {}) });
   MT.saveProfile = (p) => AP.store.set('userProfile', p);
+  MT.rankInfo = (h) => {
+    const pts = h.length * 100 + h.reduce((a, x) => a + (+x.up || 0) * 0.25 + (+x.km || 0) * 8, 0);
+    const ranks = [
+      [0, 'Tal-Entdecker'],
+      [250, 'Hügel-Wanderer'],
+      [800, 'Berg-Kenner'],
+      [2000, 'Gipfelstürmer'],
+      [5000, 'Alpin-Profi'],
+      [12000, 'Alpen-Legende']
+    ];
+    let idx = 0;
+    for (let i = 0; i < ranks.length; i++) if (pts >= ranks[i][0]) idx = i;
+    const cur = ranks[idx], nxt = ranks[idx + 1] || null;
+    const pct = nxt ? Math.min(100, Math.round(((pts - cur[0]) / (nxt[0] - cur[0])) * 100)) : 100;
+    return { name: cur[1], next: nxt ? nxt[1] : null, pct, pts: Math.round(pts), lvl: idx + 1 };
+  };
+  MT.badges = (h, goal) => {
+    const totKm = h.reduce((a, x) => a + (+x.km || 0), 0);
+    const totUp = h.reduce((a, x) => a + (+x.up || 0), 0);
+    const maxKm = h.reduce((a, x) => Math.max(a, +x.km || 0), 0);
+    const totPh = h.reduce((a, x) => a + (x.photos?.length || 0), 0);
+    return [
+      { ic: 'flag', n: 'Erster Schritt', d: '1 Tour im Logbuch', cur: h.length, target: 1 },
+      { ic: 'walk', n: 'Bergfreund', d: '5 Touren abgeschlossen', cur: h.length, target: 5 },
+      { ic: 'peak', n: 'Gipfelstürmer', d: "1'000 Höhenmeter gesamt", cur: Math.round(totUp), target: 1000 },
+      { ic: 'peak', n: "5'000er Club", d: "5'000 Höhenmeter gesamt", cur: Math.round(totUp), target: 5000 },
+      { ic: 'route', n: 'Kilometer-Sammler', d: '50 km unterwegs', cur: Math.round(totKm), target: 50 },
+      { ic: 'compass', n: 'Langstrecke', d: 'Eine Tour über 15 km', cur: Math.round(maxKm), target: 15 },
+      { ic: 'camera', n: 'Foto-Tagebuch', d: '3 Tourfotos gespeichert', cur: totPh, target: 3 },
+      { ic: 'check', n: 'Saison-Ziel', d: `${goal} Touren erreicht`, cur: h.length, target: Math.max(1, goal) }
+    ].map((b) => ({ ...b, ok: b.cur >= b.target, pct: Math.min(100, Math.round((b.cur / Math.max(1, b.target)) * 100)) }));
+  };
+  MT.visitedRegions = (h) => {
+    const ids = new Set();
+    if (AP.where?.of && AP.where?.list?.length) {
+      for (const it of h) {
+        const p0 = it.pts?.[0];
+        if (p0?.length >= 2) { const rid = AP.where.of([p0[0], p0[1]]); if (rid) ids.add(rid); }
+      }
+    }
+    return [...ids].map((id) => AP.where.get(id)).filter(Boolean);
+  };
+  MT.importGpxToCollection = (cb) => {
+    const inp = document.createElement('input');
+    inp.type = 'file'; inp.accept = '.gpx,application/gpx+xml,text/xml'; inp.style.display = 'none';
+    document.body.appendChild(inp);
+    inp.onchange = async () => {
+      const f = inp.files?.[0]; inp.remove(); if (!f) return;
+      try {
+        const txt = await f.text();
+        const doc = new DOMParser().parseFromString(txt, 'text/xml');
+        const trkpts = [...doc.querySelectorAll('trkpt, rtept')];
+        if (trkpts.length < 2) return AP.toast('Keine gültigen GPS-Punkte in der GPX-Datei gefunden');
+        const pts = [];
+        for (const el of trkpts) {
+          const lat = parseFloat(el.getAttribute('lat')), lon = parseFloat(el.getAttribute('lon'));
+          if (!Number.isFinite(lat) || !Number.isFinite(lon)) continue;
+          const eleEl = el.querySelector('ele'), timeEl = el.querySelector('time');
+          const ele = eleEl ? parseFloat(eleEl.textContent) : null;
+          const ts = timeEl ? Date.parse(timeEl.textContent) : NaN;
+          pts.push([lon, lat, Number.isFinite(ele) ? Math.round(ele) : null, Number.isFinite(ts) ? ts : null]);
+        }
+        if (pts.length < 2) return AP.toast('Zu wenige GPS-Punkte in der GPX-Datei');
+        const t0 = pts.find((p) => p[3])?.[3] || Date.now();
+        const t1 = [...pts].reverse().find((p) => p[3])?.[3] || (t0 + Math.round(MT.trackKm(pts) * 15) * 60e3);
+        const nm = (doc.querySelector('trk > name, metadata > name, rte > name')?.textContent || f.name.replace(/\.gpx$/i, '')).trim().slice(0, 60) || 'Importierte Uhr-Tour';
+        const step = Math.max(1, Math.floor(pts.length / 400));
+        const slim = pts.filter((_, i) => i === 0 || i === pts.length - 1 || i % step === 0);
+        const item = {
+          id: 'h_' + Date.now().toString(36),
+          key: null,
+          name: nm,
+          start: t0,
+          end: Math.max(t0 + 60e3, t1),
+          km: +MT.trackKm(pts).toFixed(2),
+          up: MT.trackClimb(pts),
+          min: Math.max(1, Math.round((Math.max(t0 + 60e3, t1) - t0) / 60e3)),
+          pts: slim,
+          photos: [],
+          src: 'GPX'
+        };
+        const list = MT.history();
+        list.unshift(item);
+        saveHistory(list);
+        AP.toast(`«${nm}» in deine Sammlung importiert`);
+        cb?.();
+      } catch { AP.toast('GPX-Datei konnte nicht gelesen werden'); }
+    };
+    inp.click();
+  };
   MT.editProfile = (cb) => {
     const p = MT.profile();
     AP.modal(`<div class="row" style="justify-content:space-between;margin-bottom:10px"><h2 style="margin:0">Profil bearbeiten</h2><button class="icon-btn" data-close aria-label="Schliessen">${AP.ic('close')}</button></div>
       <div class="pl-name-box"><label class="pl-name-lbl" for="pfName">Name</label><input id="pfName" class="pl-name-in" maxlength="40" value="${AP.esc(p.name || '')}" placeholder="Dein Name" /></div>
       <div class="pl-name-box" style="margin-top:8px"><label class="pl-name-lbl" for="pfBio">Kurzbeschreibung</label><input id="pfBio" class="pl-name-in" maxlength="70" value="${AP.esc(p.bio || '')}" placeholder="z. B. Gerne auf Rundtouren &amp; Gipfeln" /></div>
       <div class="pl-name-box" style="margin-top:8px"><label class="pl-name-lbl" for="pfGoal">Saison-Ziel (Anzahl Touren)</label><input id="pfGoal" class="pl-name-in" type="number" min="1" max="365" value="${+p.goal || 20}" /></div>
+      <div class="pl-name-box" style="margin-top:8px"><label class="pl-name-lbl">Lieblings-Aktivität</label><div class="chips" id="pfActChips" style="margin-top:4px">${ACT_OPTS.map((a) => `<button type="button" class="chip sm ${p.favAct === a ? 'on' : ''}" data-act="${a}">${a}</button>`).join('')}</div></div>
       <div class="row" style="gap:8px;margin-top:12px">
         <button type="button" class="btn grow" id="pfPhoto">${AP.ic('camera', 16)} Profilbild wählen</button>
         ${p.avatar ? `<button type="button" class="btn ghost" id="pfPhotoDel">${AP.ic('trash', 15)}</button>` : ''}
       </div>
       <button type="button" class="btn primary block" id="pfSave" style="margin-top:12px">${AP.ic('check', 17)} Speichern</button>`, (c, close) => {
+      let chosenAct = p.favAct || 'Alles';
+      AP.$$('[data-act]', c).forEach((b) => (b.onclick = () => {
+        chosenAct = b.dataset.act;
+        AP.$$('[data-act]', c).forEach((x) => x.classList.toggle('on', x.dataset.act === chosenAct));
+      }));
       AP.$('#pfPhoto', c).onclick = () => {
         const inp = document.createElement('input'); inp.type = 'file'; inp.accept = 'image/*'; inp.style.display = 'none'; document.body.appendChild(inp);
         inp.onchange = async () => {
@@ -201,6 +298,7 @@
         p.name = (AP.$('#pfName', c).value || '').trim().slice(0, 40) || 'Mein Alpen-Profil';
         p.bio = (AP.$('#pfBio', c).value || '').trim().slice(0, 70);
         p.goal = Math.max(1, Math.min(365, Math.round(+AP.$('#pfGoal', c).value || 20)));
+        p.favAct = chosenAct;
         MT.saveProfile(p); AP.toast('Profil gespeichert'); close(); cb?.();
       };
     });
@@ -214,6 +312,7 @@
     const maxKm = h.reduce((a, x) => Math.max(a, +x.km || 0), 0);
     const maxUp = h.reduce((a, x) => Math.max(a, +x.up || 0), 0);
     const goal = Math.max(1, +p.goal || 20), pct = Math.min(100, Math.round((h.length / goal) * 100));
+    const rk = MT.rankInfo(h), bdgsOk = MT.badges(h, goal).filter((b) => b.ok).length;
     const aboMap = { ga: 'GA', halb: 'Halbtax', voll: 'Ohne Abo' };
     const aboLbl = aboMap[AP.cost?.abo?.()] || 'Halbtax';
     const homeNm = AP.home()?.name || '';
@@ -227,6 +326,8 @@
             <div class="row" style="gap:6px;align-items:center"><h1 style="margin:0;font-size:20px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${AP.esc(p.name || 'Mein Alpen-Profil')}</h1><button type="button" class="icon-btn sm" id="pfEditBtn" title="Profil bearbeiten" aria-label="Profil bearbeiten">${AP.ic('edit', 14)}</button></div>
             ${p.bio ? `<small class="muted" style="display:block;margin-top:1px">${AP.esc(p.bio)}</small>` : ''}
             <div class="prof-badges">
+              <span class="prof-bdg prof-rank">${AP.ic('peak', 11)} ${AP.esc(rk.name)}</span>
+              ${p.favAct && p.favAct !== 'Alles' ? `<span class="prof-bdg">${AP.esc(p.favAct)}</span>` : ''}
               ${homeNm ? `<span class="prof-bdg">${AP.ic('home', 11)} ${AP.esc(homeNm)}</span>` : ''}
               <span class="prof-bdg">${AP.ic('ticket', 11)} ${aboLbl}</span>
               ${lvlLbl ? `<span class="prof-bdg">${AP.ic('walk', 11)} ${AP.esc(lvlLbl)}</span>` : ''}
@@ -247,12 +348,49 @@
       </div>
       ${h.length ? `<div class="prof-rec num"><span>Längste: <b>${maxKm.toFixed(1)} km</b></span><span>Höchster Aufstieg: <b>↑ ${AP.fmtNum(maxUp)} m</b></span></div>` : ''}
     </div>
-    <div class="prof-tabs" role="tablist" aria-label="Profil-Bereiche">
+    <div class="prof-tabs prof-tabs-5" role="tablist" aria-label="Profil-Bereiche">
       ${tab('active', 'walk', 'Unterwegs', MT.active ? '●' : '')}
       ${tab('collection', 'flag', 'Sammlung', h.length || '')}
-      ${tab('saved', 'heart', 'Gespeichert', (MT.favs().length + AP.store.get('own', []).length) || '')}
+      ${tab('stats', 'peak', 'Erfolge', bdgsOk || '')}
+      ${tab('saved', 'heart', 'Gemerkt', (MT.favs().length + AP.store.get('own', []).length) || '')}
       ${tab('settings', 'sliders', 'App', '')}
     </div>`;
+  };
+  MT.statsTabHtml = () => {
+    const p = MT.profile(), h = MT.history(), goal = Math.max(1, +p.goal || 20);
+    const rk = MT.rankInfo(h), bdgs = MT.badges(h, goal), regs = MT.visitedRegions(h);
+    const now = new Date();
+    const months = Array.from({ length: 6 }, (_, i) => {
+      const d = new Date(now.getFullYear(), now.getMonth() - (5 - i), 1);
+      const ym = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
+      const lbl = d.toLocaleDateString('de-CH', { month: 'short' }).replace('.', '');
+      const items = h.filter((x) => { const dx = new Date(x.start || 0); return `${dx.getFullYear()}-${String(dx.getMonth() + 1).padStart(2, '0')}` === ym; });
+      return { lbl, n: items.length, km: items.reduce((a, x) => a + (+x.km || 0), 0) };
+    });
+    const maxKmM = Math.max(1, ...months.map((m) => m.km));
+    return `
+      <div class="card" style="margin-bottom:10px">
+        <div class="row" style="justify-content:space-between;align-items:center">
+          <div><b style="font-size:14.5px">Alpen-Stufe ${rk.lvl}: ${AP.esc(rk.name)}</b><div class="muted" style="font-size:12px">${rk.next ? `Nächste Stufe: ${AP.esc(rk.next)} (${rk.pct} %)` : 'Höchste Stufe erreicht!'}</div></div>
+          <span class="tag green num">${AP.fmtNum(rk.pts)} Pkt</span>
+        </div>
+        <div class="progress" style="margin-top:8px"><i style="width:${rk.pct}%"></i></div>
+      </div>
+      <div class="card" style="margin-bottom:10px">
+        <div class="row" style="justify-content:space-between;margin-bottom:8px"><b style="font-size:14px">Letzte 6 Monate</b><small class="muted">Distanz (km)</small></div>
+        <div class="prof-bars num">${months.map((m) => `<div class="pb-col"><span class="pb-val">${m.km ? m.km.toFixed(0) : ''}</span><div class="pb-track"><i style="height:${m.km ? Math.max(12, Math.round((m.km / maxKmM) * 100)) : 4}%" class="${m.km ? 'on' : ''}"></i></div><small>${m.lbl}</small></div>`).join('')}</div>
+      </div>
+      <div class="card" style="margin-bottom:10px">
+        <div class="row" style="justify-content:space-between;margin-bottom:8px"><b style="font-size:14px">Schweizer Wandergebiete</b><small class="muted num">${regs.length} / ${AP.where?.list?.length || 28}</small></div>
+        ${regs.length ? `<div class="prof-badges">${regs.map((r) => `<span class="prof-bdg">${AP.esc(r.n)}</span>`).join('')}</div>` : '<p class="muted" style="margin:0;font-size:12.5px">Sobald du eine Tour aufzeichnest oder eine GPX-Datei von deiner Uhr lädst, erscheinen hier deine entdeckten Schweizer Regionen.</p>'}
+      </div>
+      <div class="prof-sec-head"><b>Abzeichen (${bdgs.filter((b) => b.ok).length} / ${bdgs.length})</b><small class="muted">Fortschritt</small></div>
+      <div class="ach-grid">${bdgs.map((b) => `<div class="ach-card ${b.ok ? 'ok' : ''}">
+        <div class="ach-ic">${AP.ic(b.ic, 18)}</div>
+        <div class="ach-tx"><b>${AP.esc(b.n)}</b><small>${AP.esc(b.d)}</small>
+          <div class="progress" style="margin-top:5px;height:5px"><i style="width:${b.pct}%"></i></div>
+        </div>
+      </div>`).join('')}</div>`;
   };
   const bindProfileHead = (el) => {
     const eb = AP.$('#pfEditBtn', el), av = AP.$('#pfEditAv', el);
@@ -441,6 +579,8 @@
       </div>`).join('');
   };
   const bindCollection = (el) => {
+    const imp = AP.$('#colImpGpx', el);
+    if (imp) imp.onclick = () => MT.importGpxToCollection(() => MT.render(el));
     AP.$$('[data-hphoto]', el).forEach((b) => (b.onclick = () => MT.addPhoto(b.dataset.hphoto, () => MT.render(el))));
     AP.$$('[data-hstory]', el).forEach((b) => (b.onclick = () => MT.storyCard(b.dataset.hstory)));
     AP.$$('[data-hgpx]', el).forEach((b) => (b.onclick = () => {
@@ -485,7 +625,10 @@
   const restHtml = (favs, first) => {
     const h = MT.history().length, f = MT.favs().length, own = AP.store.get('own', []).length;
     if (MT.profTab === 'collection') {
-      return `<div class="prof-sec-head"><b>Touren-Sammlung (${h})</b><small class="muted">Fotos, Story-Bilder &amp; Strava/Uhr-GPX</small></div>${MT.collectionHtml()}`;
+      return `<div class="prof-sec-head"><b>Touren-Sammlung (${h})</b><button type="button" class="chip sm" id="colImpGpx">${AP.ic('dl', 13)} GPX von Uhr laden</button></div>${MT.collectionHtml()}`;
+    }
+    if (MT.profTab === 'stats') {
+      return MT.statsTabHtml();
     }
     if (MT.profTab === 'saved') {
       return fold('mtFavF', 'heart', 'Merkliste', f ? nTxt(f, 'Tour', 'Touren') : 'Noch nichts gemerkt', `<div id="mtFavs">${favs}</div>`, true)
