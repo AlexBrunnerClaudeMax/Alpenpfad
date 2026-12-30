@@ -300,7 +300,7 @@
       const near = (AP.data.sights || []).filter((x) => x.ll).reduce((acc, x) => (!acc || AP.dist(x.ll, ctr) < AP.dist(acc.ll, ctr) ? x : acc), null);
       const name = near && AP.dist(near.ll, ctr) < 15000 ? `Ausschnitt bei ${near.name}` : `Ausschnitt vom ${new Date().toLocaleDateString('de-CH')}`;
       await savePack({ id, kind: 'area', name, at: Date.now(), tiles: urls.length, bytes: res.bytes, bbox: bb, fail: res.fail }, { v: 1, urls, bbox: bb, at: Date.now() });
-      AP.$('#offAreaBox', wrap).innerHTML = `<div class="notice ok">${AP.ic('check')}<span>Gespeichert (${mb(res.bytes)}). Du findest den Ausschnitt unter «Meine».</span></div>`;
+      AP.$('#offAreaBox', wrap).innerHTML = `<div class="notice ok">${AP.ic('check')}<span>Gespeichert (${mb(res.bytes)}). Du findest den Ausschnitt unter «Profil».</span></div>`;
       btn.remove();
       AP.toast('Ausschnitt offline gespeichert');
       setTimeout(() => close(), 2200);
@@ -354,7 +354,7 @@
             ${e.fail ? `<button class="btn sm ghost" data-offfix="${AP.esc(e.id)}">Nachladen</button>` : ''}
             <button class="icon-btn" data-offdel="${AP.esc(e.id)}" aria-label="${AP.esc(e.name)} offline löschen">${AP.ic('trash', 18)}</button></div>`).join('')
           + `<p class="muted" style="margin:8px 0 0">Zusammen ${mb(total)}. <span data-offquota></span></p>`
-          : `<p class="muted" style="margin:0">In den Bergen fehlt oft das Netz. Tippe bei einer Tour auf «Offline» oder im Tab «Karte» auf «Diesen Ausschnitt offline speichern».</p>`}
+          : `<p class="muted" style="margin:0"><b>Wozu Offline speichern?</b> Mit Empfang lädt die App Routen automatisch. Speicherst du eine Tour oder einen Ausschnitt für das Funkloch, bleiben Kartenbilder, Strecke und Höhenprofil auch ganz ohne Netz abrufbar.</p>`}
       </div>`;
   };
   O.bindList = (el, again) => {

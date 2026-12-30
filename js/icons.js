@@ -72,7 +72,10 @@
     fog: '<path d="M4 14.5A4.5 4.5 0 0 1 6 6.2 6 6 0 0 1 17.4 8 4 4 0 0 1 19 15.2"/><path d="M5 18h11M8 21.5h11"/>',
     cloud: '<path d="M17.5 19H8a5 5 0 1 1 1.1-9.9A6 6 0 0 1 20.6 12 3.5 3.5 0 0 1 17.5 19z"/>',
     send: '<path d="M22 2 11 13"/><path d="m22 2-7 20-4-9-9-4z"/>',
-    lock: '<rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/>'
+    lock: '<rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/>',
+    user: '<path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/>',
+    image: '<rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="9" cy="9" r="2"/><path d="m21 15-5-5L5 21"/>',
+    watch: '<circle cx="12" cy="12" r="6"/><path d="M12 9v3l2 1M9 2h6l1 4H8zM9 22h6l1-4H8z"/>'
   };
   AP.ic = (name, size) => `<svg class="ic" viewBox="0 0 24 24"${size ? ` style="width:${size}px;height:${size}px"` : ''} aria-hidden="true">${P[name] || P.info}</svg>`;
   AP.hydrateIcons = (root = document) => AP.$$('[data-ic]', root).forEach((el) => { el.outerHTML = AP.ic(el.dataset.ic); });

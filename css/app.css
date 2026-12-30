@@ -4309,3 +4309,24 @@ body.season-winter .intro.setup .su-card {
   font-weight: 800;
   white-space: nowrap;
 }
+
+/* 4.00: Profil-Header, Touren-Sammlung, Fotos & Story-Vorschau */
+.prof-head{margin:0 0 12px;padding:12px 14px;border-radius:16px;background:linear-gradient(135deg,#F0F7F4,#FFFFFF);border:1px solid var(--line)}
+.prof-av{width:42px;height:42px;border-radius:50%;background:var(--brand);color:#fff;display:flex;align-items:center;justify-content:center;flex:none}
+.prof-ver{font-size:12px;font-weight:700;padding:4px 9px;border-radius:999px;background:#E6F2EE;color:#0F4C3A;border:1px solid #C6E2D8}
+.prof-stats{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:10px}
+.ps-box{background:#fff;border:1px solid var(--line);border-radius:12px;padding:8px 10px;text-align:center}
+.ps-box b{display:block;font-size:17px;color:var(--ink)}
+.ps-box small{font-size:11.5px;color:var(--muted)}
+.mt-live-head{border:1.5px solid #0EA5E9;background:linear-gradient(180deg,#F0F9FF,#FFFFFF)}
+.col-card{background:#fff;border:1px solid var(--line);border-radius:14px;padding:12px;margin-bottom:10px}
+.col-name{font-size:15px;color:var(--ink)}
+.col-photos{display:flex;gap:8px;overflow-x:auto;margin-top:9px;padding-bottom:2px}
+.col-ph{position:relative;width:72px;height:72px;border-radius:10px;overflow:hidden;flex:none;border:1px solid var(--line)}
+.col-ph img{width:100%;height:100%;object-fit:cover;display:block}
+.col-ph-x{position:absolute;top:3px;right:3px;width:20px;height:20px;border-radius:50%;border:0;background:rgba(15,23,42,.72);color:#fff;display:flex;align-items:center;justify-content:center;cursor:pointer;padding:0}
+.col-acts{display:flex;gap:6px;flex-wrap:wrap;margin-top:10px;align-items:center}
+.story-prev{width:100%;max-height:62vh;display:flex;justify-content:center;background:#081822;border-radius:14px;overflow:hidden}
+.story-prev img{max-height:62vh;width:auto;max-width:100%;display:block}
+.me-grid{grid-template-columns:repeat(5,1fr)}
+@media(max-width:420px){.me-grid{grid-template-columns:repeat(3,1fr)}}

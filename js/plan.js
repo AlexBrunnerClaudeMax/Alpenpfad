@@ -743,6 +743,7 @@
     PL.drawing = true;
     AP.app.go('plan');
     if (opts.to) setTimeout(() => PL.auto(opts.to, opts.toName), 50);
+    else if (opts.from) setTimeout(() => PL.setStart(opts.from, opts.fromName), 50);
     else if (AP.map?.gl && !AP.map.noGL && AP.map.gl.getZoom() < 8.4) {
       const target = AP.home()?.ll || AP.map.gl.getCenter().toArray();
       AP.map.flyTo(target, 11.4, { duration: 750 });
@@ -780,65 +781,121 @@
       return;
     }
     AP.haptic?.(5);
+    if (PL.awaitingStart) return PL.setStart(ll, '');
     PL.addPoint(ll);
   };
 
-  // Geführt: Ziel wählen -> passende Haltestellen -> Wanderweg
+  // 4.00: Direkt-Routing «Route hierhin»: Von meinem Standort (oder gewähltem Startort) -> zum Ziel (kein aufgezwungener ÖV-Rundkurs!)
   let autoTok = 0;
-  PL.auto = async (to, name) => {
-    if (!el) return;
-    const my = ++autoTok, stale = () => my !== autoTok || !PL.active || !el || !el.isConnected || PL.step !== 'busy';
-    PL.step = 'busy';
-    PL.toName = name || null;
-    removeToolbar();
-    el.innerHTML = `<h2 style="margin:0">Route wird erstellt …</h2><p class="sub">Suche die nächste Haltestelle und den Wanderweg${name ? ` zu ${AP.esc(name)}` : ''}.</p><div class="skeleton sk-card" style="height:90px"></div>`;
-    AP.map.flyTo(to, 12.4);
-    const st = await AP.place.stations(to, 10).then((ss) => ss.filter((x) => x.d < 14000), () => null);
-    if (stale()) return;
-    if (!st || !st.length) {
-      PL.step = 'edit';
-      PL.drawing = true;
-      PL.pts = [to];
-      fetchPtEle(to);
-      PL.render(el);
-      refreshAutoName();
+  PL.setStart = async (ll, label) => {
+    if (!Array.isArray(ll) || ll.length < 2) return;
+    const pt = [+ll[0], +ll[1]];
+    snap();
+    PL.ss = PL.es = null;
+    PL.fromName = label || null;
+    if (!PL.pts.length) PL.pts = [pt];
+    else if (PL.pts.length === 1 && PL.awaitingStart) { PL.pts = [pt, PL.pts[0]]; PL.awaitingStart = false; }
+    else PL.pts[0] = pt;
+    fetchPtEle(pt);
+    PL.loop = false;
+    PL.selIdx = -1;
+    refreshAutoName();
+    await rebuild();
+    const c = allCoords();
+    if (c.length > 1) AP.map.fitRoute(c);
+    else AP.map.flyTo(pt, 13);
+  };
+
+  PL.setGoal = async (ll, label) => {
+    if (!Array.isArray(ll) || ll.length < 2) return;
+    const pt = [+ll[0], +ll[1]];
+    snap();
+    PL.ss = PL.es = null;
+    PL.toName = label || null;
+    PL.awaitingStart = false;
+    if (!PL.pts.length) {
+      const from = AP.map.me?.ll || AP.home()?.ll || null;
+      if (from && AP.dist(from, pt) > 80) {
+        PL.fromName = AP.map.me?.ll ? 'Mein Standort' : AP.home()?.name || null;
+        PL.pts = [from.slice(), pt];
+      } else {
+        PL.pts = [pt];
+        PL.awaitingStart = true;
+      }
+    } else if (PL.pts.length === 1) {
+      PL.pts.push(pt);
+    } else {
+      PL.pts[PL.pts.length - 1] = pt;
+    }
+    PL.pts.forEach(fetchPtEle);
+    PL.loop = false;
+    PL.selIdx = -1;
+    refreshAutoName();
+    await rebuild();
+    const c = allCoords();
+    if (c.length > 1) AP.map.fitRoute(c);
+    else AP.map.flyTo(pt, 13);
+  };
+
+  PL.useGpsStart = () => {
+    if (AP.map.me?.ll) {
+      PL.setStart(AP.map.me.ll, 'Mein Standort');
+      AP.toast('Startpunkt: Mein Standort');
       return;
     }
+    if (!navigator.geolocation) return AP.toast('Standort auf diesem Gerät nicht verfügbar');
+    AP.toast('Standort wird gesucht …');
+    navigator.geolocation.getCurrentPosition(
+      (pos) => {
+        const ll = [pos.coords.longitude, pos.coords.latitude];
+        AP.map.setMe?.(ll);
+        PL.setStart(ll, 'Mein Standort');
+        AP.toast('Startpunkt: Mein Standort');
+      },
+      () => AP.toast('Standort nicht gefunden. Bitte GPS erlauben oder Startort suchen.', 5000),
+      { enableHighAccuracy: true, timeout: 10000, maximumAge: 60000 }
+    );
+  };
+
+  PL.auto = async (to, name) => {
+    if (!el) return;
+    const my = ++autoTok, stale = () => my !== autoTok || !PL.active || !el || !el.isConnected;
+    PL.step = 'busy';
+    PL.toName = name || null;
+    PL.ss = PL.es = null;
+    PL.note = '';
+    removeToolbar();
+    el.innerHTML = `<h2 style="margin:0">Route wird berechnet …</h2><p class="sub">Suche den Wanderweg${name ? ` nach ${AP.esc(name)}` : ' zum Ziel'}.</p><div class="skeleton sk-card" style="height:90px"></div>`;
     if (!name) {
       const n = await AP.place.commune(to).catch(() => null);
       if (stale()) return;
       PL.toName = n ? n.replace(/ [A-Z]{2}$/, '') : 'Ziel';
     }
-    let a = st[0], b = a;
-    PL.note = '';
-    if (a.d < 600) {
-      const cand = st.filter((x) => x.d >= 1100 && x.d <= 7000).slice(0, 7);
-      const [h0, ...hs] = await Promise.all([AP.place.height(to), ...cand.map((x) => AP.place.height(x.ll))]).catch(() => [null]);
-      const low = Number.isFinite(h0) ? cand.map((x, i) => ({ x, up: h0 - hs[i] })).filter((o) => o.up >= 180 && o.up <= 1200).sort((p, q) => p.up - q.up)[0] : null;
-      if (!PL.active || !el || !el.isConnected) return;
-      if (low) {
-        a = low.x;
-        if (PL.kind === 'loop') { b = st[0]; PL.note = `${PL.toName || name || 'Das Ziel'} hat eine eigene Haltestelle: hinauf zu Fuss ab ${a.name}, zurück mit dem ÖV.`; }
-        else b = a;
-      }
-    } else if (PL.kind === 'loop') {
-      const cand = st.slice(1).filter((x) => AP.dist(x.ll, a.ll) > 700 && x.d < Math.max(2500, a.d * 2.2));
-      if (cand.length) b = cand.sort((x, y) => x.d - y.d)[0];
+    // Startpunkt bestimmen: 1) aktueller GPS-Standort, 2) gewählter Startort, sonst Ziel setzen und Start frei wählen lassen
+    let startLl = AP.map.me?.ll || null, startNm = startLl ? 'Mein Standort' : '';
+    if (!startLl && AP.home()?.ll) { startLl = AP.home().ll; startNm = AP.home().name || 'Startort'; }
+    PL.fromName = startNm || null;
+    if (startLl && AP.dist(startLl, to) > 80) {
+      PL.pts = [startLl.slice(), to.slice()];
+      PL.awaitingStart = false;
+      PL.note = `Route von ${startNm} nach ${PL.toName || 'Ziel'}. Du kannst Start oder Zwischenpunkte jederzeit anpassen.`;
+    } else {
+      PL.pts = [to.slice()];
+      PL.awaitingStart = true;
+      PL.note = `Ziel «${PL.toName || 'Ziel'}» gesetzt. Tippe oben auf «Von meinem Standort» oder «Start suchen» (oder direkt auf die Karte).`;
     }
-    PL.ss = { id: a.id, name: a.name, ll: a.ll, d: 0, icon: a.icon };
-    PL.es = { id: b.id, name: b.name, ll: b.ll, d: 0, icon: b.icon };
-    PL.pts = AP.dist(a.ll, to) < 150 ? [a.ll, b.ll] : AP.dist(b.ll, to) < 150 ? [a.ll, b.ll] : [a.ll, to, b.ll];
     PL.pts.forEach(fetchPtEle);
-    PL.loop = b === a;
+    PL.loop = false;
     PL.step = 'edit';
     PL.drawing = true;
     hist = []; future = [];
-    PL.autoName = titleOf();
+    PL.autoName = PL.fromName && PL.toName ? `${PL.fromName} – ${PL.toName}` : (PL.toName ? `Nach ${PL.toName}` : '');
     PL.render(el);
     await rebuild();
-    if (my !== autoTok || !PL.active) return;
+    if (stale()) return;
     const c = allCoords();
     if (c.length > 1) AP.map.fitRoute(c);
+    else AP.map.flyTo(to, 12.8);
   };
 
   const titleOf = () => (PL.ss && PL.toName && !String(PL.ss.name).startsWith(PL.toName) ? `${PL.toName} ab ${PL.ss.name}` : PL.toName || '');
@@ -897,6 +954,12 @@
         <span>${PL.drawing ? 'Zeichnen aktiv (Karte antippen)' : 'Pausiert (Karte frei verschieben)'}</span>
       </button>
 
+      <div class="row" style="gap:6px;margin:0 0 10px;flex-wrap:wrap">
+        <button type="button" class="btn sm grow" id="plFromGps">${AP.ic('gps', 15)} Von meinem Standort</button>
+        <button type="button" class="btn sm grow" id="plFromPick">${AP.ic('pin', 15)} Start suchen</button>
+        <button type="button" class="btn sm grow" id="plToPick">${AP.ic('flag', 15)} Ziel suchen</button>
+      </div>
+
       <div class="pl-name-box">
         <label class="pl-name-lbl" for="plName">Routen-Name</label>
         <input id="plName" class="pl-name-in" type="text" maxlength="80" autocomplete="off" placeholder="${AP.esc(PL.autoName || 'z. B. Rundtour Oeschinensee …')}" value="${AP.esc(PL.customName || '')}" />
@@ -905,8 +968,7 @@
       <div id="plSum"></div>
       <div id="plShut"></div>
 
-      ${guided ? `<div class="plan-stops line"><span>${AP.map.oevSvg(AP.place.iconKind(PL.ss.icon), 18)} Start: <b>${AP.esc(PL.ss.name)}</b></span><span>${AP.map.oevSvg(AP.place.iconKind(PL.es.icon), 18)} Ende: <b>${AP.esc(PL.es.name)}</b></span></div>` : ''}
-      ${guided && PL.note ? `<div class="notice info" style="margin-top:8px">${AP.ic('info')}<span>${AP.esc(PL.note)}</span></div>` : ''}
+      ${PL.note ? `<div class="notice info" style="margin-top:8px">${AP.ic('info')}<span>${AP.esc(PL.note)}</span></div>` : ''}
       ${!guided && !PL.pts.length ? draftHtml() : ''}
 
       <p class="plan-hint" id="plHint" role="status"></p>
@@ -955,7 +1017,10 @@
     AP.$('#plClear', el).onclick = () => { AP.haptic(8); PL.clearAll(); };
     AP.$('#plLoop', el).onclick = () => { AP.haptic(6); closeLoop(); };
     AP.$('#plRev', el).onclick = () => { AP.haptic(6); reverse(); };
-    AP.$('#plGoalPick', el).onclick = () => AP.search.pick('Ziel für automatische Route', (r) => PL.auto(r.ll, r.name), { noTours: true });
+    AP.$('#plFromGps', el).onclick = () => { AP.haptic(6); PL.useGpsStart(); };
+    AP.$('#plFromPick', el).onclick = () => AP.search.pick('Startort wählen', (r) => PL.setStart(r.ll, r.name), { noTours: true });
+    AP.$('#plToPick', el).onclick = () => AP.search.pick('Ziel wählen', (r) => PL.setGoal(r.ll, r.name), { noTours: true });
+    AP.$('#plGoalPick', el).onclick = () => AP.search.pick('Ziel für Route wählen', (r) => PL.setGoal(r.ll, r.name), { noTours: true });
     AP.$('#plGpx', el).onclick = () => PL.importGpx();
     AP.$('#plDone', el).onclick = () => PL.save();
 
@@ -1132,20 +1197,8 @@
       ? Array.from({ length: 40 }, (_, i) => Math.round(allHs[Math.round((i / 39) * (allHs.length - 1))]))
       : [0, 0];
 
-    // Nächste ÖV-Haltestellen an Start und Ziel automatisch zuordnen (max 1.5 s Wartezeit)
-    let ss = PL.ss, es = PL.es;
-    if (!ss && AP.place?.stations) {
-      const [s0, s1] = await Promise.race([
-        Promise.all([
-          AP.place.stations(c[0], 3).catch(() => []),
-          AP.dist(c[0], c[c.length - 1]) < 250 ? Promise.resolve([]) : AP.place.stations(c[c.length - 1], 3).catch(() => [])
-        ]),
-        new Promise((r) => setTimeout(() => r([[], []]), 1500))
-      ]);
-      if (s0?.[0] && s0[0].d < 3500) ss = { id: s0[0].id, name: s0[0].name, ll: s0[0].ll, d: Math.round(s0[0].d), icon: s0[0].icon };
-      if (AP.dist(c[0], c[c.length - 1]) < 250) es = ss;
-      else if (s1?.[0] && s1[0].d < 3500) es = { id: s1[0].id, name: s1[0].name, ll: s1[0].ll, d: Math.round(s1[0].d), icon: s1[0].icon };
-    }
+    // Eigene Routen: keine ÖV-Haltestellen erzwingen (User will einfach Distanz & Wanderzeit zum Ziel)
+    const ss = PL.ss || null, es = PL.es || null;
 
     const own = AP.store.get('own', []);
     const n = own.length + 1;

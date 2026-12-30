@@ -246,37 +246,29 @@
               l.paint = { ...(l.paint || {}), 'raster-resampling': 'linear', 'raster-fade-duration': 160 };
             }
           });
-          // 3.94: Auf dem Luftbild Strassen (durchgezogen) und Nicht-Wanderwege (gestrichelt grau) klar trennen – unter den farbigen Wanderwegen
+          // 4.00: Auf dem Luftbild keine groben grauen Striche mehr: dezente Strassen + genau die gleichen klaren Vektor-Wanderwege wie auf der normalen Karte (auf Luftbild gut lesbar, aber nicht zu grell)
           const vecSrc = Object.keys(st.sources || {}).find((k) => st.sources[k]?.type === 'vector') || 'base_v1.0.0';
           if (st.sources[vecSrc]) {
-            const imgRoads = [
-              { id: 'img-path-case', type: 'line', source: vecSrc, 'source-layer': 'transportation', minzoom: 12.2,
-                filter: ['all', ['!', ['has', 'sac_scale']], ['match', ['get', 'class'], ['track', 'path', 'footway', 'trail', 'bridleway'], true, false]],
-                layout: { 'line-cap': 'butt', 'line-join': 'round' },
-                paint: { 'line-color': 'rgba(15, 23, 42, 0.56)', 'line-width': ['interpolate', ['linear'], ['zoom'], 12.2, 1.8, 15, 3.4, 17, 4.4], 'line-opacity': ['interpolate', ['linear'], ['zoom'], 12.2, 0, 13.4, 0.78] } },
-              { id: 'img-path', type: 'line', source: vecSrc, 'source-layer': 'transportation', minzoom: 12.2,
-                filter: ['all', ['!', ['has', 'sac_scale']], ['match', ['get', 'class'], ['track', 'path', 'footway', 'trail', 'bridleway'], true, false]],
-                layout: { 'line-cap': 'butt', 'line-join': 'round' },
-                paint: { 'line-color': '#CBD5E1', 'line-dasharray': [2.4, 2.0], 'line-width': ['interpolate', ['linear'], ['zoom'], 12.2, 1.0, 15, 2.0, 17, 2.6], 'line-opacity': ['interpolate', ['linear'], ['zoom'], 12.2, 0, 13.4, 0.88] } },
-              { id: 'img-road-minor-case', type: 'line', source: vecSrc, 'source-layer': 'transportation', minzoom: 11.5,
+            const fltImg = (kinds) => ['all', ['has', 'sac_scale'], ['match', ['get', 'class'], VTRAIL_CLS, true, false], ['match', ['get', 'sac_scale'], kinds, true, false]];
+            const wImg = (a, b, c, d) => ['interpolate', ['linear'], ['zoom'], 10, a, 12.5, b, 15, c, 18, d];
+            const tBase = { type: 'line', source: vecSrc, 'source-layer': 'transportation', minzoom: 10, layout: { visibility: 'none', 'line-cap': 'round', 'line-join': 'round' } };
+            const tOp = ['interpolate', ['linear'], ['zoom'], 10, 0.38, 12, 0.78, 15, 0.86];
+            const imgLayers = [
+              { id: 'img-road-minor', type: 'line', source: vecSrc, 'source-layer': 'transportation', minzoom: 12.5,
                 filter: ['match', ['get', 'class'], ['tertiary', 'minor', 'service', 'unclassified', 'residential', 'living_street'], true, false],
                 layout: { 'line-cap': 'round', 'line-join': 'round' },
-                paint: { 'line-color': 'rgba(15, 23, 42, 0.62)', 'line-width': ['interpolate', ['linear'], ['zoom'], 11.5, 2.0, 14, 4.2, 16, 6.2], 'line-opacity': ['interpolate', ['linear'], ['zoom'], 11.5, 0, 12.8, 0.78] } },
-              { id: 'img-road-minor', type: 'line', source: vecSrc, 'source-layer': 'transportation', minzoom: 11.5,
-                filter: ['match', ['get', 'class'], ['tertiary', 'minor', 'service', 'unclassified', 'residential', 'living_street'], true, false],
-                layout: { 'line-cap': 'round', 'line-join': 'round' },
-                paint: { 'line-color': '#F8FAFC', 'line-width': ['interpolate', ['linear'], ['zoom'], 11.5, 1.1, 14, 2.5, 16, 4.0], 'line-opacity': ['interpolate', ['linear'], ['zoom'], 11.5, 0, 12.8, 0.84] } },
-              { id: 'img-road-main-case', type: 'line', source: vecSrc, 'source-layer': 'transportation', minzoom: 9.5,
+                paint: { 'line-color': 'rgba(248, 250, 252, 0.55)', 'line-width': ['interpolate', ['linear'], ['zoom'], 12.5, 0.8, 15, 1.8, 17, 2.8], 'line-opacity': ['interpolate', ['linear'], ['zoom'], 12.5, 0, 14, 0.52] } },
+              { id: 'img-road-main', type: 'line', source: vecSrc, 'source-layer': 'transportation', minzoom: 10.5,
                 filter: ['match', ['get', 'class'], ['motorway', 'trunk', 'primary', 'secondary'], true, false],
                 layout: { 'line-cap': 'round', 'line-join': 'round' },
-                paint: { 'line-color': 'rgba(15, 23, 42, 0.68)', 'line-width': ['interpolate', ['linear'], ['zoom'], 9.5, 2.2, 13, 5.0, 16, 8.0], 'line-opacity': ['interpolate', ['linear'], ['zoom'], 9.5, 0, 11.2, 0.84] } },
-              { id: 'img-road-main', type: 'line', source: vecSrc, 'source-layer': 'transportation', minzoom: 9.5,
-                filter: ['match', ['get', 'class'], ['motorway', 'trunk', 'primary', 'secondary'], true, false],
-                layout: { 'line-cap': 'round', 'line-join': 'round' },
-                paint: { 'line-color': ['match', ['get', 'class'], ['motorway', 'trunk'], '#FBBF24', '#FEF08A'], 'line-width': ['interpolate', ['linear'], ['zoom'], 9.5, 1.2, 13, 3.1, 16, 5.4], 'line-opacity': ['interpolate', ['linear'], ['zoom'], 9.5, 0, 11.2, 0.88] } }
+                paint: { 'line-color': ['match', ['get', 'class'], ['motorway', 'trunk'], '#FBBF24', '#FEF08A'], 'line-width': ['interpolate', ['linear'], ['zoom'], 10.5, 1.0, 13.5, 2.2, 16, 3.6], 'line-opacity': ['interpolate', ['linear'], ['zoom'], 10.5, 0, 12.2, 0.62] } },
+              { ...tBase, id: 'vtrail-case', filter: fltImg(['hiking', 'mountain_hiking', 'alpine_hiking', 'demanding_mountain_hiking', 'demanding_alpine_hiking', 'difficult_alpine_hiking']), paint: { 'line-color': 'rgba(15, 23, 42, 0.55)', 'line-width': wImg(2.2, 3.4, 4.6, 6.4), 'line-opacity': ['interpolate', ['linear'], ['zoom'], 10, 0.3, 12, 0.68] } },
+              { ...tBase, id: 'vtrail', filter: fltImg(['hiking']), paint: { 'line-color': winter ? '#E879B8' : '#F5A623', 'line-width': wImg(1.1, 1.8, 2.5, 3.8), 'line-opacity': tOp } },
+              { ...tBase, id: 'vtrail-mtn', filter: fltImg(['mountain_hiking', 'demanding_mountain_hiking']), layout: { ...tBase.layout, 'line-cap': 'butt' }, paint: { 'line-color': '#EF4444', 'line-width': wImg(1.1, 1.8, 2.5, 3.8), 'line-opacity': tOp, 'line-dasharray': [2.4, 1.3] } },
+              { ...tBase, id: 'vtrail-alp', filter: fltImg(['alpine_hiking', 'demanding_alpine_hiking', 'difficult_alpine_hiking']), layout: { ...tBase.layout, 'line-cap': 'butt' }, paint: { 'line-color': '#3B82F6', 'line-width': wImg(1.1, 1.8, 2.5, 3.8), 'line-opacity': tOp, 'line-dasharray': [1.6, 1.4] } }
             ];
             const symAt = st.layers.findIndex((l) => l.type === 'symbol');
-            st.layers.splice(symAt < 0 ? st.layers.length : symAt, 0, ...imgRoads);
+            st.layers.splice(symAt < 0 ? st.layers.length : symAt, 0, ...imgLayers);
           }
         }
       } catch {
@@ -889,7 +881,7 @@
     const isWinterRoute = hasActiveRoute && routeTour && (routeTour.winter || routeTour.kind === 'ski');
     const tr = M.overlays.trails || planning || hasActiveRoute;
     const sumInWin = winter && (M.overlays.summerTrails === true || planning || isSummerRoute);
-    const vec = M.kind() === 'vec';
+    const vec = M.kind() === 'vec' || (M.kind() === 'img' && !!map.getLayer('vtrail'));
     vis('ov-trails', (!winter && tr && !vec) || (sumInWin && !vec));
     for (const id of ['vtrail-case', 'vtrail', 'vtrail-mtn', 'vtrail-alp']) vis(id, ((!winter && tr) || sumInWin) && vec);
     vis('ov-wtrails', (winter && tr) || isWinterRoute);

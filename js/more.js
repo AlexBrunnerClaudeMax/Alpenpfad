@@ -186,7 +186,7 @@
         <button class="list-item" data-legal="disclaimer"><div class="grow"><b>Haftung und Eigenverantwortung</b></div>${AP.ic('next', 18)}</button>
         <button class="list-item" data-legal="sources"><div class="grow"><b>Datenquellen</b></div>${AP.ic('next', 18)}</button>
       </details>
-      <p class="muted" style="text-align:center;margin:14px 0 2px;font-size:12.5px">All in Alps ${AP.VERSION}</p>`;
+      <p class="muted" style="text-align:center;margin:14px 0 2px;font-size:12.5px">All in Alps v${AP.VERSION}</p>`;
   };
   MO.bindSettings = (el, again) => {
     const on = (id, fn) => { const b = AP.$('#' + id, el); if (b) b.onclick = fn; };
@@ -210,7 +210,7 @@
     const S = [
       ['compass', 'Entdecken', 'Wähle deinen Startort und den Tag. Zuoberst stehen die Touren, die an diesem Tag passen. Grün heisst Ja, Gelb heisst Mit Vorsicht, Rot heisst Eher nicht.', '[data-tab="discover"]'],
       ['map', 'Karte und Wetter', '«Karte» zeigt Wege, Bahn und Bus und die Touren rundherum. «Wetter» zeigt, wo es schön wird, und im Winter die Lawinengefahr.', '[data-tab="map"], [data-tab="weather"]'],
-      ['route', 'Meine', 'Tippe bei einer Tour auf «Tour machen». Unter «Meine» stehen dann Abfahrt, Packliste und der Weg. Dort startest du auch.', '[data-tab="mytour"]'],
+      ['user', 'Profil', 'Unter «Profil» findest du deine geplante Tour, Packliste, Live-Aufzeichnung, Touren-Sammlung mit Fotos und Story-Bildern sowie deine Einstellungen.', '[data-tab="mytour"]'],
       ['sos', 'Notruf', 'Der rote Knopf ist immer da. Er zeigt die Nummern der Rega (1414) und des Notrufs (112) und deinen Standort zum Vorlesen.', '#sosBtn'],
       ['spark', 'Fragen statt suchen', 'Tippe oben rechts auf den violetten Knopf und schreib, worauf du Lust hast. Die Berg-KI schlägt dir passende Touren vor.', '#sbAi']
     ];

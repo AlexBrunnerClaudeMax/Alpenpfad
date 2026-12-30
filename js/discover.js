@@ -284,8 +284,14 @@
       + (st.maxChf !== '' && st.maxChf != null ? 1 : 0)
       + (winter && st.snow && st.snow !== 'any' ? 1 : 0);
   };
+  X.hasAnyFilter = () => X.activeFilterCount() > 0 || (Array.isArray(st.regs) && st.regs.length > 0) || (!!AP.home() && st.radius < 999) || !!st.area;
   X.resetFilters = () => {
     Object.assign(st, { tr: [], sac: 'any', chars: [], km: 'any', climb: 'any', dur: 'any', tot: 'any', rt: 'any', round: false, kind: 'all', mode: 'any', maxRide: 'any', budget: 'any', maxChf: '', snow: null });
+    X._saved = null;
+    save();
+  };
+  X.resetAll = () => {
+    Object.assign(st, { tr: [], sac: 'any', chars: [], km: 'any', climb: 'any', dur: 'any', tot: 'any', rt: 'any', round: false, kind: 'all', mode: 'any', maxRide: 'any', budget: 'any', maxChf: '', snow: null, regs: [], radius: 999, area: null, areaName: null, by: 'km' });
     X._saved = null;
     save();
   };
@@ -683,7 +689,10 @@
           <h1>Tour planen</h1>
           <p class="muted">Wähle in Ruhe Tag, Ort und Art – danach kannst du jederzeit feinjustieren.</p>
         </div>
-        <button type="button" class="plan-skip" id="skipToList">Alle zeigen ${AP.ic('next', 14)}</button>
+        <div class="row" style="gap:6px;flex-wrap:wrap;justify-content:flex-end">
+          ${X.hasAnyFilter() ? `<button type="button" class="plan-skip" id="planResetAll" title="Alle Filter zurücksetzen">${AP.ic('reset', 14)} Reset</button>` : ''}
+          <button type="button" class="plan-skip" id="skipToList">Alle zeigen ${AP.ic('next', 14)}</button>
+        </div>
       </div>
       <div id="whLead" hidden></div>
       <div id="whNext"></div>
@@ -949,6 +958,7 @@
     };
     AP.$('#goResults', el).onclick = goNow;
     const skBtn = AP.$('#skipToList', el); if (skBtn) skBtn.onclick = goNow;
+    const prBtn = AP.$('#planResetAll', el); if (prBtn) prBtn.onclick = () => { AP.haptic(6); X.resetAll(); AP.toast('Alle Filter zurückgesetzt'); X.render(el); };
     AP.$('#dzAiForm', el).onsubmit = (e) => { e.preventDefault(); const q = AP.$('#dzAiIn', el).value.trim(); AP.ai.open(q || undefined); };
   }
 
@@ -1322,25 +1332,26 @@
       chSet.has('water') && ['ch:water', 'See & Wasser', 'drop'],
       chSet.has('hut') && ['ch:hut', 'Einkehr', 'hut']
     ].filter(Boolean);
+    const anyFlt = X.hasAnyFilter();
     return `
       <div class="flt-bar-wrap">
         <div class="qf-strip" id="quickFilters" role="toolbar" aria-label="Feinjustierung">
           <button type="button" class="qf-chip qf-toggle ${st.fltOpen ? 'open' : ''} ${nFlt ? 'has-flt' : ''}" id="btnDetailFlt" aria-expanded="${!!st.fltOpen}">
             ${AP.ic('sliders', 15)}<span>Feinfilter</span>${nFlt ? `<i class="qf-badge num">${nFlt}</i>` : ''}
           </button>
+          ${anyFlt ? `<button type="button" class="qf-chip qf-reset" id="qfReset" title="Alle Filter zurücksetzen und alle Touren zeigen">${AP.ic('reset', 14)}<span>Alle zeigen</span></button>` : ''}
           ${qChip('tr:oev', 'Mit ÖV', 'train', oevOn)}
           ${qChip('cl:1000plus', "1'000+ Hm", 'up', st.climb === '1000plus' || st.climb === '1500plus' || st.climb === '2000')}
           ${qChip('rt:loop', 'Rundtour', 'route', st.rt === 'loop')}
           ${qChip('sac:T12', sacPfx + '1–2 Leicht', 'check', st.sac === 'T12')}
           ${extraAct.map(([k, l, ic]) => qChip(k, l, ic, true)).join('')}
-          ${nFlt ? `<button type="button" class="qf-chip qf-reset" id="qfReset" title="Alle Filter zurücksetzen">${AP.ic('reset', 14)}<span>Reset</span></button>` : ''}
         </div>
         ${oevSubHtml}
         <section class="dfp-card ${st.fltOpen ? '' : 'hidden'}" id="detailFilterPanel" aria-label="Detail-Filter">
           <div class="dfp-head">
             <b>Filter verfeinern</b>
             <div class="row" style="gap:6px">
-              ${nFlt ? `<button type="button" class="dfp-rst-link" id="dfpResetTop">${AP.ic('reset', 14)} Zurücksetzen</button>` : ''}
+              ${anyFlt ? `<button type="button" class="dfp-rst-link" id="dfpResetTop">${AP.ic('reset', 14)} Alle zurücksetzen</button>` : ''}
               <button type="button" class="icon-btn sm" id="dfpCloseTop" aria-label="Filter schliessen">${AP.ic('close', 16)}</button>
             </div>
           </div>
@@ -1450,7 +1461,7 @@
     const dc2 = AP.$('#dfpDone', el); if (dc2) dc2.onclick = closePnl;
     ['#qfReset', '#dfpResetTop', '#dfpReset'].forEach((sel) => {
       const b = AP.$(sel, el);
-      if (b) b.onclick = () => { AP.haptic(6); X.resetFilters(); triggerUpdate(); };
+      if (b) b.onclick = () => { AP.haptic(6); X.resetAll(); AP.toast('Alle Filter zurückgesetzt'); triggerUpdate(); };
     });
     AP.$$('[data-qf]', el).forEach((b) => (b.onclick = () => {
       AP.haptic(5);
@@ -1962,8 +1973,9 @@
     const nFlt = X.activeFilterCount();
     const dfpCnt = AP.$('#dfpLiveCount', el);
     if (dfpCnt) dfpCnt.textContent = nTxt();
-    head.innerHTML = results.length || nFlt ? `<div class="rh-count"><b>${nTxt()}${st.area ? ' hier' : ''}</b>${nFlt ? `<button type="button" class="res-rst-btn" id="resReset" title="Alle Filter zurücksetzen">${AP.ic('reset', 13)}<span>Reset</span></button>` : ''}</div><div class="row" style="gap:6px"><button type="button" class="map-peek-pill" id="dzMapPeek">${AP.ic('map', 16)} Karte</button><button type="button" class="sort-btn" id="dzSort" title="Reihenfolge ändern">${st.sort === 'travel' ? 'Nächste zuerst' : 'Beste zuerst'} ${AP.ic('swap', 13)}</button></div>` : '';
-    const rr = AP.$('#resReset', head); if (rr) rr.onclick = () => { AP.haptic(6); X.resetFilters(); X.render(el); };
+    const anyFlt2 = X.hasAnyFilter();
+    head.innerHTML = results.length || anyFlt2 ? `<div class="rh-count"><b>${nTxt()}${st.area ? ' hier' : ''}</b>${anyFlt2 ? `<button type="button" class="res-rst-btn" id="resReset" title="Alle Filter zurücksetzen">${AP.ic('reset', 13)}<span>Reset</span></button>` : ''}</div><div class="row" style="gap:6px"><button type="button" class="map-peek-pill" id="dzMapPeek">${AP.ic('map', 16)} Karte</button><button type="button" class="sort-btn" id="dzSort" title="Reihenfolge ändern">${st.sort === 'travel' ? 'Nächste zuerst' : 'Beste zuerst'} ${AP.ic('swap', 13)}</button></div>` : '';
+    const rr = AP.$('#resReset', head); if (rr) rr.onclick = () => { AP.haptic(6); X.resetAll(); AP.toast('Alle Filter zurückgesetzt'); X.render(el); };
     const so = AP.$('#dzSort', head); if (so) so.onclick = () => {
       AP.haptic(5);
       st.sort = st.sort === 'travel' ? 'best' : 'travel'; save();
