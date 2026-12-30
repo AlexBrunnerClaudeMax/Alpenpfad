@@ -809,7 +809,10 @@
       if (!t) return;
       const box = document.createElement('div');
       box.className = 'tour-tip' + (btn ? ' tt-btn' : '');
-      box.innerHTML = `<b>${AP.esc(t.name || t.t || '')}</b><span><i style="background:${tf.properties.color}"></i>${AP.esc(AP.data.grade(t).word)} · ${AP.fmtKm(t.km)} · ${AP.fmtMin(AP.data.time(t))}${t.up ? ` · ↑ ${AP.fmtNum(t.up)} m` : ''}</span>${btn ? '<button type="button" class="tt-open">Tour öffnen ›</button>' : ''}`;
+      const shapeLbl = t.winter
+        ? ({ skitour: 'Skitour', snowshoe: 'Schneeschuh', winterhike: 'Winterwandern' }[t.kind] || 'Wintertour') + (t.loop ? ' · Rundtour' : t.back || t.retour ? ' · Hin & zurück' : ' · A → B')
+        : (t.loop ? 'Rundtour' : t.back || t.retour ? 'Hin & zurück' : 'A → B');
+      box.innerHTML = `<b>${AP.esc(t.name || t.t || '')}</b><span><i style="background:${tf.properties.color}"></i>${AP.esc(shapeLbl)} · ${AP.fmtKm(t.km)} · ${AP.fmtMin(AP.data.time(t))}${t.up ? ` · ↑ ${AP.fmtNum(t.up)} m` : ''}</span>${btn ? '<button type="button" class="tt-open">Tour öffnen ›</button>' : ''}`;
       if (btn) box.onclick = (ev) => { ev.stopPropagation(); hovOff(); AP.emit('tour:tap', t.key); };
       tip = new maplibregl.Popup({ closeButton: false, closeOnClick: false, offset: 14, className: 'tour-tip-pop', maxWidth: '280px' }).setLngLat(ll).setDOMContent(box).addTo(map);
     };
@@ -945,13 +948,35 @@
   });
 
   // ---------- Touren ----------
-  // 3.89: Klare, helle Tourfarben, die sich sowohl auf dunklem Orthofoto als auch auf Landeskarte sofort abheben
-  const TOUR_COL = ['#06B6D4', '#06B6D4', '#3B82F6', '#F59E0B', '#EC4899'];
-  const TOUR_DARK = ['#0E5E73', '#0E5E73', '#1D4ED8', '#B45309', '#9D174D'];
+  // 4.10: Klare Typ-Farben, damit man auf einen Blick sieht, was welche Route ist:
+  // Winter: Violett = Schneeschuh, Pink = Winterwandern, Blau = Skitour, Grün = Schneefrei
+  // Sommer: Grün = Rundtour, Blau = A nach B (Streckentour), Orange = Hin & zurück
+  const TOUR_COL = ['#059669', '#059669', '#2563EB', '#D97706', '#DC2626'];
+  const TOUR_DARK = ['#047857', '#047857', '#1D4ED8', '#B45309', '#991B1B'];
   M.TOUR_COL = TOUR_COL;
+  M.tourColor = (t) => {
+    if (!t) return ['#2563EB', '#1D4ED8'];
+    if (t.winter || t.kind === 'skitour' || t.kind === 'snowshoe' || t.kind === 'winterhike') {
+      if (t.kind === 'skitour' || t.l === 'sk') return ['#0284C7', '#0369A1'];
+      if (t.kind === 'snowshoe' || t.l === 'sn' || t.l === 'sx') return ['#7C3AED', '#5B21B6'];
+      if (t.kind === 'winterhike' || t.l === 'ww') return ['#DB2777', '#9D174D'];
+      return ['#059669', '#047857'];
+    }
+    if (t.loop) return ['#059669', '#047857'];
+    if (t.back || t.retour) return ['#D97706', '#B45309'];
+    return ['#2563EB', '#1D4ED8'];
+  };
   let tourTok = 0;
-  const tourFc = (tours) => fc(tours.map((t, i) => ({ type: 'Feature', id: i + 1, geometry: { type: 'LineString', coordinates: AP.data.fineNow?.(t) || t.g }, properties: { key: t.key, color: TOUR_COL[t.effort] || TOUR_COL[1], dark: TOUR_DARK[t.effort] || TOUR_DARK[1], name: t.name || t.t || '', rank: t.pop ? 0 : i } })));
-  const lblFc = (tours) => fc(tours.map((t, i) => { const g = AP.data.fineNow?.(t) || t.g; const c = g?.length > 1 ? AP.data.along(g, t.loop || t.retour ? 0.42 : 0.5) : t.s; return c ? { type: 'Feature', geometry: { type: 'Point', coordinates: c }, properties: { key: t.key, dark: TOUR_DARK[t.effort] || TOUR_DARK[1], name: t.name || t.t || '', rank: t.pop ? 0 : i } } : null; }).filter(Boolean));
+  const tourFc = (tours) => fc(tours.map((t, i) => {
+    const [col, dk] = M.tourColor(t);
+    return { type: 'Feature', id: i + 1, geometry: { type: 'LineString', coordinates: AP.data.fineNow?.(t) || t.g }, properties: { key: t.key, color: col, dark: dk, name: t.name || t.t || '', rank: t.pop ? 0 : i } };
+  }));
+  const lblFc = (tours) => fc(tours.map((t, i) => {
+    const g = AP.data.fineNow?.(t) || t.g;
+    const c = g?.length > 1 ? AP.data.along(g, t.loop || t.retour ? 0.42 : 0.5) : t.s;
+    const [, dk] = M.tourColor(t);
+    return c ? { type: 'Feature', geometry: { type: 'Point', coordinates: c }, properties: { key: t.key, dark: dk, name: t.name || t.t || '', rank: t.pop ? 0 : i } } : null;
+  }).filter(Boolean));
   const setTours = (tours) => { M.setData('tours', tourFc(tours)); M.setData('tourlbl', lblFc(tours)); };
   M.toursShown = [];
   M.showTours = (tours, { numbered = [] } = {}) => M.whenReady(() => {

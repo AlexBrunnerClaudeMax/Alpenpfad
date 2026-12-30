@@ -223,17 +223,17 @@
   const charOk = (t) => !Array.isArray(st.chars) || !st.chars.length || st.chars.every((c) => charHas(t, c));
   const MAX_RIDE = [['any', 'Egal'], ['30', 'bis 30 min'], ['45', 'bis 45 min'], ['60', 'bis 1 h'], ['90', 'bis 1.5 h'], ['120', 'bis 2 h']];
   const RIDE_RAD = { 30: 30, 45: 50, 60: 50, 90: 80, 120: 150 };
-  const BUDGET = [['any', 'Egal'], ['cheap', 'Günstig (bis CHF 20)'], ['mid', 'Bis CHF 40'], ['ga', 'Mit GA gratis']];
+  const BUDGET = [['any', 'Egal'], ['cheap', 'Günstig (bis CHF 20 Hin & zurück)'], ['mid', 'Bis CHF 40 Hin & zurück'], ['ga', 'Mit GA gratis']];
   const MODE_FLT = [['any', 'ÖV & Auto'], ['oev', 'Nur ÖV'], ['auto', 'Nur Auto']];
   const estCostChf = (t) => {
     const o = AP.home();
     const hasLift = !!(AP.data.lift(t) || AP.data.lift(t, true) || trHas(t, 'cable'));
-    const km = o && t.s ? AP.dist(o.ll, t.s) / 1000 : 35;
+    const km = o && t.s ? AP.dist(o.ll, t.s) / 1000 : 20;
     const abo = AP.cost?.abo?.() || 'halb';
-    const liftChf = hasLift ? (abo === 'ga' ? 18 : abo === 'halb' ? 24 : 44) : 0;
-    if (X.mode() === 'auto') return Math.round(km * 1.25 * 0.24 * 2) + liftChf;
+    const liftChf = hasLift ? (abo === 'ga' ? 16 : abo === 'halb' ? 22 : 40) : 0;
+    if (X.mode() === 'auto') return Math.round(km * 1.2 * 0.22 * 2) + liftChf;
     if (abo === 'ga') return liftChf;
-    return Math.round(km * (abo === 'halb' ? 0.34 : 0.68)) + liftChf;
+    return Math.round(km * (abo === 'halb' ? 0.30 : 0.60)) + liftChf;
   };
   const rideOk = (t) => {
     const lim = +(st.maxRide || 0);
@@ -248,13 +248,13 @@
     if (st.maxChf !== '' && st.maxChf != null && Number.isFinite(+st.maxChf)) {
       const cap = +st.maxChf;
       if (cap <= 0) { if (!X.oevOk(t) || hasLift) return false; }
-      else if (estCostChf(t) > cap) return false;
+      else if (estCostChf(t) > Math.round(cap * 1.15)) return false;
     }
     const b = st.budget || 'any';
     if (b === 'any') return true;
     if (b === 'ga') return X.oevOk(t) && !hasLift;
-    if (b === 'cheap') return estCostChf(t) <= 22 && !hasLift;
-    if (b === 'mid') return estCostChf(t) <= 42;
+    if (b === 'cheap') return estCostChf(t) <= 24 && !hasLift;
+    if (b === 'mid') return estCostChf(t) <= 46;
     return true;
   };
   const syncRadiusFromRide = (lim) => {
@@ -676,10 +676,10 @@
           </div>
         </div>
         <div class="oev-sub-row">
-          <span class="oev-sub-lbl">${AP.ic('star', 13)}<span>Max. CHF</span></span>
+          <span class="oev-sub-lbl">${AP.ic('star', 13)}<span>Hin &amp; zurück</span></span>
           <div class="oev-sub-pills">
-            <label class="oev-in-box"><span>CHF</span><input id="suOevChf" type="number" inputmode="numeric" min="0" max="200" step="5" placeholder="max." value="${curChf}" /></label>
-            ${[['', 'Egal'], ['0', 'GA gratis'], ['15', '≤ 15.–'], ['25', '≤ 25.–'], ['40', '≤ 40.–']].map(([v, l]) => `<button type="button" class="oev-sp ${curChf === v && (v !== '' || st.budget === 'any') ? 'on' : ''}" data-su-chf="${v}">${l}</button>`).join('')}
+            ${[['', 'Egal'], ['0', 'GA gratis'], ['15', '≤ 15.–'], ['25', '≤ 25.–'], ['40', '≤ 40.–'], ['60', '≤ 60.–']].map(([v, l]) => `<button type="button" class="oev-sp ${curChf === v && (v !== '' || st.budget === 'any') ? 'on' : ''}" data-su-chf="${v}">${l}</button>`).join('')}
+            <label class="oev-in-box oev-custom" title="Geschätztes ÖV-Budget Hin- und Rückfahrt in CHF"><input id="suOevChf" type="number" inputmode="numeric" min="0" max="200" step="5" placeholder="…" value="${['', '0', '15', '25', '40', '60'].includes(curChf) ? '' : curChf}" /><span>CHF</span></label>
           </div>
         </div>
       </div>` : '';
@@ -1012,8 +1012,8 @@
     const near = !o.allCh, loc = near || !!o.reg;
     AP.map.showTours([]);
     AP.map.showHuts?.([]);
-    // Schöne Orte NUR hier auf der Karte anzeigen
-    AP.map.showSights(filteredSights.slice(0, 40));
+    // Schöne Orte breit verteilt auf der Karte anzeigen (wie bei den Touren)
+    AP.map.showSights(filteredSights.slice(0, 120));
     flyAreaOnce(o);
     if (hdr) hdr.innerHTML = `<b>${filteredSights.length === 1 ? '1 Ausflugsziel' : filteredSights.length + ' Ausflugsziele'}</b><span class="muted">${o.reg ? AP.esc(o.name) : RAD() >= 999 ? 'ganze Schweiz' : 'Umkreis ' + st.radius + ' km'}</span>`;
     box.innerHTML = `
@@ -1141,8 +1141,8 @@
     if (hdr) hdr.innerHTML = `<b>${counts.huts.length === 1 ? '1 Hütte' : AP.fmtNum(counts.huts.length) + ' Hütten'}</b><button type="button" class="chip sm" id="hubCams">${AP.ic('camera', 16)} Webcams</button>`;
     AP.map.showTours([]);
     AP.map.showSights([]);
-    const huts = counts.huts.slice(0, 30);
-    AP.map.showHuts?.(huts);
+    const huts = counts.huts.slice(0, 60);
+    AP.map.showHuts?.(counts.huts.slice(0, 120));
     if (huts.length) AP.map.fit(huts.slice(0, o.allCh ? 30 : 12).map((h) => [h[2], h[1]]).concat(o.allCh ? [] : [o.ll]));
     else flyAreaOnce(o);
     box.innerHTML = `
@@ -1309,11 +1309,11 @@
             </div>
           </div>
           <div class="oev-sub-row">
-            <span class="oev-sub-lbl">${AP.ic('star', 13)}<span>Kosten</span></span>
+            <span class="oev-sub-lbl">${AP.ic('star', 13)}<span>Hin &amp; zurück</span></span>
             <div class="oev-sub-pills">
               ${[['', 'Egal'], ['0', 'GA gratis'], ['15', '≤ 15.–'], ['25', '≤ 25.–'], ['40', '≤ 40.–'], ['60', '≤ 60.–']].map(([v, l]) => `<button type="button" class="oev-sp ${curChf === v && (v !== '' || st.budget === 'any') ? 'on' : ''}" data-oev-chf="${v}">${l}</button>`).join('')}
-              <label class="oev-in-box oev-custom" title="Eigenes Budget in CHF retour">
-                <input id="oevChfIn" type="number" inputmode="numeric" min="0" max="200" step="5" placeholder="…" value="${['', '0', '15', '25', '40', '60'].includes(curChf) ? '' : curChf}" aria-label="Eigenes Budget in Franken retour" />
+              <label class="oev-in-box oev-custom" title="Geschätztes Budget für Hin- und Rückfahrt (CHF)">
+                <input id="oevChfIn" type="number" inputmode="numeric" min="0" max="200" step="5" placeholder="…" value="${['', '0', '15', '25', '40', '60'].includes(curChf) ? '' : curChf}" aria-label="Eigenes Budget für Hin- und Rückfahrt in Franken" />
                 <span>CHF</span>
               </label>
             </div>
@@ -2081,9 +2081,26 @@
     photoIo?.disconnect();
     photoIo = new IntersectionObserver((es) => { es.forEach((e) => { if (e.isIntersecting) { photoIo.unobserve(e.target); loadTourPhoto(e.target); } }); }, { root: AP.$('#panelScroll'), rootMargin: '400px' });
     tCovs.forEach((c, i) => (i < 4 ? loadTourPhoto(c) : photoIo.observe(c)));
-    // Auf der Karte liegen genau die Top-24 Touren der Liste (sauber, ohne Linien-Salat), mit gleicher Nummer
+    // 4.10: Auf der Karte nicht nur die oberen 24 zeigen, sondern bis zu 240 räumlich verteilte passende Touren (plus die Top-24 nummeriert)
     const key = AP.map.hlKey;
-    function drawMap() { const top = results.slice(0, 24).map((r) => r.t); AP.map.showTours(top, { numbered: top }); }
+    function drawMap() {
+      const top = results.slice(0, 24).map((r) => r.t);
+      const shown = top.slice();
+      const seenK = new Set(top.map((t) => t.key));
+      const cells = new Map();
+      for (const r of results.slice(24)) {
+        if (shown.length >= 240) break;
+        const t = r.t;
+        if (!t?.s || seenK.has(t.key)) continue;
+        const ck = `${Math.floor(t.s[0] * 14)},${Math.floor(t.s[1] * 14)}`;
+        const cnt = cells.get(ck) || 0;
+        if (cnt >= 3) continue;
+        cells.set(ck, cnt + 1);
+        seenK.add(t.key);
+        shown.push(t);
+      }
+      AP.map.showTours(shown, { numbered: top });
+    }
     drawMap();
     AP.map.hlKey = null;
     syncMap(list, key);

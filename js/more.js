@@ -4,18 +4,30 @@
   const AP = window.AP;
   const MO = (AP.more = {});
 
-  // 3.64: Legende nur für das, was gerade eingeschaltet ist
+  // 4.10: Klare Legende für Wege, Touren-Farben (Rundtour / A-nach-B / Schneeschuh / Skitour) und schneefreie Talwege
   MO.legendNow = () => {
     const M = AP.map, winter = AP.settings.season === 'winter', ov = M.overlays, lk = M.base === 'map';
     const ln = (c, t, dash) => `<span><i style="border-top-color:${c}${dash ? ';border-top-style:dashed' : ''}"></i>${t}</span>`, dot = (c, t) => `<span><b class="lg-dot" style="background:${c}"></b>${t}</span>`;
-    const lines = [], dots = [];
-    if (ov.trails) lines.push(...(winter ? [ln('#D9468F', 'Winterwanderweg'), ln('#7C3AED', 'Schneeschuhroute', 1)] : ['<span><i class="tl-h"></i>Wanderweg (T1)</span>', '<span><i class="tl-m"></i>Bergweg (T2–T3)</span>', '<span><i class="tl-a"></i>Alpinweg (T4–T6)</span>']));
-    if (M.showAll) { const c = M.TOUR_COL || []; lines.push(ln(c[1], 'Tour leicht'), ln(c[2], 'Tour mittel'), ln(c[3], 'Tour anstrengend'), ln(c[4], 'Tour sehr anstrengend')); }
+    const lines = [], tourLines = [], dots = [];
+    if (ov.trails) {
+      if (winter) lines.push(ln('#DB2777', 'Winterwanderweg (präpariert)'), ln('#7C3AED', 'Schneeschuhroute', 1), ln('#0284C7', 'Skitour'));
+      else lines.push('<span><i class="tl-h"></i>Wanderweg (T1 · durchgezogen)</span>', '<span><i class="tl-m"></i>Bergweg (T2–T3 · gestrichelt)</span>', '<span><i class="tl-a"></i>Alpinweg (T4–T6 · gepunktet)</span>');
+    }
+    if (winter && ov.summerTrails === true) {
+      lines.push('<span><i class="tl-h"></i>Tal-Wanderweg (gelb durchgezogen: oft schneefrei)</span>', '<span><i class="tl-m"></i>Bergweg (rot gestrichelt: im Winter oft verschneit)</span>');
+    }
+    if (M.showAll || M.toursShown?.length) {
+      if (winter) tourLines.push(ln('#7C3AED', 'Schneeschuh-Tour'), ln('#DB2777', 'Winterwandern'), ln('#0284C7', 'Skitour'), ln('#059669', 'Schneefrei wandern'));
+      else tourLines.push(ln('#059669', 'Rundtour'), ln('#2563EB', 'A nach B (Streckentour)'), ln('#D97706', 'Hin & zurück'));
+    }
     if (ov.oev !== false) dots.push(dot('#C8102E', 'Bahn'), dot('#7C3AED', 'Bergbahn'), dot('#2563EB', 'Bus'));
     if (!lk) dots.push(dot('#B45309', 'Hütte'), dot('#334155', 'Gipfel'));
     if (AP.webcams?.on) dots.push(dot('#7C3AED', 'Webcam'));
     if (AP.snow?.on) dots.push(dot('#2563EB', 'Schneehöhe'));
-    return (lines.length ? `<div class="tleg">${lines.join('')}</div>` : '') + (dots.length ? `<div class="tleg"${lines.length ? ' style="margin-top:8px"' : ''}>${dots.join('')}</div>` : '') || '<p class="muted" style="margin:0">Schalte oben eine Ebene ein, dann erscheint hier die Erklärung dazu.</p>';
+    return (tourLines.length ? `<div class="muted" style="font-size:11.5px;font-weight:700;margin-bottom:4px">Touren-Farben</div><div class="tleg">${tourLines.join('')}</div>` : '')
+      + (lines.length ? `<div class="muted" style="font-size:11.5px;font-weight:700;margin:${tourLines.length ? '8px' : '0'} 0 4px">Wege auf der Karte</div><div class="tleg">${lines.join('')}</div>` : '')
+      + (dots.length ? `<div class="tleg" style="margin-top:8px">${dots.join('')}</div>` : '')
+      || '<p class="muted" style="margin:0">Schalte oben eine Ebene ein, dann erscheint hier die Erklärung dazu.</p>';
   };
 
   // ---------- Karten-Ebenen ----------
@@ -24,8 +36,8 @@
   const layers = () => {
     const winter = AP.settings.season === 'winter', V = AP.map.overlays;
     return {
-      trails: [winter ? 'snowshoe' : 'walk', winter ? 'Winter\u00ADwege' : 'Wander\u00ADwege', winter ? 'Auch für Schneeschuhe' : 'Gelb, rot und blau', () => !!V.trails, over('trails')],
-      summerTrails: ['walk', 'Wander\u00ADwege', 'Schneefreie Wege im Tal', () => V.summerTrails === true, over('summerTrails')],
+      trails: [winter ? 'snowshoe' : 'walk', winter ? 'Winter\u00ADwege' : 'Wander\u00ADwege', winter ? 'Winterwandern, Schneeschuh & Ski' : 'Gelb, rot und blau', () => !!V.trails, over('trails')],
+      summerTrails: ['walk', 'Wander\u00ADwege', 'Gelb durchgezogen = oft schneefrei', () => V.summerTrails === true, over('summerTrails')],
       oev: ['train', 'Bahn und Bus', 'Haltestellen', () => V.oev !== false, over('oev')],
       ski: ['ski', 'Ski\u00ADgebiete', 'Lage und Grösse', () => V.ski === true, over('ski')],
       slf: ['avalanche', 'Lawinen', 'Bulletin des SLF', () => !!AP.avalanche.mapOn, (v) => AP.avalanche.toggleMap(v)],
@@ -109,7 +121,7 @@
       inView.sort((x, y) => AP.dist(c, x.s) - AP.dist(c, y.s));
       const top = inView.slice(0, 40);
       box.innerHTML = `<div class="label" style="margin-top:14px;display:flex;align-items:center;gap:6px">Touren hier${AP.where.has(AP.trip.get().iso) ? `, Wetter ${AP.trip.when(AP.trip.get().iso)}` : ''} <span class="muted" style="font-weight:600">${inView.length > 40 ? '40 von ' + AP.fmtNum(inView.length) : inView.length}</span></div>
-        ${top.length ? `<div class="tl-list">${top.map((t) => `<button type="button" class="tl-row" data-k="${AP.esc(t.key)}"><i style="background:${TCOL[t.effort] || '#0891B2'}"></i><span class="grow"><b>${AP.esc(t.name || t.t || '')}</b><small>${AP.fmtMin(AP.data.time(t))} · ${AP.data.grade(t).word} · ${AP.fmtKm(t.km)}${t.loop ? ' · Rundtour' : ''}</small></span>${AP.trip.wxFor(t)}${AP.ic('next', 15)}</button>`).join('')}</div>` : `<p class="muted" style="margin:4px 2px 0;font-size:13px">Hier keine Touren. Verschiebe oder zoome die Karte.</p>`}`;
+        ${top.length ? `<div class="tl-list">${top.map((t) => `<button type="button" class="tl-row" data-k="${AP.esc(t.key)}"><i style="background:${M.tourColor ? M.tourColor(t)[0] : (TCOL[t.effort] || '#0891B2')}"></i><span class="grow"><b>${AP.esc(t.name || t.t || '')}</b><small>${AP.fmtMin(AP.data.time(t))} · ${AP.data.grade(t).word} · ${AP.fmtKm(t.km)}${t.loop ? ' · Rundtour' : t.back ? ' · Hin & zurück' : ' · A → B'}</small></span>${AP.trip.wxFor(t)}${AP.ic('next', 15)}</button>`).join('')}</div>` : `<p class="muted" style="margin:4px 2px 0;font-size:13px">Hier keine Touren. Verschiebe oder zoome die Karte.</p>`}`;
       AP.$$('.tl-row', box).forEach((r) => {
         r.onmouseenter = () => M.tourFocus?.(r.dataset.k);
         r.onmouseleave = () => M.tourHoverOff?.();
@@ -123,7 +135,7 @@
     M.gl?.on('moveend', tlLater);
     if (!MO._hlBound) { MO._hlBound = true; AP.on('tour:hl', (k) => { document.querySelectorAll('#mvTourList .tl-row').forEach((r) => r.classList.toggle('hl', r.dataset.k === k)); }); }
     MO._tlOff = () => { M.gl?.off('moveend', tlLater); };
-    const showTours = async () => { await AP.data.ready; if (AP.app.view !== 'map') return; M.showTours(M.showAll ? AP.data.tours.filter((x) => x.winter === winter) : []); setTimeout(tourList, 400); if (M.showAll) AP.where.load().then(tourList).catch(() => {}); };
+    const showTours = async () => { await AP.data.ready; if (winter && M.showAll) await AP.data.load('ski').catch(() => {}); if (AP.app.view !== 'map') return; M.showTours(M.showAll ? AP.data.tours.filter((x) => x.winter === winter) : []); setTimeout(tourList, 400); if (M.showAll) AP.where.load().then(tourList).catch(() => {}); };
     AP.$('#mvToMap', el).onclick = () => {
       if (!AP.wide()) AP.panel.set('hidden');
       else { document.body.classList.add('map-free'); setTimeout(() => M.gl?.resize?.(), 240); }
