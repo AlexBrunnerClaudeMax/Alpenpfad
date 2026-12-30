@@ -93,12 +93,12 @@
     const top = r.p?.length > 1 ? Math.max(...r.p) : 0, least = (v, m) => (top - m > v + 80 ? Math.round((top - m) / 10) * 10 : v);
     if (top) { r.up = least(r.up, r.p[0]); r.dn = least(r.dn, r.p[r.p.length - 1]); }
     const sac = r.l === 'sk' || r.l === 'sx';
-    const gen = r.l === 'kl' || r.l === 'gp' || r.l === 'ht';
+    const gen = r.l === 'kl' || r.l === 'gp' || r.l === 'ht' || r.l === 'o2' || r.l === 'r2';
     const tt = sac || r.l === 'gw' || gen ? { name: r.t, from: '', to: '' } : parseTitle(r.t);
     const kind = r.l === 'w' || r.l === 'gw' || gen ? 'hike' : r.l === 'ww' ? 'winterhike' : r.l === 'sk' ? 'skitour' : 'snowshoe';
     let scope = '';
     if (r.l === 'w') scope = r.nr <= 7 ? 'National' : r.nr < 100 ? 'Regional' : 'Lokal';
-    const src = r.l === 'gp' ? 'Gipfeltour, Weg nach OpenStreetMap' : r.l === 'ht' ? 'Hüttenwanderung, Weg nach OpenStreetMap' : r.l === 'gw' ? 'Geoweg' : sac ? 'SAC' : gen ? (r.src === 'off' ? 'Beliebter Klassiker, Weg nach SchweizMobil' : 'Beliebter Klassiker, Weg OpenStreetMap') : 'SchweizMobil';
+    const src = r.l === 'gp' ? 'Gipfeltour, Weg nach OpenStreetMap' : r.l === 'ht' ? 'Hüttenwanderung, Weg nach OpenStreetMap' : r.l === 'o2' || r.l === 'r2' ? 'Wanderweg, Weg nach OpenStreetMap' : r.l === 'gw' ? 'Geoweg' : sac ? 'SAC' : gen ? (r.src === 'off' ? 'Beliebter Klassiker, Weg nach SchweizMobil' : 'Beliebter Klassiker, Weg OpenStreetMap') : 'SchweizMobil';
     // Anstrengung als Leistungskilometer (km + 1 km je 100 Hm Aufstieg + 1 km je 150 Hm Abstieg)
     const lkm = r.km + r.up / 100 + r.dn / 150;
     const effort = lkm < 10 ? 1 : lkm < 18 ? 2 : lkm < 26 ? 3 : 4;
