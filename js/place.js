@@ -234,7 +234,10 @@
     const hutLink = hutUrl || `https://www.google.com/search?q=${encodeURIComponent(name + ' Öffnungszeiten')}`;
     el.dataset.name = name;
     el.innerHTML = `
-      <button class="back" data-back>${AP.ic('back', 18)} Zurück</button>
+      <div class="row" style="justify-content:space-between;align-items:center;gap:8px">
+        <button class="back" data-back style="margin:0">${AP.ic('back', 18)} Zurück</button>
+        <button type="button" class="chip sm" id="plZoom">${AP.ic('pin', 14)} Auf Karte zeigen</button>
+      </div>
       <div class="place-head">
         <h1 id="plName">${AP.esc(name || 'Ausgewählter Punkt')}</h1>
         <p class="sub" id="plSub">${AP.esc(typ)}${sight ? ' · ' + AP.esc(sight.region) : ''}</p>
@@ -267,6 +270,8 @@
       <div class="label">Strassenansicht</div><div id="plStreet"><div class="skeleton sk-card" style="height:120px"></div></div>
       <button type="button" class="coords coords-copy" id="plCoords" title="Koordinaten kopieren"></button>`;
     AP.$('[data-back]', el).onclick = () => AP.back();
+    const pz = AP.$('#plZoom', el);
+    if (pz) pz.onclick = () => { AP.haptic(6); P.setPin(ll); if (!AP.wide()) AP.panel.set('peek'); AP.map.flyTo(ll, 13.8, { duration: 750 }); };
     if (ski) {
       AP.$('#plSnow', el).onclick = () => { AP.panel.set('peek'); if (!AP.snow.on) AP.snow.toggle(true); AP.map.flyTo(ll, 10.5); };
       AP.snow?.near(ll, 3, 25).then((ns) => { const b = AP.$('#plSnowNear', el); if (b && ns.length) b.innerHTML = '<small class="muted">Schnee gemessen: ' + ns.map((n) => `<b>${Math.round(n.cm)} cm</b> ${AP.esc(n.name)} (${AP.fmtNum(n.ele)} m)`).join(' · ') + '</small>'; }).catch(() => {});
@@ -356,7 +361,10 @@
     const sameHome = !origin && !!AP.home();
     const kind = p.kind || AP.map.stopKind?.(p.id) || AP.map.guessStop?.(p.name) || 'train';
     el.innerHTML = `
-      <button class="back" data-back>${AP.ic('back', 18)} Zurück</button>
+      <div class="row" style="justify-content:space-between;align-items:center;gap:8px">
+        <button class="back" data-back style="margin:0">${AP.ic('back', 18)} Zurück</button>
+        <button type="button" class="chip sm" id="plZoom">${AP.ic('pin', 14)} Auf Karte zeigen</button>
+      </div>
       <div class="row" style="gap:12px;align-items:center">${AP.map.oevSvg(kind, 40)}<div><h1 style="margin:0">${AP.esc(p.name)}</h1><p class="sub" style="margin:2px 0 0">Haltestelle</p></div></div>
       <div class="actions actions-5" style="margin-top:12px">
         <button data-act="to">${AP.ic('train')}<span>Hierhin</span></button>
@@ -371,6 +379,8 @@
       <div id="stTours"></div>`;
     if (p.ll) fillTours(el, '#stTours', p.ll, p.name, live);
     AP.$('[data-back]', el).onclick = () => AP.back();
+    const pz = AP.$('#plZoom', el);
+    if (pz) pz.onclick = () => { AP.haptic(6); P.setPin(ll); if (!AP.wide()) AP.panel.set('peek'); AP.map.flyTo(ll, 13.8, { duration: 750 }); };
     const showConn = async (from, to, title) => {
       const box = AP.$('#stConn', el);
       if (!box) return;

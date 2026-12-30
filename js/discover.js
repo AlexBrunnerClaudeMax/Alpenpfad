@@ -381,20 +381,22 @@
   /* Abwechslung oben in der Liste: Wer dem Vorherigen gleicht (Art, Ort, Berg), zahlt Punkte. So rückt nichts Schlechtes nach vorn, nur weil es anders ist.
      list ist nach Punkten geordnet. */
   function mix(list) {
-    const winter = AP.settings.season === 'winter', src = list.slice(0, 160), out = [], tops = new Map();
-    const sort = (t) => (winter ? t.kind : t.l === 'kl' || t.l === 'gw' || t.l === 'gp' || t.l === 'ht' ? t.l : (t.max || 0) >= 2100 ? 'hoch' : t.loop ? 'rund' : t.effort <= 1 ? 'leicht' : 'mittel');
+    const winter = AP.settings.season === 'winter', src = list.slice(0, 220), out = [], tops = new Map();
+    const shape = (t) => (t.loop && !t.back ? 'rund' : t.back ? 'back' : 'ab');
+    const sort = (t) => (winter ? t.kind : t.l === 'kl' || t.l === 'gw' ? t.l : (t.tech === 'T4' || t.tech === 'T5' || t.tech === 'T6') ? 'alpin' : (t.max || 0) >= 2100 ? 'hoch' : (t.tg || '').includes('h') ? 'huette' : t.effort <= 1 ? 'leicht' : 'mittel');
     const name = (t) => String(t.name || '').split(/ \(| ab /)[0], topOf = (t) => t.top?.join(',') || '';
     while (src.length && out.length < 80) {
       const last = out.slice(-3).map((r) => r.t); let best = 0, low = Infinity;
       for (let i = 0; i < src.length && src[i].score < low; i++) {
         const t = src[i].t; let s = src[i].score + (tops.get(topOf(t)) > 1 ? 80 : 0);
-        for (const q of last) s += (sort(q) === sort(t) ? 12 : 0) + (q.s && t.s && AP.dist(q.s, t.s) < 3000 ? 45 : 0) + (name(q) === name(t) ? 60 : 0);
+        const sh = shape(t), cat = sort(t);
+        for (const q of last) s += (winter ? (sort(q) === cat ? 12 : 0) + (shape(q) === sh ? 4 : 0) : (shape(q) === sh ? (sh === 'back' ? 24 : 16) : 0) + (sort(q) === cat ? 12 : 0)) + (q.s && t.s && AP.dist(q.s, t.s) < 3000 ? 45 : 0) + (name(q) === name(t) ? 60 : 0);
         if (s < low) { low = s; best = i; }
       }
       const [r] = src.splice(best, 1), k = topOf(r.t); if (k) tops.set(k, (tops.get(k) || 0) + 1);
       out.push(r);
     }
-    return out.concat(src, list.slice(160));
+    return out.concat(src, list.slice(220));
   }
   X.estCar = estCar; X.estOev = estOev; X.oevAll = oevAll; X.kmTo = kmTo;
 
@@ -1006,13 +1008,22 @@
     if (hdr) hdr.innerHTML = `<b>${filteredSights.length === 1 ? '1 Ausflugsziel' : filteredSights.length + ' Ausflugsziele'}</b><span class="muted">${o.reg ? AP.esc(o.name) : RAD() >= 999 ? 'ganze Schweiz' : 'Umkreis ' + st.radius + ' km'}</span>`;
     box.innerHTML = `
       <div class="chips" id="sCatChips" style="margin-bottom:10px">${cats.map(([v, l]) => `<button class="chip sm ${scat === v ? 'on' : ''}" data-sc="${v}">${l}</button>`).join('')}</div>
-      <div id="areaCurated">${filteredSights.length ? filteredSights.slice(0, 30).map((s) => `<button class="tcard vis-card" data-sight="${s.id}">
-          <div class="tc-cover sight-cov" data-sthumb="${s.id}"><span class="tc-diff">${AP.esc(AP.place.CAT[s.cat] || 'Ort')}</span>${near ? `<span class="tc-dist num">${s.d.toFixed(0)} km</span>` : ''}</div>
+      <div id="areaCurated">${filteredSights.length ? filteredSights.slice(0, 30).map((s) => `<div class="tcard vis-card" data-sight="${s.id}" role="button" tabindex="0">
+          <div class="tc-cover sight-cov" data-sthumb="${s.id}"><span class="tc-diff">${AP.esc(AP.place.CAT[s.cat] || 'Ort')}</span>${near ? `<span class="tc-dist num">${s.d.toFixed(0)} km</span>` : ''}<button type="button" class="tc-zoom" data-zoom-sight="${s.id}" title="Auf Karte zeigen" aria-label="Auf Karte zeigen">${AP.ic('pin', 14)}<span>Karte</span></button></div>
           <div class="tc-body"><div class="t-title" style="padding-right:0">${AP.esc(s.name)}</div><div class="t-from">${AP.esc(s.region)}</div><p class="muted" style="margin:6px 0 0;font-size:13px;line-height:1.4">${AP.esc(s.desc)}</p>${o.ll && near ? `<div class="sg-way" data-way="${s.id}"><span>${AP.ic('train', 15)} ca. ${AP.fmtMin(estOev(o, { s: s.ll }))}</span><span>${AP.ic('car', 15)} ${s.up ? 'bis Talstation' : shutS(s) ? 'Strasse gesperrt' : `ca. ${AP.fmtMin(estCar(o, { s: s.ll }))}`}</span></div>` : ''}</div>
-        </button>`).join('') : `<p class="muted">Keine Orte in dieser Kategorie ${o.reg ? 'in diesem Gebiet' : 'im Umkreis'}.</p>`}</div>
+        </div>`).join('') : `<p class="muted">Keine Orte in dieser Kategorie ${o.reg ? 'in diesem Gebiet' : 'im Umkreis'}.</p>`}</div>
       ${loc && scat === 'all' ? `<details class="fold" id="areaMore"><summary>${AP.ic('star', 19)}<span class="grow"><b>Mehr in der Nähe</b><small>Kurze Texte aus Wikipedia</small></span>${AP.ic('next', 18, 'ws-ch')}</summary><div id="areaWiki"></div></details>` : ''}`;
     AP.$$('[data-sc]', box).forEach((b) => (b.onclick = () => { st.sightCat = b.dataset.sc; save(); renderAreaSights(el, o, winter, counts, token); }));
-    AP.$$('[data-sight]', box).forEach((b) => (b.onclick = () => AP.app.go('place', { sight: b.dataset.sight })));
+    AP.$$('[data-zoom-sight]', box).forEach((b) => (b.onclick = (e) => {
+      e.stopPropagation();
+      const s = filteredSights.find((x) => x.id === b.dataset.zoomSight);
+      if (!s) return;
+      AP.haptic(6);
+      AP.map.hlPoint(s.ll);
+      if (!AP.wide()) AP.panel.set('peek');
+      AP.map.flyTo(s.ll, 13.5, { duration: 750 });
+    }));
+    AP.$$('[data-sight]', box).forEach((b) => (b.onclick = () => AP.app.go('place', { sight: b.dataset.sight, noFly: true })));
     { const sl = (c) => filteredSights.find((x) => x.id === c.dataset.sight)?.ll; placeSync(box, '[data-sight]', sl, filteredSights.slice(0, 30).map((x) => x.ll).concat(near ? [o.ll] : [])); }
     // Wegzeiten: Auto für alle in einer Anfrage, ÖV aus dem Fahrplan, sobald eine Karte sichtbar wird
     if (near && o.ll) {
@@ -1084,22 +1095,21 @@
     };
   }
 
-  // 3.55: Orte und Hütten wie Touren: Maus drauf (PC) oder hinscrollen (Handy) = Karte fliegt sanft hin
+  // 3.99: Orte und Hütten wie Touren: ruhige Karte ohne automatisches Reinzoomen (nur hervorheben; Zoomen per Knopf)
   let placeIo = null, placeMoved = false;
   function placeSync(box, sel, llOf, overview, onHl) {
     if (placeIo) placeIo.disconnect();
     const cards = AP.$$(sel, box);
     if (!cards.length || !AP.map.gl || AP.map.noGL) return;
     let leaveT = 0, cur = null;
-    const go = (c, ms) => {
+    const go = (c) => {
       const ll = llOf(c); if (!ll || c === cur) return;
       cur = c;
       cards.forEach((x) => x.classList.toggle('hl', x === c));
       AP.map.hlPoint(ll); if (onHl) onHl(c);
-      AP.map.flyTo(ll, Math.max(12.6, Math.min(14, AP.map.gl.getZoom() + 1.2)), { duration: ms });
     };
-    cards.forEach((c) => (c.onmouseenter = () => { clearTimeout(leaveT); go(c, 650); }));
-    box.onmouseleave = () => { clearTimeout(leaveT); leaveT = setTimeout(() => { cur = null; cards.forEach((x) => x.classList.remove('hl')); AP.map.hlPoint(null); if (onHl) onHl(null); if (overview && overview.length) AP.map.fit(overview, { maxZoom: 12.5, duration: 700 }); }, 140); };
+    cards.forEach((c) => (c.onmouseenter = () => { clearTimeout(leaveT); go(c); }));
+    box.onmouseleave = () => { clearTimeout(leaveT); leaveT = setTimeout(() => { cur = null; cards.forEach((x) => x.classList.remove('hl')); AP.map.hlPoint(null); if (onHl) onHl(null); }, 140); };
     const root = AP.$('#panelScroll');
     if (!AP.wide() && root && 'IntersectionObserver' in window) {
       placeMoved = false;
@@ -1109,7 +1119,7 @@
         es.forEach((e) => seen.set(e.target, e.isIntersecting));
         if (!placeMoved || AP.app.view !== 'discover' || AP.panel.get() === 'full') return;
         const first = cards.find((c) => seen.get(c));
-        if (first) go(first, 700);
+        if (first) go(first);
       }, { root, rootMargin: '-22% 0px -55% 0px' });
       cards.forEach((c) => placeIo.observe(c));
     }
@@ -1129,26 +1139,36 @@
       ${huts.length ? `<p class="muted" style="margin:0 0 10px">${AP.settings.season === 'winter' ? 'Im Winter sind viele geschlossen. Frag vor dem Start nach.' : 'Frag vor dem Start nach, ob offen ist.'}</p>` : ''}
       <div id="hutCards">${huts.length ? huts.map((h, i) => {
         const typ = AP.HUT[h[4]] || AP.HUT[0];
-        return `<button class="tcard vis-card" data-hut="${i}">
+        return `<div class="tcard vis-card" data-hut="${i}" role="button" tabindex="0">
           <div class="tc-cover hut-cov" data-hthumb="${i}">
             <span class="tc-num hut">${i + 1}</span>
             <span class="tc-diff">${AP.esc(typ)}</span>
             ${h[3] ? `<span class="tc-dist num">${AP.fmtNum(h[3])} m</span>` : ''}
+            <button type="button" class="tc-zoom" data-zoom-hut="${i}" title="Auf Karte zeigen" aria-label="Auf Karte zeigen">${AP.ic('pin', 14)}<span>Karte</span></button>
           </div>
           <div class="tc-body">
             <div class="t-title" style="padding-right:0">${AP.esc(h[0])}</div>
             <div class="t-from">${[o.allCh ? '' : `${Math.round(h.d)} km entfernt`, h[5] ? 'mit Webseite' : ''].filter(Boolean).join(' · ')}</div>
           </div>
-        </button>`;
+        </div>`;
       }).join('') : `<p class="muted" style="margin:0">Keine Hütten ${o.reg ? 'in diesem Gebiet' : 'in diesem Umkreis'}.</p>`}</div>`;
     const cb = AP.$('#hubCams', el); if (cb) cb.onclick = () => AP.app.go('webcams', o.allCh && !o.reg ? {} : { ll: o.ll, name: o.name || 'gewähltem Ort' });
     placeSync(AP.$('#hutCards', box) || box, '[data-hut]', (c) => { const h = huts[+c.dataset.hut]; return h && [h[2], h[1]]; }, huts.slice(0, 12).map((h) => [h[2], h[1]]).concat(o.allCh ? [] : [o.ll]), (c) => AP.map.hlHut?.(c ? +c.dataset.hut : -1));
+    AP.$$('[data-zoom-hut]', box).forEach((b) => (b.onclick = (e) => {
+      e.stopPropagation();
+      const idx = +b.dataset.zoomHut, h = huts[idx];
+      if (!h) return;
+      AP.haptic(6);
+      AP.map.hlHut?.(idx);
+      if (!AP.wide()) AP.panel.set('peek');
+      AP.map.flyTo([h[2], h[1]], 13.5, { duration: 750 });
+    }));
     AP.$$('[data-hut]', box).forEach((b) => {
       const idx = +b.dataset.hut, h = huts[idx];
       if (!h) return;
       b.onclick = () => {
         AP.map.hlHut?.(idx);
-        AP.app.go('place', { ll: [h[2], h[1]], name: h[0], ele: h[3] || null, typ: h[4], url: h[5] || '', type: 'hut' });
+        AP.app.go('place', { ll: [h[2], h[1]], name: h[0], ele: h[3] || null, typ: h[4], url: h[5] || '', type: 'hut', noFly: true });
       };
     });
     // Direkte Fotos für alle Hütten-Karten beim Scrollen laden
@@ -1269,23 +1289,23 @@
     const oevSubHtml = oevOn ? `
         <div class="oev-subbar" id="oevSubBar" aria-label="ÖV-Feintuning">
           <div class="oev-sub-row">
-            <span class="oev-sub-lbl">${AP.ic('clock', 13)}<span>Max. Zeit</span></span>
+            <span class="oev-sub-lbl">${AP.ic('clock', 13)}<span>Anreise</span></span>
             <div class="oev-sub-pills">
-              <label class="oev-in-box" title="Eigene Minuten eingeben">
-                <input id="oevMinIn" type="number" inputmode="numeric" min="15" max="240" step="5" placeholder="Min." value="${curMin}" aria-label="Maximale ÖV-Reisezeit in Minuten" />
-                <span>min</span>
+              ${[['any', 'Egal'], ['30', '≤ 30m'], ['45', '≤ 45m'], ['60', '≤ 1 h'], ['90', '≤ 1.5 h'], ['120', '≤ 2 h']].map(([v, l]) => `<button type="button" class="oev-sp ${(st.maxRide || 'any') === v ? 'on' : ''}" data-oev-min="${v}">${l}</button>`).join('')}
+              <label class="oev-in-box oev-custom" title="Eigene Minuten eingeben">
+                <input id="oevMinIn" type="number" inputmode="numeric" min="15" max="240" step="5" placeholder="…" value="${['', 'any', '30', '45', '60', '90', '120'].includes(st.maxRide || 'any') ? '' : curMin}" aria-label="Eigene maximale ÖV-Reisezeit in Minuten" />
+                <span>m</span>
               </label>
-              ${[['any', 'Egal'], ['30', '30m'], ['45', '45m'], ['60', '1 h'], ['90', '1.5 h'], ['120', '2 h']].map(([v, l]) => `<button type="button" class="oev-sp ${(st.maxRide || 'any') === v ? 'on' : ''}" data-oev-min="${v}">${l}</button>`).join('')}
             </div>
           </div>
           <div class="oev-sub-row">
-            <span class="oev-sub-lbl">${AP.ic('star', 13)}<span>Max. CHF</span></span>
+            <span class="oev-sub-lbl">${AP.ic('star', 13)}<span>Kosten</span></span>
             <div class="oev-sub-pills">
-              <label class="oev-in-box" title="Maximale Kosten in CHF retour eingeben">
+              ${[['', 'Egal'], ['0', 'GA gratis'], ['15', '≤ 15.–'], ['25', '≤ 25.–'], ['40', '≤ 40.–'], ['60', '≤ 60.–']].map(([v, l]) => `<button type="button" class="oev-sp ${curChf === v && (v !== '' || st.budget === 'any') ? 'on' : ''}" data-oev-chf="${v}">${l}</button>`).join('')}
+              <label class="oev-in-box oev-custom" title="Eigenes Budget in CHF retour">
+                <input id="oevChfIn" type="number" inputmode="numeric" min="0" max="200" step="5" placeholder="…" value="${['', '0', '15', '25', '40', '60'].includes(curChf) ? '' : curChf}" aria-label="Eigenes Budget in Franken retour" />
                 <span>CHF</span>
-                <input id="oevChfIn" type="number" inputmode="numeric" min="0" max="200" step="5" placeholder="max." value="${curChf}" aria-label="Maximale Kosten in Franken retour" />
               </label>
-              ${[['', 'Egal'], ['0', 'GA gratis'], ['15', '≤ 15.–'], ['25', '≤ 25.–'], ['40', '≤ 40.–']].map(([v, l]) => `<button type="button" class="oev-sp ${curChf === v && (v !== '' || st.budget === 'any') ? 'on' : ''}" data-oev-chf="${v}">${l}</button>`).join('')}
             </div>
           </div>
         </div>` : '';

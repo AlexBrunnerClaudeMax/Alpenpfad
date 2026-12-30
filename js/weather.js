@@ -943,6 +943,21 @@
         pinWxCache.set(spotKey(s), { w, t: Date.now() });
         paintPin(s, w);
       });
-    } catch { if (!pinMap.size && AP.app.view === 'weather' && Date.now() - (W._pinMsg || 0) > 20e3) { W._pinMsg = Date.now(); AP.toast(navigator.onLine === false ? 'Kein Internet: Wetterkarte nicht verfügbar' : 'Wetterkarte gerade nicht erreichbar'); } }
+    } catch {
+      // 3.99 Fallback: falls Open-Meteo kurz limitiert (429), regionale Wetterdaten (AP.where) anzeigen, damit die Wetter-Symbole auf der Karte sichtbar bleiben
+      if (!W.pinsOn || tok !== pinTok) return;
+      let painted = 0;
+      if (AP.where?.get && AP.where?.of) {
+        for (const s of need) {
+          const rid = AP.where.of([s[1], s[2]]), rw = rid && AP.where.day?.(rid, pinDate);
+          if (rw && rw.code != null) {
+            const w = { code: rw.code, tmax: rw.tmax ?? rw.t ?? 0 };
+            paintPin(s, w);
+            painted++;
+          }
+        }
+      }
+      if (!painted && !pinMap.size && AP.app.view === 'weather' && Date.now() - (W._pinMsg || 0) > 20e3) { W._pinMsg = Date.now(); AP.toast(navigator.onLine === false ? 'Kein Internet: Wetterkarte nicht verfügbar' : 'Wetterkarte gerade nicht erreichbar'); }
+    }
   };
 })();
