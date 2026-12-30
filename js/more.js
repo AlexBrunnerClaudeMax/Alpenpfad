@@ -19,7 +19,7 @@
       }
     }
     if (winter && ov.summerTrails === true) {
-      lines.push('<span><i class="tl-h"></i>Wanderweg (durchgezogen = schneefrei)</span>', '<span><i class="tl-m"></i>Bergweg (gestrichelt = mit Schnee)</span>', '<span><i class="tl-a"></i>Alpinweg (gestrichelt = mit Schnee)</span>');
+      lines.push('<span><i class="tl-h"></i>Gelb, Rot, Blau durchgezogen = schneefrei</span>', '<span><i class="tl-a"></i>Gestrichelt = Abschnitt mit Schnee</span>');
     }
     if (M.showAll || M.toursShown?.length) {
       if (winter) tourLines.push(ln('#7C3AED', 'Schneeschuh-Tour'), ln('#DB2777', 'Winterwandern'), ln('#0284C7', 'Skitour'), ln('#059669', 'Schneefrei wandern'));

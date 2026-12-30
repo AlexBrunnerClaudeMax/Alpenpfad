@@ -193,7 +193,7 @@
       { ...base, id: 'vtrail-case', filter: flt(['hiking', 'mountain_hiking', 'alpine_hiking', 'demanding_mountain_hiking', 'demanding_alpine_hiking', 'difficult_alpine_hiking']), paint: { 'line-color': '#FFFFFF', 'line-width': w(2.0, 3.2, 4.6, 7), 'line-opacity': ['interpolate', ['linear'], ['zoom'], 9.5, 0.4, 11, 0.85] } },
       { ...base, id: 'vtrail', filter: flt(['hiking']), paint: { 'line-color': '#EE8A12', 'line-width': w(1, 1.7, 2.5, 4.2), 'line-opacity': op } },
       { ...base, id: 'vtrail-mtn', filter: flt(['mountain_hiking', 'demanding_mountain_hiking']), layout: { ...base.layout, 'line-cap': winter ? 'round' : 'butt' }, paint: { 'line-color': '#E0362C', 'line-width': w(1, 1.7, 2.5, 4.2), 'line-opacity': op, ...(winter ? {} : { 'line-dasharray': [2.4, 1.3] }) } },
-      { ...base, id: 'vtrail-alp', filter: flt(['alpine_hiking', 'demanding_alpine_hiking', 'difficult_alpine_hiking']), layout: { ...base.layout, 'line-cap': 'butt' }, paint: { 'line-color': '#2563EB', 'line-width': w(1, 1.7, 2.5, 4.2), 'line-opacity': op, 'line-dasharray': [1.6, 1.4] } }
+      { ...base, id: 'vtrail-alp', filter: flt(['alpine_hiking', 'demanding_alpine_hiking', 'difficult_alpine_hiking']), layout: { ...base.layout, 'line-cap': winter ? 'round' : 'butt' }, paint: { 'line-color': '#2563EB', 'line-width': w(1, 1.7, 2.5, 4.2), 'line-opacity': op, ...(winter ? {} : { 'line-dasharray': [1.6, 1.4] }) } }
     ];
     let ti = at('l1_road_casing'); if (ti < 0) ti = st.layers.findIndex((l) => l.type === 'symbol');
     st.layers.splice(ti < 0 ? st.layers.length : ti, 0, ...trails);
@@ -267,7 +267,7 @@
               { ...tBase, id: 'vtrail-case', filter: fltImg(['hiking', 'mountain_hiking', 'alpine_hiking', 'demanding_mountain_hiking', 'demanding_alpine_hiking', 'difficult_alpine_hiking']), paint: { 'line-color': 'rgba(15, 23, 42, 0.55)', 'line-width': wImg(2.2, 3.4, 4.6, 6.4), 'line-opacity': ['interpolate', ['linear'], ['zoom'], 10, 0.3, 12, 0.68] } },
               { ...tBase, id: 'vtrail', filter: fltImg(['hiking']), paint: { 'line-color': '#F5A623', 'line-width': wImg(1.1, 1.8, 2.5, 3.8), 'line-opacity': tOp } },
               { ...tBase, id: 'vtrail-mtn', filter: fltImg(['mountain_hiking', 'demanding_mountain_hiking']), layout: { ...tBase.layout, 'line-cap': winter ? 'round' : 'butt' }, paint: { 'line-color': '#EF4444', 'line-width': wImg(1.1, 1.8, 2.5, 3.8), 'line-opacity': tOp, ...(winter ? {} : { 'line-dasharray': [2.4, 1.3] }) } },
-              { ...tBase, id: 'vtrail-alp', filter: fltImg(['alpine_hiking', 'demanding_alpine_hiking', 'difficult_alpine_hiking']), layout: { ...tBase.layout, 'line-cap': 'butt' }, paint: { 'line-color': '#3B82F6', 'line-width': wImg(1.1, 1.8, 2.5, 3.8), 'line-opacity': tOp, 'line-dasharray': [1.6, 1.4] } }
+              { ...tBase, id: 'vtrail-alp', filter: fltImg(['alpine_hiking', 'demanding_alpine_hiking', 'difficult_alpine_hiking']), layout: { ...tBase.layout, 'line-cap': winter ? 'round' : 'butt' }, paint: { 'line-color': '#3B82F6', 'line-width': wImg(1.1, 1.8, 2.5, 3.8), 'line-opacity': tOp, ...(winter ? {} : { 'line-dasharray': [1.6, 1.4] }) } }
             ];
             const symAt = st.layers.findIndex((l) => l.type === 'symbol');
             st.layers.splice(symAt < 0 ? st.layers.length : symAt, 0, ...imgLayers);
@@ -419,6 +419,20 @@
     add({ id: 'me-acc', type: 'fill', source: 'meacc', paint: { 'fill-color': '#2563EB', 'fill-opacity': 0.13 } });
     add({ id: 'me-acc-line', type: 'line', source: 'meacc', paint: { 'line-color': '#2563EB', 'line-opacity': 0.45, 'line-width': 1 } });
     add({ id: 'slf-fill', type: 'fill', source: 'slf', layout: { visibility: avaVis }, paint: { 'fill-color': ['get', 'color'], 'fill-opacity': 0.38 } });
+    if (!map.getSource('vtrail-snow')) map.addSource('vtrail-snow', { type: 'geojson', data: fc([]) });
+    if (!map.getLayer('vtrail-snow-dash')) {
+      const beforeSnow = map.getLayer('tours-casing') ? 'tours-casing' : undefined;
+      map.addLayer({
+        id: 'vtrail-snow-dash', type: 'line', source: 'vtrail-snow', minzoom: 9.5,
+        layout: { visibility: 'none', 'line-cap': 'butt', 'line-join': 'round' },
+        paint: {
+          'line-color': M.kind() === 'img' ? '#0F172A' : '#FFFFFF',
+          'line-width': ['interpolate', ['linear'], ['zoom'], 9.5, 1.3, 12, 2.2, 15, 3.1, 18, 4.9],
+          'line-dasharray': [1.6, 1.8],
+          'line-opacity': ['interpolate', ['linear'], ['zoom'], 9.5, 0.5, 11, 0.96]
+        }
+      }, beforeSnow);
+    }
     add({ id: 'slf-line', type: 'line', source: 'slf', layout: { visibility: avaVis }, paint: { 'line-color': '#fff', 'line-width': 1 } });
     // 3.89: Klare, kontrastreiche Touren-Übersicht auf Orthofoto & Karte
     const hov = ['boolean', ['feature-state', 'hover'], false];
@@ -889,6 +903,9 @@
     const vec = M.kind() === 'vec' || (M.kind() === 'img' && !!map.getLayer('vtrail'));
     vis('ov-trails', (!winter && tr && !vec) || (sumInWin && !vec));
     for (const id of ['vtrail-case', 'vtrail', 'vtrail-mtn', 'vtrail-alp']) vis(id, ((!winter && tr) || sumInWin) && vec);
+    vis('vtrail-snow-dash', sumInWin && vec);
+    if (sumInWin && vec) M.scheduleSnowTrails?.();
+    else M.setData?.('vtrail-snow', fc([]));
     const isSkiRoute = hasActiveRoute && routeTour && routeTour.kind === 'skitour';
     const showW = winter && tr && M.overlays.wtrails !== false;
     const showSn = winter && tr && M.overlays.snowshoe !== false;
@@ -1446,8 +1463,8 @@
         ${ck('wtrails', ov.trails && ov.wtrails !== false, '<i class="ln" style="background:#E044C2"></i>', 'Winterwege präpariert (Hellpink)')}
         ${ck('snowshoe', ov.trails && ov.snowshoe !== false, '<i class="ln" style="background:#8C0A50"></i>', 'Schneeschuhrouten (Dunkelpink/Rot)')}
         ${ck('skitours', ov.trails && ov.skitours !== false, '<i class="ln" style="background:#0033FF"></i>', 'Skitouren (Blau)')}
-        ${ck('summerTrails', ov.summerTrails === true, '<i class="ln" style="background:#EE8A12"></i>', 'Sommer-Wanderwege (durchgezogen = schneefrei)')}
-      </div>${ov.summerTrails === true ? '<div class="leg-row" style="margin-top:5px"><span><i class="ln" style="background:#EE8A12"></i>Gelb durchgezogen</span><span><i class="ln" style="background:#E0362C"></i>Rot durchgezogen</span><span><i class="ln dash" style="background:#2563EB"></i>Blau gestrichelt (Schnee)</span></div>' : ''}</div>`;
+        ${ck('summerTrails', ov.summerTrails === true, '<i class="ln" style="background:#EE8A12"></i>', 'Sommer-Wanderwege (mit Schneegrenze)')}
+      </div>${ov.summerTrails === true ? '<div class="leg-row" style="margin-top:5px"><span><i class="ln" style="background:#EE8A12"></i>Gelb</span><span><i class="ln" style="background:#E0362C"></i>Rot</span><span><i class="ln" style="background:#2563EB"></i>Blau · durchgezogen = schneefrei, gestrichelt = mit Schnee</span></div>' : ''}</div>`;
     }
     if (AP.avalanche?.mapOn) h += AP.avalanche.legendHtml();
     if (M.overlays.slope) h += `<div class="leg-box"><b>Steile Hänge</b><div class="leg-row">${[['#F0E208', '30–35°'], ['#F16D23', '35–40°'], ['#DC045A', '40–45°'], ['#C688B9', '45–50°'], ['#4A4A4A', 'über 50°']].map(([c, t]) => `<span><i style="background:${c}"></i>${t}</span>`).join('')}</div><small>swisstopo, ab Zoom 8 sichtbar. Hangneigung allein sagt nichts über die Lawinengefahr.</small></div>`;
@@ -1488,4 +1505,90 @@
   ['fog', 'snow', 'snow:off'].forEach((ev) => AP.on(ev, () => M.legends()));
 
   M.addHtmlMarker = (el, ll, o) => new maplibregl.Marker({ element: el, ...(o || {}) }).setLngLat(ll).addTo(map);
+
+  // 4.41: Echte Schneegrenze auf Sommer-Wanderwegen im Winter:
+  // Nur Abschnitte mit Schnee (>= 5 cm aus Live-Schneedaten + Höhenmodell) werden gestrichelt, schneefreie Wege bleiben durchgezogen (Gelb, Rot & Blau).
+  let snowTrailT = 0, snowTrailTok = 0, snowTrailBound = false;
+  M.scheduleSnowTrails = () => {
+    clearTimeout(snowTrailT);
+    snowTrailT = setTimeout(() => M.updateSnowTrails(), 260);
+  };
+  M.updateSnowTrails = async () => {
+    if (!map || M.noGL || AP.settings.season !== 'winter') return;
+    if (!map.getLayer('vtrail-snow-dash') || map.getLayoutProperty('vtrail-snow-dash', 'visibility') === 'none') return;
+    if (!snowTrailBound) {
+      snowTrailBound = true;
+      map.on('moveend', () => M.scheduleSnowTrails());
+      map.on('idle', () => { if (AP.settings.season === 'winter' && map.getLayoutProperty('vtrail-snow-dash', 'visibility') !== 'none' && !M._snowTrailHasData) M.scheduleSnowTrails(); });
+    }
+    if (map.getZoom() < 9.5) { M._snowTrailHasData = false; M.setData('vtrail-snow', fc([])); return; }
+    const tok = ++snowTrailTok;
+    try {
+      const SC = AP.snowcover, F = AP.fog;
+      if (!SC?.prepare || !F?.dem) return;
+      if (!SC.grid) await SC.prepare();
+      if (tok !== snowTrailTok || !SC.grid) return;
+      const layers = ['vtrail', 'vtrail-mtn', 'vtrail-alp'].filter((id) => map.getLayer(id) && map.getLayoutProperty(id, 'visibility') !== 'none');
+      if (!layers.length) return;
+      const feats = map.queryRenderedFeatures({ layers });
+      if (!feats.length) { M._snowTrailHasData = false; return; }
+      const Z = 10, nTile = 1 << Z;
+      const toXY = (lon, lat) => {
+        const x = ((lon + 180) / 360) * nTile;
+        const r = (lat * Math.PI) / 180;
+        const y = ((1 - Math.log(Math.tan(r) + 1 / Math.cos(r)) / Math.PI) / 2) * nTile;
+        return [x, y];
+      };
+      const needTiles = new Map();
+      const lines = [];
+      for (const f of feats) {
+        const g = f.geometry;
+        if (!g) continue;
+        const parts = g.type === 'LineString' ? [g.coordinates] : g.type === 'MultiLineString' ? g.coordinates : [];
+        for (const coords of parts) {
+          if (coords.length < 2) continue;
+          lines.push(coords);
+          for (let i = 0; i < coords.length; i += Math.max(1, Math.floor(coords.length / 4))) {
+            const [tx, ty] = toXY(coords[i][0], coords[i][1]);
+            const bx = Math.floor(tx), by = Math.floor(ty), k = `${bx}/${by}`;
+            if (!needTiles.has(k)) needTiles.set(k, [bx, by]);
+          }
+        }
+      }
+      const dems = new Map();
+      await Promise.all([...needTiles.entries()].slice(0, 12).map(async ([k, [bx, by]]) => {
+        const tile = await F.dem(Z, bx, by).catch(() => null);
+        if (tile) dems.set(k, tile);
+      }));
+      if (tok !== snowTrailTok) return;
+      const eleAt = (lon, lat) => {
+        const [tx, ty] = toXY(lon, lat);
+        const bx = Math.floor(tx), by = Math.floor(ty);
+        const t = dems.get(`${bx}/${by}`);
+        if (!t) return null;
+        const sx = Math.max(0, Math.min(t.w - 1, Math.floor((tx - bx) * t.w)));
+        const sy = Math.max(0, Math.min(t.w - 1, Math.floor((ty - by) * t.w)));
+        const p = (sy * t.w + sx) * 4;
+        return t.d[p] * 256 + t.d[p + 1] + t.d[p + 2] / 256 - 32768;
+      };
+      const snowy = [];
+      for (const coords of lines) {
+        let cur = null;
+        for (let i = 0; i < coords.length; i++) {
+          const c = coords[i], h = eleAt(c[0], c[1]);
+          const hasSnow = h != null && (SC.at(c, h)?.cm || 0) >= 5;
+          if (hasSnow) {
+            if (!cur) cur = i > 0 ? [coords[i - 1], c] : [c];
+            else cur.push(c);
+          } else if (cur) {
+            if (cur.length >= 2) snowy.push({ type: 'Feature', geometry: { type: 'LineString', coordinates: cur }, properties: {} });
+            cur = null;
+          }
+        }
+        if (cur && cur.length >= 2) snowy.push({ type: 'Feature', geometry: { type: 'LineString', coordinates: cur }, properties: {} });
+      }
+      M._snowTrailHasData = true;
+      M.setData('vtrail-snow', fc(snowy));
+    } catch {}
+  };
 })();
