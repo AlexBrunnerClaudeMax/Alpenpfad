@@ -36,7 +36,8 @@
   const layers = () => {
     const winter = AP.settings.season === 'winter', V = AP.map.overlays;
     return {
-      trails: [winter ? 'snowshoe' : 'walk', winter ? 'Winter\u00ADwege' : 'Wander\u00ADwege', winter ? 'Winterwandern, Schneeschuh & Ski' : 'Gelb, rot und blau', () => !!V.trails, over('trails')],
+      trails: [winter ? 'snowshoe' : 'walk', winter ? 'Winter\u00ADwege' : 'Wander\u00ADwege', winter ? 'Winterwandern & Schneeschuh' : 'Gelb, rot und blau', () => !!V.trails, over('trails')],
+      skitours: ['peak', 'Skitouren\u00ADrouten', 'Offizielle SAC-Routen auf Karte', () => V.skitours !== false, over('skitours')],
       summerTrails: ['walk', 'Wander\u00ADwege', 'Gelb durchgezogen = oft schneefrei', () => V.summerTrails === true, over('summerTrails')],
       oev: ['train', 'Bahn und Bus', 'Haltestellen', () => V.oev !== false, over('oev')],
       ski: ['ski', 'Ski\u00ADgebiete', 'Lage und Grösse', () => V.ski === true, over('ski')],
@@ -79,8 +80,8 @@
   let moreOpen = false;
   MO.mapView = async (el) => {
     const winter = AP.settings.season === 'winter', M = AP.map;
-    const MAIN = winter ? ['trails', 'summerTrails', 'slf', 'oev'] : ['trails', 'oev', 'radar', 'cams'];
-    const MORE = winter ? [['Wetter', ['snow', 'radar', 'clouds', 'fog']], ['Wintersport & Gelände', ['ski', 'pistes', 'slope', 'wrz']], ['Orte', ['cams']]]
+    const MAIN = winter ? ['trails', 'skitours', 'summerTrails', 'slf'] : ['trails', 'oev', 'radar', 'cams'];
+    const MORE = winter ? [['Wetter', ['snow', 'radar', 'clouds', 'fog']], ['Wintersport & Gelände', ['oev', 'ski', 'pistes', 'slope', 'wrz']], ['Orte', ['cams']]]
       : [['Wetter', ['clouds', 'fog', 'snow']], ['Gelände und Schutz', ['slope', 'wrz']]];
     const bases = [['modern', 'compass', 'Modern', 'Einfach und klar'], ['photo', 'camera', 'Luftbild', 'Foto von oben'], ['map', 'map', 'Landeskarte', 'Wanderkarte']];
     const keptT = AP.app.kept?.t || null;

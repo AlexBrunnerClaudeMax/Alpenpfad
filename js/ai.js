@@ -1837,7 +1837,17 @@
     tourNo = keys.length > 1 ? 1 : 0;
     const txt = String(src || '').replace(/\{\{\s*(tour|ort|fotos|halt|route|notruf|fragen)\s*:((?:\{[^{}]*\}|[^{}])*)\}\}/gi, (m, k, a) => { k = k.toLowerCase(); if (k === 'fragen') { q.push(...a.split('|').map((x) => x.trim()).filter(Boolean)); return ''; } parts.push(cardHtml(k, a)); return `\u0000${parts.length - 1}\u0000`; });
     let html = mdText(txt.replace(/\n{3,}/g, '\n\n').trim()).replace(/(?:<br>)*\u0000(\d+)\u0000(?:<br>)*/g, (m, n) => parts[+n]);
-    if (keys.length > 1) { const mp = toursMapHtml(keys); if (mp) { const at = html.indexOf('<button class="ai-card'); html = at > 0 ? html.slice(0, at) + mp + html.slice(at) : mp + html; } }
+    if (keys.length >= 1) {
+      const mp = toursMapHtml(keys);
+      if (mp) { const at = html.indexOf('<button class="ai-card'); html = at > 0 ? html.slice(0, at) + mp + html.slice(at) : mp + html; }
+      if (last) {
+        const ts = keys.map((k) => AP.data.get?.(k)).filter(Boolean);
+        if (ts.length) {
+          AI.ctx.lastTours = ts;
+          try { AP.map.showTours(ts, { numbered: ts }); } catch {}
+        }
+      }
+    }
     tourNo = 0;
     if (last && q.length) html += `<div class="ai-quick">${q.slice(0, 4).map((x) => `<button class="chip" data-q="${AP.esc(x)}">${AP.esc(x)}</button>`).join('')}</div>`;
     return html;

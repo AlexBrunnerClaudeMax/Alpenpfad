@@ -144,9 +144,9 @@
   // Mitte für Orte, Hütten, Webcams und Schnee: das Gebiet oder der gewählte Ort
   const hub = (o) => { const r = reg(); return r ? { name: r.n, ll: r.c, allCh: true, reg: r } : st.where === 'wx' ? { name: 'Ganze Schweiz', ll: [8.23, 46.78], allCh: true } : o; };
   // Mit Schneeschuhen und Tourenski ist «mit Schnee zuerst» der sinnvolle Anfang, sonst egal
-  const snowPref = () => st.snow || (['snowshoe', 'skitour'].includes(st.kind) ? 'some' : 'any');
+  const snowPref = () => { const v = st.snow === 'much' ? 'some' : st.snow; return v || (['snowshoe', 'skitour'].includes(st.kind) ? 'some' : 'any'); };
   // Schneeschuhe und Tourenski brauchen Schnee, auch wenn man bei «Alle» nichts dazu gewählt hat
-  const prefOf = (t) => st.snow || (['snowshoe', 'skitour'].includes(t.kind) ? 'some' : snowPref());
+  const prefOf = (t) => { const v = st.snow === 'much' ? 'some' : st.snow; return v || (['snowshoe', 'skitour'].includes(t.kind) ? 'some' : snowPref()); };
   // ---------- Tagesurteil pro Tour (js/check.js): gleiche Daten und gleiche Regeln wie auf der Tour-Seite ----------
   const J = AP.judge, CK = AP.check;
   // Anreise in Minuten, so genau wie bekannt: echte Verbindung und Strasse, sonst geschätzt. Dasselbe wie im Feld «Anreise». Ohne Startort eine Stunde.
@@ -168,14 +168,16 @@
       // Familie: die kürzeren und leichteren Wege zuerst
       + (st.kind === 'family' ? Math.max(0, t.lkm - 6) * 10 : 0)
       // Mit ÖV: ein langer Weg vom Ziel bis zur Haltestelle gehört nicht zuoberst
-      + (!way.byCar && !AP.data.atStart(t) && AP.data.out(t, false) >= 20 ? 60 : 0));
+      + (!way.byCar && !AP.data.atStart(t) && AP.data.out(t, false) >= 20 ? 60 : 0)
+      // Genug Schnee zuerst: Touren mit wenig/keinem Schnee deutlich nach hinten schieben
+      + (t.winter && prefOf(t) === 'some' && r.snw ? ((r.snw.max ?? 99) < 10 ? 420 : (r.snw.max ?? 99) < 20 ? 220 : 0) : 0));
     return r;
   }
   // Eine Zeile der Liste: Tour, geschätzte Anreise, Schnee, Urteil und Punkte. far = ausserhalb des gewählten Gebiets
   X.row = (t, far = false) => rate({ t, far, reg: WH.ofTour(t), snw: t.winter && AP.snowcover?.grid ? AP.snow.tour(t) : null, bonus: attract(t) });
   // Passt an diesem Tag eher nicht, oder es fährt nichts hin. Steht nie zwischen den Vorschlägen, nur auf Wunsch ganz am Schluss.
   const isBad = (r) => r.vo?.l === 'r';
-  const SNOW = [['any', 'Egal'], ['some', 'Genug Schnee zuerst'], ['much', 'Viel Schnee zuerst']];
+  const SNOW = [['any', 'Egal'], ['some', 'Genug Schnee zuerst']];
   const defDay = () => (new Date().getHours() < (AP.settings.season === 'winter' ? 11 : 13) ? 0 : 1);
   let results = [], renderToken = 0;
 
@@ -221,8 +223,8 @@
     return true;
   };
   const charOk = (t) => !Array.isArray(st.chars) || !st.chars.length || st.chars.every((c) => charHas(t, c));
-  const MAX_RIDE = [['any', 'Egal'], ['30', 'bis 30 min'], ['45', 'bis 45 min'], ['60', 'bis 1 h'], ['90', 'bis 1.5 h'], ['120', 'bis 2 h']];
-  const RIDE_RAD = { 30: 30, 45: 50, 60: 50, 90: 80, 120: 150 };
+  const MAX_RIDE = [['any', 'Egal'], ['30', 'bis 30 min'], ['45', 'bis 45 min'], ['60', 'bis 1 h'], ['90', 'bis 1.5 h'], ['120', 'bis 2 h'], ['180', 'bis 3 h'], ['300', 'bis 5 h']];
+  const RIDE_RAD = { 30: 30, 45: 50, 60: 50, 90: 80, 120: 150, 180: 200, 300: 999 };
   const BUDGET = [['any', 'Egal'], ['cheap', 'Günstig (bis CHF 20 Hin & zurück)'], ['mid', 'Bis CHF 40 Hin & zurück'], ['ga', 'Mit GA gratis']];
   const MODE_FLT = [['any', 'ÖV & Auto'], ['oev', 'Nur ÖV'], ['auto', 'Nur Auto']];
   const estCostChf = (t) => {
@@ -396,7 +398,8 @@
       for (let i = 0; i < src.length && src[i].score < low; i++) {
         const t = src[i].t; let s = src[i].score + (tops.get(topOf(t)) > 1 ? 80 : 0);
         const sh = shape(t), cat = sort(t);
-        for (const q of last) s += (winter ? (sort(q) === cat ? 12 : 0) + (shape(q) === sh ? 4 : 0) : (shape(q) === sh ? (sh === 'back' ? 24 : 16) : 0) + (sort(q) === cat ? 12 : 0)) + (q.s && t.s && AP.dist(q.s, t.s) < 3000 ? 45 : 0) + (name(q) === name(t) ? 60 : 0);
+        if (st.rt === 'any' && sh === 'back' && !winter) s += 14;
+        for (const q of last) s += (winter ? (sort(q) === cat ? 12 : 0) + (shape(q) === sh ? (sh === 'back' ? 12 : 5) : 0) : (shape(q) === sh ? (sh === 'back' ? 26 : 16) : 0) + (sort(q) === cat ? 12 : 0)) + (q.s && t.s && AP.dist(q.s, t.s) < 3000 ? 45 : 0) + (name(q) === name(t) ? 60 : 0);
         if (s < low) { low = s; best = i; }
       }
       const [r] = src.splice(best, 1), k = topOf(r.t); if (k) tops.set(k, (tops.get(k) || 0) + 1);
@@ -666,22 +669,23 @@
       : [['all', 'Alle Touren', 'Beste Mischung', 'walk'], ['family', 'Gemütlich', 'Leicht & Familie', 'heart'], ['gipfel', 'Gipfel & Aussicht', 'Panorama erleben', 'flag'], ['see', 'See & Wasser', 'Bergseen & Schlucht', 'drop'], ['huette', 'Hütte & Einkehr', 'Mit Beizli unterwegs', 'hut'], ['sport', "Sportlich 1'000+ Hm", 'Lange Bergtouren', 'up']];
     const curMin = st.maxRide && st.maxRide !== 'any' ? String(st.maxRide) : '';
     const curChf = st.maxChf !== '' && st.maxChf != null ? String(st.maxChf) : '';
+    const hasGa = AP.cost?.abo?.() === 'ga';
     const setupOevHtml = X.mode() === 'oev' ? `
       <div class="oev-subbar setup-oev" id="setupOevBar" aria-label="ÖV-Optimierung">
         <div class="oev-sub-row">
           <span class="oev-sub-lbl">${AP.ic('clock', 13)}<span>Max. Zeit</span></span>
           <div class="oev-sub-pills">
-            <label class="oev-in-box"><input id="suOevMin" type="number" inputmode="numeric" min="15" max="240" step="5" placeholder="Min." value="${curMin}" /><span>min</span></label>
-            ${[['any', 'Egal'], ['30', '30m'], ['45', '45m'], ['60', '1 h'], ['90', '1.5 h']].map(([v, l]) => `<button type="button" class="oev-sp ${(st.maxRide || 'any') === v ? 'on' : ''}" data-su-min="${v}">${l}</button>`).join('')}
+            ${[['any', 'Egal'], ['45', '45m'], ['60', '1 h'], ['90', '1.5 h'], ['120', '2 h'], ['180', '3 h'], ['300', '5 h']].map(([v, l]) => `<button type="button" class="oev-sp ${(st.maxRide || 'any') === v ? 'on' : ''}" data-su-min="${v}">${l}</button>`).join('')}
+            <label class="oev-in-box oev-custom"><input id="suOevMin" type="number" inputmode="numeric" min="15" max="300" step="5" placeholder="…" value="${['', 'any', '45', '60', '90', '120', '180', '300'].includes(st.maxRide || 'any') ? '' : curMin}" /><span>m</span></label>
           </div>
         </div>
-        <div class="oev-sub-row">
+        ${hasGa ? '' : `<div class="oev-sub-row">
           <span class="oev-sub-lbl">${AP.ic('star', 13)}<span>Hin &amp; zurück</span></span>
           <div class="oev-sub-pills">
             ${[['', 'Egal'], ['0', 'GA gratis'], ['15', '≤ 15.–'], ['25', '≤ 25.–'], ['40', '≤ 40.–'], ['60', '≤ 60.–']].map(([v, l]) => `<button type="button" class="oev-sp ${curChf === v && (v !== '' || st.budget === 'any') ? 'on' : ''}" data-su-chf="${v}">${l}</button>`).join('')}
             <label class="oev-in-box oev-custom" title="Geschätztes ÖV-Budget Hin- und Rückfahrt in CHF"><input id="suOevChf" type="number" inputmode="numeric" min="0" max="200" step="5" placeholder="…" value="${['', '0', '15', '25', '40', '60'].includes(curChf) ? '' : curChf}" /><span>CHF</span></label>
           </div>
-        </div>
+        </div>`}
       </div>` : '';
     el.innerHTML = `
       <div class="plan-head">
@@ -1296,19 +1300,20 @@
     const oevOn = trSet.has('oev') || st.mode === 'oev';
     const curMin = st.maxRide && st.maxRide !== 'any' ? String(st.maxRide) : '';
     const curChf = st.maxChf !== '' && st.maxChf != null ? String(st.maxChf) : '';
+    const hasGa2 = AP.cost?.abo?.() === 'ga';
     const oevSubHtml = oevOn ? `
         <div class="oev-subbar" id="oevSubBar" aria-label="ÖV-Feintuning">
           <div class="oev-sub-row">
             <span class="oev-sub-lbl">${AP.ic('clock', 13)}<span>Anreise</span></span>
             <div class="oev-sub-pills">
-              ${[['any', 'Egal'], ['30', '≤ 30m'], ['45', '≤ 45m'], ['60', '≤ 1 h'], ['90', '≤ 1.5 h'], ['120', '≤ 2 h']].map(([v, l]) => `<button type="button" class="oev-sp ${(st.maxRide || 'any') === v ? 'on' : ''}" data-oev-min="${v}">${l}</button>`).join('')}
-              <label class="oev-in-box oev-custom" title="Eigene Minuten eingeben">
-                <input id="oevMinIn" type="number" inputmode="numeric" min="15" max="240" step="5" placeholder="…" value="${['', 'any', '30', '45', '60', '90', '120'].includes(st.maxRide || 'any') ? '' : curMin}" aria-label="Eigene maximale ÖV-Reisezeit in Minuten" />
+              ${[['any', 'Egal'], ['45', '≤ 45m'], ['60', '≤ 1 h'], ['90', '≤ 1.5 h'], ['120', '≤ 2 h'], ['180', '≤ 3 h'], ['300', '≤ 5 h']].map(([v, l]) => `<button type="button" class="oev-sp ${(st.maxRide || 'any') === v ? 'on' : ''}" data-oev-min="${v}">${l}</button>`).join('')}
+              <label class="oev-in-box oev-custom" title="Eigene Minuten eingeben (bis 300)">
+                <input id="oevMinIn" type="number" inputmode="numeric" min="15" max="300" step="5" placeholder="…" value="${['', 'any', '45', '60', '90', '120', '180', '300'].includes(st.maxRide || 'any') ? '' : curMin}" aria-label="Eigene maximale ÖV-Reisezeit in Minuten" />
                 <span>m</span>
               </label>
             </div>
           </div>
-          <div class="oev-sub-row">
+          ${hasGa2 ? '' : `<div class="oev-sub-row">
             <span class="oev-sub-lbl">${AP.ic('star', 13)}<span>Hin &amp; zurück</span></span>
             <div class="oev-sub-pills">
               ${[['', 'Egal'], ['0', 'GA gratis'], ['15', '≤ 15.–'], ['25', '≤ 25.–'], ['40', '≤ 40.–'], ['60', '≤ 60.–']].map(([v, l]) => `<button type="button" class="oev-sp ${curChf === v && (v !== '' || st.budget === 'any') ? 'on' : ''}" data-oev-chf="${v}">${l}</button>`).join('')}
@@ -1317,7 +1322,7 @@
                 <span>CHF</span>
               </label>
             </div>
-          </div>
+          </div>`}
         </div>` : '';
     // 3.90: Ruhige Feinjustierungs-Leiste in Phase 2 (nur die 5 wichtigsten Schnell-Regler + aktive Zusatzfilter statt 18 Chips!)
     const extraAct = [

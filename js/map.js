@@ -109,6 +109,7 @@
       trails: { type: 'raster', tiles: [WMTS('ch.swisstopo.swisstlm3d-wanderwege', 'png')], tileSize: TS, minzoom: 9, maxzoom: 18, bounds: [5.9, 45.8, 10.5, 47.85] },
       wtrails: { type: 'raster', tiles: [WMTS('ch.astra.winterwanderwege', 'png')], tileSize: TS, minzoom: 8, maxzoom: 18, bounds: [5.9, 45.8, 10.5, 47.85] },
       snowshoe: { type: 'raster', tiles: [WMTS('ch.astra.schneeschuhwanderwege', 'png')], tileSize: TS, minzoom: 8, maxzoom: 18, bounds: [5.9, 45.8, 10.5, 47.85] },
+      skitours: { type: 'raster', tiles: [WMTS('ch.swisstopo-karto.skitouren', 'png')], tileSize: TS, minzoom: 8.5, maxzoom: 18, bounds: [5.9, 45.8, 10.5, 47.85], attribution: '© swisstopo / SAC' },
       slope: { type: 'raster', tiles: [WMTS('ch.swisstopo.hangneigung-ueber_30', 'png')], tileSize: TS, minzoom: 8, maxzoom: 17, bounds: [5.9, 45.8, 10.5, 47.85], attribution: '© swisstopo' },
       wrz: { type: 'raster', tiles: [WMTS('ch.bafu.wrz-wildruhezonen_portal', 'png')], tileSize: TS, minzoom: 7, maxzoom: 18, bounds: [5.9, 45.8, 10.5, 47.85], attribution: '© BAFU' },
       // 3.59: echte Pistenlinien (OpenSnowMap, blau/rot/schwarz) + Bergbahnen/Skilifte von swisstopo
@@ -124,6 +125,7 @@
     { id: 'ov-trails', type: 'raster', source: 'trails', minzoom: 9, layout: { visibility: 'none' }, paint: { 'raster-opacity': ['interpolate', ['linear'], ['zoom'], 9, 0.48, 11, 0.82, 13, 1], 'raster-fade-duration': 150 } },
     { id: 'ov-wtrails', type: 'raster', source: 'wtrails', minzoom: 8.5, layout: { visibility: 'none' }, paint: { 'raster-opacity': ['interpolate', ['linear'], ['zoom'], 8.5, 0.55, 10.5, 0.92], 'raster-fade-duration': 150 } },
     { id: 'ov-snowshoe', type: 'raster', source: 'snowshoe', minzoom: 8.5, layout: { visibility: 'none' }, paint: { 'raster-opacity': ['interpolate', ['linear'], ['zoom'], 8.5, 0.55, 10.5, 0.92], 'raster-fade-duration': 150 } },
+    { id: 'ov-skitours', type: 'raster', source: 'skitours', minzoom: 8.5, layout: { visibility: 'none' }, paint: { 'raster-opacity': ['interpolate', ['linear'], ['zoom'], 8.5, 0.5, 10.5, 0.88], 'raster-fade-duration': 150 } },
     { id: 'ov-lifts', type: 'raster', source: 'lifts', minzoom: 10.5, layout: { visibility: 'none' }, paint: { 'raster-opacity': ['interpolate', ['linear'], ['zoom'], 10.5, 0, 11.5, 0.85], 'raster-fade-duration': 150 } },
     { id: 'ov-pistes', type: 'raster', source: 'pistes', minzoom: 9.5, layout: { visibility: 'none' }, paint: { 'raster-opacity': ['interpolate', ['linear'], ['zoom'], 9.5, 0, 10.5, 1], 'raster-contrast': 0.15, 'raster-saturation': 0.25, 'raster-fade-duration': 150 } }
   ];
@@ -887,8 +889,10 @@
     const vec = M.kind() === 'vec' || (M.kind() === 'img' && !!map.getLayer('vtrail'));
     vis('ov-trails', (!winter && tr && !vec) || (sumInWin && !vec));
     for (const id of ['vtrail-case', 'vtrail', 'vtrail-mtn', 'vtrail-alp']) vis(id, ((!winter && tr) || sumInWin) && vec);
+    const isSkiRoute = hasActiveRoute && routeTour && routeTour.kind === 'skitour';
     vis('ov-wtrails', (winter && tr) || isWinterRoute);
     vis('ov-snowshoe', (winter && tr) || isWinterRoute);
+    vis('ov-skitours', (winter && M.overlays.skitours !== false && (tr || AP.discover?.state?.kind === 'skitour')) || isSkiRoute);
     vis('ov-slope', M.overlays.slope);
     vis('ov-wrz', M.overlays.wrz === true);
     M.legends();
