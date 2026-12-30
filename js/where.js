@@ -65,7 +65,92 @@
       } catch (e) {
         // Ohne Netz gilt der letzte Stand, solange er nicht älter als zwei Tage ist
         const s = AP.store.get(KEY, null);
-        if (s?.days && Date.now() - s.at < 48 * 3600e3 && s.days.includes(AP.isoDate(new Date()))) { wx = s; wx.stale = true; cache.clear(); } else { WH.failed = true; throw e; }
+        if (s?.days && Date.now() - s.at < 48 * 3600e3 && s.days.includes(AP.isoDate(new Date()))) { wx = s; wx.stale = true; cache.clear(); }
+        else {
+          // 4.24 Fallback über MET Norway (api.met.no, gratis & CORS *), falls Open-Meteo kurz limitiert (429)
+          try {
+            const symToWmo = (sym) => {
+              const x = String(sym || '');
+              if (/thunder/.test(x)) return 95;
+              if (/snow|sleet/.test(x)) return 73;
+              if (/heavyrain/.test(x)) return 63;
+              if (/rain|drizzle/.test(x)) return 61;
+              if (/fog/.test(x)) return 45;
+              if (/cloudy/.test(x) && !/partly/.test(x)) return 3;
+              if (/partly|fair/.test(x)) return 1;
+              return 0;
+            };
+            const days = Array.from({ length: 7 }, (_, i) => { const dt = new Date(); dt.setHours(12, 0, 0, 0); dt.setDate(dt.getDate() + i); return AP.isoDate(dt); });
+            const o = { at: Date.now(), days, d: {}, src: 'metno' };
+            // 10 geografisch verteilte Ankerpunkte abfragen, dann jedes Gebiet dem nächsten Anker zuordnen (schnell & leicht)
+            const step = Math.max(1, Math.floor(WH.list.length / 10));
+            const anchors = WH.list.filter((_, idx) => idx % step === 0).slice(0, 12);
+            const fetched = new Map();
+            await Promise.all(anchors.map(async (r) => {
+              const url = `https://api.met.no/weatherapi/locationforecast/2.0/compact?lat=${r.hi.ll[1].toFixed(3)}&lon=${r.hi.ll[0].toFixed(3)}`;
+              const j = await AP.fetchJSON(url, { ttl: 45 * 60e3, timeout: 12000 }).catch(() => null);
+              const ts = j?.properties?.timeseries;
+              if (!ts?.length) return;
+              const byDay = new Map();
+              for (const it of ts) {
+                const iso = String(it.time || '').slice(0, 10);
+                if (!days.includes(iso)) continue;
+                const inst = it.data?.instant?.details || {};
+                const nxt = it.data?.next_6_hours || it.data?.next_1_hours || {};
+                const det = nxt.details || {};
+                const arr = byDay.get(iso) || [];
+                arr.push({
+                  t: inst.air_temperature,
+                  cc: inst.cloud_area_fraction,
+                  w: (inst.wind_speed || 0) * 3.6,
+                  mm: det.precipitation_amount || 0,
+                  code: symToWmo(nxt.summary?.symbol_code)
+                });
+                byDay.set(iso, arr);
+              }
+              const mk = (eleDiff) => {
+                const out = V.map(() => []);
+                for (const iso of days) {
+                  const arr = byDay.get(iso) || [];
+                  const temps = arr.map((x) => x.t).filter(Number.isFinite);
+                  const tmax = temps.length ? Math.max(...temps) - eleDiff * 0.006 : 2;
+                  const ccs = arr.map((x) => x.cc).filter(Number.isFinite);
+                  const cc = ccs.length ? ccs.reduce((a, b) => a + b, 0) / ccs.length : 50;
+                  const mm = arr.reduce((a, x) => a + x.mm, 0);
+                  const gust = Math.max(15, ...arr.map((x) => x.w * 1.45));
+                  const code = arr.length ? Math.max(...arr.map((x) => x.code)) : 2;
+                  const snow = code >= 71 && code <= 77 && tmax < 3 ? mm : 0;
+                  const sunH = Math.max(0, Math.min(9.5, (1 - cc / 100) * 9.5));
+                  out[0].push(code);
+                  out[1].push(Math.round(tmax * 10) / 10);
+                  out[2].push(Math.round(mm * 10) / 10);
+                  out[3].push(mm >= 1 ? 70 : mm > 0.1 ? 35 : 10);
+                  out[4].push(Math.round(snow * 10) / 10);
+                  out[5].push(Math.round(gust));
+                  out[6].push(Math.round(sunH * 3600));
+                  out[7].push(9.5 * 3600);
+                  out[8].push(Math.round(cc));
+                }
+                return out;
+              };
+              fetched.set(r.id, [mk(-400), mk(0)]);
+            }));
+            if (!fetched.size) throw e;
+            for (const r of WH.list) {
+              let best = null, bd = Infinity;
+              for (const a of anchors) {
+                if (!fetched.has(a.id)) continue;
+                const d0 = AP.dist(r.c, a.c);
+                if (d0 < bd) { bd = d0; best = a.id; }
+              }
+              if (best) o.d[r.id] = fetched.get(best);
+            }
+            wx = o; cache.clear();
+            AP.store.set(KEY, o);
+          } catch {
+            WH.failed = true; throw e;
+          }
+        }
       }
       WH.failed = false;
       return wx;
