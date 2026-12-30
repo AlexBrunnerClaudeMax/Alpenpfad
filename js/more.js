@@ -9,12 +9,17 @@
     const M = AP.map, winter = AP.settings.season === 'winter', ov = M.overlays, lk = M.base === 'map';
     const ln = (c, t, dash) => `<span><i style="border-top-color:${c}${dash ? ';border-top-style:dashed' : ''}"></i>${t}</span>`, dot = (c, t) => `<span><b class="lg-dot" style="background:${c}"></b>${t}</span>`;
     const lines = [], tourLines = [], dots = [];
-    if (ov.trails) {
-      if (winter) lines.push(ln('#D9468F', 'Winterwanderweg (Pink)'), ln('#7C3AED', 'Schneeschuhroute (Violett)', 1), ln('#DC2626', 'Skitourenroute SAC (Rot)'));
-      else lines.push('<span><i class="tl-h"></i>Wanderweg (T1 · gelb durchgezogen)</span>', '<span><i class="tl-m"></i>Bergweg (T2–T3 · rot gestrichelt)</span>', '<span><i class="tl-a"></i>Alpinweg (T4–T6 · blau gepunktet)</span>');
+    if (ov.trails || ov.skitours === true) {
+      if (winter) {
+        if (ov.trails && ov.wtrails !== false) lines.push(ln('#EC4899', 'Winterwanderweg (Pink)'));
+        if (ov.trails && ov.snowshoe !== false) lines.push(ln('#C026D3', 'Schneeschuhroute (Violett gestrichelt)', 1));
+        if (ov.skitours === true) lines.push(ln('#BE123C', 'Skitourenroute SAC (Dunkelrot)'));
+      } else {
+        lines.push('<span><i class="tl-h"></i>Wanderweg (T1 · gelb durchgezogen)</span>', '<span><i class="tl-m"></i>Bergweg (T2–T3 · rot gestrichelt)</span>', '<span><i class="tl-a"></i>Alpinweg (T4–T6 · blau gepunktet)</span>');
+      }
     }
     if (winter && ov.summerTrails === true) {
-      lines.push('<span><i class="tl-h"></i>Wanderweg T1 (gelb durchgezogen: im Tal oft schneefrei)</span>', '<span><i class="tl-m"></i>Bergweg T2–T3 (rot gestrichelt)</span>', '<span><i class="tl-a"></i>Alpinweg T4–T6 (blau gepunktet)</span>');
+      lines.push('<span><i class="tl-h"></i>Wanderweg T1 (gelb durchgezogen = schneefrei)</span>', '<span><i class="tl-m"></i>Bergweg T2–T3 (rot gestrichelt)</span>', '<span><i class="tl-a"></i>Alpinweg T4–T6 (blau gepunktet)</span>');
     }
     if (M.showAll || M.toursShown?.length) {
       if (winter) tourLines.push(ln('#7C3AED', 'Schneeschuh-Tour'), ln('#DB2777', 'Winterwandern'), ln('#0284C7', 'Skitour'), ln('#059669', 'Schneefrei wandern'));
@@ -37,7 +42,7 @@
     const winter = AP.settings.season === 'winter', V = AP.map.overlays;
     return {
       trails: [winter ? 'snowshoe' : 'walk', winter ? 'Winter\u00ADwege' : 'Wander\u00ADwege', winter ? 'Winterwandern & Schneeschuh' : 'Gelb, rot und blau', () => !!V.trails, over('trails')],
-      skitours: ['peak', 'Skitouren\u00ADrouten', 'Offizielle SAC-Routen auf Karte', () => V.skitours !== false, over('skitours')],
+      skitours: ['peak', 'Skitouren\u00ADrouten', 'Offizielle SAC-Routen (Dunkelrot)', () => V.skitours === true, over('skitours')],
       summerTrails: ['walk', 'Wander\u00ADwege', 'Gelb durchgezogen = oft schneefrei', () => V.summerTrails === true, over('summerTrails')],
       oev: ['train', 'Bahn und Bus', 'Haltestellen', () => V.oev !== false, over('oev')],
       ski: ['ski', 'Ski\u00ADgebiete', 'Lage und Grösse', () => V.ski === true, over('ski')],
@@ -80,8 +85,8 @@
   let moreOpen = false;
   MO.mapView = async (el) => {
     const winter = AP.settings.season === 'winter', M = AP.map;
-    const MAIN = winter ? ['trails', 'skitours', 'summerTrails', 'slf'] : ['trails', 'oev', 'radar', 'cams'];
-    const MORE = winter ? [['Wetter', ['snow', 'radar', 'clouds', 'fog']], ['Wintersport & Gelände', ['oev', 'ski', 'pistes', 'slope', 'wrz']], ['Orte', ['cams']]]
+    const MAIN = winter ? ['trails', 'summerTrails', 'oev', 'slf'] : ['trails', 'oev', 'radar', 'cams'];
+    const MORE = winter ? [['Wetter', ['snow', 'radar', 'clouds', 'fog']], ['Wintersport & Gelände', ['skitours', 'ski', 'pistes', 'slope', 'wrz']], ['Orte', ['cams']]]
       : [['Wetter', ['clouds', 'fog', 'snow']], ['Gelände und Schutz', ['slope', 'wrz']]];
     const bases = [['modern', 'compass', 'Modern', 'Einfach und klar'], ['photo', 'camera', 'Luftbild', 'Foto von oben'], ['map', 'map', 'Landeskarte', 'Wanderkarte']];
     const keptT = AP.app.kept?.t || null;

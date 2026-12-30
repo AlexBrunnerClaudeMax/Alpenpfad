@@ -1016,8 +1016,8 @@
     const near = !o.allCh, loc = near || !!o.reg;
     AP.map.showTours([]);
     AP.map.showHuts?.([]);
-    // Schöne Orte breit verteilt auf der Karte anzeigen (wie bei den Touren)
-    AP.map.showSights(filteredSights.slice(0, 120));
+    // Schöne Orte breit verteilt auf der Karte anzeigen (Übersicht von allen)
+    AP.map.showSights(filteredSights.slice(0, 250));
     flyAreaOnce(o);
     if (hdr) hdr.innerHTML = `<b>${filteredSights.length === 1 ? '1 Ausflugsziel' : filteredSights.length + ' Ausflugsziele'}</b><span class="muted">${o.reg ? AP.esc(o.name) : RAD() >= 999 ? 'ganze Schweiz' : 'Umkreis ' + st.radius + ' km'}</span>`;
     box.innerHTML = `
@@ -1037,7 +1037,7 @@
       if (!AP.wide()) AP.panel.set('peek');
       AP.map.flyTo(s.ll, 13.5, { duration: 750 });
     }));
-    AP.$$('[data-sight]', box).forEach((b) => (b.onclick = () => AP.app.go('place', { sight: b.dataset.sight, noFly: true })));
+    AP.$$('[data-sight]', box).forEach((b) => (b.onclick = () => AP.app.go('place', { sight: b.dataset.sight })));
     { const sl = (c) => filteredSights.find((x) => x.id === c.dataset.sight)?.ll; placeSync(box, '[data-sight]', sl, filteredSights.slice(0, 30).map((x) => x.ll).concat(near ? [o.ll] : [])); }
     // Wegzeiten: Auto für alle in einer Anfrage, ÖV aus dem Fahrplan, sobald eine Karte sichtbar wird
     if (near && o.ll) {
@@ -1146,7 +1146,7 @@
     AP.map.showTours([]);
     AP.map.showSights([]);
     const huts = counts.huts.slice(0, 60);
-    AP.map.showHuts?.(counts.huts.slice(0, 120));
+    AP.map.showHuts?.(counts.huts.slice(0, 250));
     if (huts.length) AP.map.fit(huts.slice(0, o.allCh ? 30 : 12).map((h) => [h[2], h[1]]).concat(o.allCh ? [] : [o.ll]));
     else flyAreaOnce(o);
     box.innerHTML = `
@@ -1182,7 +1182,7 @@
       if (!h) return;
       b.onclick = () => {
         AP.map.hlHut?.(idx);
-        AP.app.go('place', { ll: [h[2], h[1]], name: h[0], ele: h[3] || null, typ: h[4], url: h[5] || '', type: 'hut', noFly: true });
+        AP.app.go('place', { ll: [h[2], h[1]], name: h[0], ele: h[3] || null, typ: h[4], url: h[5] || '', type: 'hut' });
       };
     });
     // Direkte Fotos für alle Hütten-Karten beim Scrollen laden
@@ -1341,10 +1341,10 @@
     return `
       <div class="flt-bar-wrap">
         <div class="qf-strip" id="quickFilters" role="toolbar" aria-label="Feinjustierung">
+          ${anyFlt ? `<button type="button" class="qf-chip qf-reset" id="qfReset" title="Alle Filter zurücksetzen und alle Touren zeigen">${AP.ic('reset', 14)}<span>Reset</span></button>` : ''}
           <button type="button" class="qf-chip qf-toggle ${st.fltOpen ? 'open' : ''} ${nFlt ? 'has-flt' : ''}" id="btnDetailFlt" aria-expanded="${!!st.fltOpen}">
             ${AP.ic('sliders', 15)}<span>Feinfilter</span>${nFlt ? `<i class="qf-badge num">${nFlt}</i>` : ''}
           </button>
-          ${anyFlt ? `<button type="button" class="qf-chip qf-reset" id="qfReset" title="Alle Filter zurücksetzen und alle Touren zeigen">${AP.ic('reset', 14)}<span>Alle zeigen</span></button>` : ''}
           ${qChip('tr:oev', 'Mit ÖV', 'train', oevOn)}
           ${qChip('cl:1000plus', "1'000+ Hm", 'up', st.climb === '1000plus' || st.climb === '1500plus' || st.climb === '2000')}
           ${qChip('rt:loop', 'Rundtour', 'route', st.rt === 'loop')}
@@ -1356,7 +1356,6 @@
           <div class="dfp-head">
             <b>Filter verfeinern</b>
             <div class="row" style="gap:6px">
-              ${anyFlt ? `<button type="button" class="dfp-rst-link" id="dfpResetTop">${AP.ic('reset', 14)} Alle zurücksetzen</button>` : ''}
               <button type="button" class="icon-btn sm" id="dfpCloseTop" aria-label="Filter schliessen">${AP.ic('close', 16)}</button>
             </div>
           </div>
@@ -1422,7 +1421,6 @@
           <div class="dfp-foot">
             <span class="dfp-live-count num" id="dfpLiveCount"></span>
             <div class="row" style="gap:8px">
-              ${nFlt ? `<button type="button" class="btn sm ghost" id="dfpReset">${AP.ic('reset', 15)} Reset</button>` : ''}
               <button type="button" class="btn sm primary" id="dfpDone">${AP.ic('check', 15)} Fertig</button>
             </div>
           </div>
@@ -1979,7 +1977,7 @@
     const dfpCnt = AP.$('#dfpLiveCount', el);
     if (dfpCnt) dfpCnt.textContent = nTxt();
     const anyFlt2 = X.hasAnyFilter();
-    head.innerHTML = results.length || anyFlt2 ? `<div class="rh-count"><b>${nTxt()}${st.area ? ' hier' : ''}</b>${anyFlt2 ? `<button type="button" class="res-rst-btn" id="resReset" title="Alle Filter zurücksetzen">${AP.ic('reset', 13)}<span>Reset</span></button>` : ''}</div><div class="row" style="gap:6px"><button type="button" class="map-peek-pill" id="dzMapPeek">${AP.ic('map', 16)} Karte</button><button type="button" class="sort-btn" id="dzSort" title="Reihenfolge ändern">${st.sort === 'travel' ? 'Nächste zuerst' : 'Beste zuerst'} ${AP.ic('swap', 13)}</button></div>` : '';
+    head.innerHTML = results.length || anyFlt2 ? `<div class="rh-count"><b>${nTxt()}${st.area ? ' hier' : ''}</b></div><div class="row" style="gap:6px"><button type="button" class="map-peek-pill" id="dzMapPeek">${AP.ic('map', 16)} Karte</button><button type="button" class="sort-btn" id="dzSort" title="Reihenfolge ändern">${st.sort === 'travel' ? 'Nächste zuerst' : 'Beste zuerst'} ${AP.ic('swap', 13)}</button></div>` : '';
     const rr = AP.$('#resReset', head); if (rr) rr.onclick = () => { AP.haptic(6); X.resetAll(); AP.toast('Alle Filter zurückgesetzt'); X.render(el); };
     const so = AP.$('#dzSort', head); if (so) so.onclick = () => {
       AP.haptic(5);

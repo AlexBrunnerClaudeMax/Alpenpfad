@@ -892,7 +892,7 @@
     const isSkiRoute = hasActiveRoute && routeTour && routeTour.kind === 'skitour';
     const showW = winter && tr && M.overlays.wtrails !== false;
     const showSn = winter && tr && M.overlays.snowshoe !== false;
-    const showSk = winter && M.overlays.skitours !== false && (tr || AP.discover?.state?.kind === 'skitour');
+    const showSk = winter && M.overlays.skitours === true;
     vis('ov-wtrails', showW || (isWinterRoute && !isSkiRoute && routeTour?.kind === 'winterhike'));
     vis('ov-snowshoe', showSn || (isWinterRoute && routeTour?.kind === 'snowshoe'));
     vis('ov-skitours', showSk || isSkiRoute);
@@ -955,33 +955,37 @@
   });
 
   // ---------- Touren ----------
-  // 4.10: Klare Typ-Farben, damit man auf einen Blick sieht, was welche Route ist:
-  // Winter: Violett = Schneeschuh, Pink = Winterwandern, Blau = Skitour, Grün = Schneefrei
-  // Sommer: Grün = Rundtour, Blau = A nach B (Streckentour), Orange = Hin & zurück
-  const TOUR_COL = ['#059669', '#059669', '#2563EB', '#D97706', '#DC2626'];
-  const TOUR_DARK = ['#047857', '#047857', '#1D4ED8', '#B45309', '#991B1B'];
+  // 4.22: 8 klare, kontrastreiche Farben, damit man viele Touren aufeinander sofort unterscheiden kann
+  const ROUTE_PAL = [
+    ['#059669', '#047857'], // Smaragd
+    ['#2563EB', '#1D4ED8'], // Kobaltblau
+    ['#9333EA', '#7E22CE'], // Violett
+    ['#EA580C', '#C2410C'], // Orange
+    ['#0891B2', '#0E7490'], // Türkis
+    ['#DB2777', '#BE185D'], // Magenta
+    ['#4F46E5', '#4338CA'], // Indigo
+    ['#CA8A04', '#A16207']  // Ocker
+  ];
+  const TOUR_COL = ['#059669', '#059669', '#2563EB', '#EA580C', '#DB2777'];
+  const TOUR_DARK = ['#047857', '#047857', '#1D4ED8', '#C2410C', '#BE185D'];
   M.TOUR_COL = TOUR_COL;
-  M.tourColor = (t) => {
-    if (!t) return ['#2563EB', '#1D4ED8'];
-    if (t.winter || t.kind === 'skitour' || t.kind === 'snowshoe' || t.kind === 'winterhike') {
-      if (t.kind === 'skitour' || t.l === 'sk') return ['#0284C7', '#0369A1'];
-      if (t.kind === 'snowshoe' || t.l === 'sn' || t.l === 'sx') return ['#7C3AED', '#5B21B6'];
-      if (t.kind === 'winterhike' || t.l === 'ww') return ['#DB2777', '#9D174D'];
-      return ['#059669', '#047857'];
-    }
-    if (t.loop) return ['#059669', '#047857'];
-    if (t.back || t.retour) return ['#D97706', '#B45309'];
-    return ['#2563EB', '#1D4ED8'];
+  M.tourColor = (t, idx) => {
+    if (Number.isInteger(idx) && idx >= 0) return ROUTE_PAL[idx % ROUTE_PAL.length];
+    if (!t) return ROUTE_PAL[0];
+    let h = 0;
+    const k = String(t.key || t.id || t.name || '');
+    for (let i = 0; i < k.length; i++) h = (h * 31 + k.charCodeAt(i)) >>> 0;
+    return ROUTE_PAL[h % ROUTE_PAL.length];
   };
   let tourTok = 0;
   const tourFc = (tours) => fc(tours.map((t, i) => {
-    const [col, dk] = M.tourColor(t);
+    const [col, dk] = M.tourColor(t, i);
     return { type: 'Feature', id: i + 1, geometry: { type: 'LineString', coordinates: AP.data.fineNow?.(t) || t.g }, properties: { key: t.key, color: col, dark: dk, name: t.name || t.t || '', rank: t.pop ? 0 : i } };
   }));
   const lblFc = (tours) => fc(tours.map((t, i) => {
     const g = AP.data.fineNow?.(t) || t.g;
     const c = g?.length > 1 ? AP.data.along(g, t.loop || t.retour ? 0.42 : 0.5) : t.s;
-    const [, dk] = M.tourColor(t);
+    const [, dk] = M.tourColor(t, i);
     return c ? { type: 'Feature', geometry: { type: 'Point', coordinates: c }, properties: { key: t.key, dark: dk, name: t.name || t.t || '', rank: t.pop ? 0 : i } } : null;
   }).filter(Boolean));
   const setTours = (tours) => { M.setData('tours', tourFc(tours)); M.setData('tourlbl', lblFc(tours)); };
@@ -1436,14 +1440,14 @@
   M.legendHtml = () => {
     const winter = AP.settings.season === 'winter', ov = M.overlays;
     let h = '';
-    if (winter && (ov.trails || ov.skitours !== false || ov.summerTrails === true)) {
+    if (winter && (ov.trails || ov.skitours === true || ov.summerTrails === true)) {
       const ck = (k, on, lineHtml, lbl) => `<label class="leg-tog"><input type="checkbox" data-leg-ov="${k}" ${on ? 'checked' : ''}>${lineHtml}<span>${lbl}</span></label>`;
       h += `<div class="leg-box"><b>Winterwege &amp; Routen</b><div class="leg-col">
-        ${ck('wtrails', ov.trails && ov.wtrails !== false, '<i class="ln" style="background:#D9468F"></i>', 'Winterwanderweg (Pink)')}
-        ${ck('snowshoe', ov.trails && ov.snowshoe !== false, '<i class="ln dash" style="background:#7C3AED"></i>', 'Schneeschuhroute (Violett)')}
-        ${ck('skitours', ov.skitours !== false, '<i class="ln" style="background:#DC2626"></i>', 'Skitourenroute SAC (Rot)')}
-        ${ck('summerTrails', ov.summerTrails === true, '<i class="ln" style="background:#EE8A12"></i>', 'Wanderwege (Gelb T1 oft schneefrei)')}
-      </div>${ov.summerTrails === true ? '<div class="leg-row" style="margin-top:5px"><span><i class="ln" style="background:#EE8A12"></i>T1 Tal (oft schneefrei)</span><span><i class="ln dash" style="background:#E0362C"></i>T2–T3 Berg</span><span><i class="ln dash" style="background:#2563EB"></i>T4–T6 Alpin</span></div>' : ''}</div>`;
+        ${ck('wtrails', ov.trails && ov.wtrails !== false, '<i class="ln" style="background:#EC4899"></i>', 'Winterwanderweg (Pink)')}
+        ${ck('snowshoe', ov.trails && ov.snowshoe !== false, '<i class="ln dash" style="background:#C026D3"></i>', 'Schneeschuhroute (Violett gestrichelt)')}
+        ${ck('skitours', ov.skitours === true, '<i class="ln" style="background:#BE123C"></i>', 'Skitourenroute SAC (Dunkelrot)')}
+        ${ck('summerTrails', ov.summerTrails === true, '<i class="ln" style="background:#EE8A12"></i>', 'Wanderwege (durchgezogen = schneefrei)')}
+      </div>${ov.summerTrails === true ? '<div class="leg-row" style="margin-top:5px"><span><i class="ln" style="background:#EE8A12"></i>Gelb T1 (durchgezogen = schneefrei)</span><span><i class="ln dash" style="background:#E0362C"></i>Rot T2–T3</span><span><i class="ln dash" style="background:#2563EB"></i>Blau T4–T6</span></div>' : ''}</div>`;
     }
     if (AP.avalanche?.mapOn) h += AP.avalanche.legendHtml();
     if (M.overlays.slope) h += `<div class="leg-box"><b>Steile Hänge</b><div class="leg-row">${[['#F0E208', '30–35°'], ['#F16D23', '35–40°'], ['#DC045A', '40–45°'], ['#C688B9', '45–50°'], ['#4A4A4A', 'über 50°']].map(([c, t]) => `<span><i style="background:${c}"></i>${t}</span>`).join('')}</div><small>swisstopo, ab Zoom 8 sichtbar. Hangneigung allein sagt nichts über die Lawinengefahr.</small></div>`;
