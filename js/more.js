@@ -10,11 +10,11 @@
     const ln = (c, t, dash) => `<span><i style="border-top-color:${c}${dash ? ';border-top-style:dashed' : ''}"></i>${t}</span>`, dot = (c, t) => `<span><b class="lg-dot" style="background:${c}"></b>${t}</span>`;
     const lines = [], tourLines = [], dots = [];
     if (ov.trails) {
-      if (winter) lines.push(ln('#DB2777', 'Winterwanderweg (präpariert)'), ln('#7C3AED', 'Schneeschuhroute', 1), ln('#0284C7', 'Skitour'));
-      else lines.push('<span><i class="tl-h"></i>Wanderweg (T1 · durchgezogen)</span>', '<span><i class="tl-m"></i>Bergweg (T2–T3 · gestrichelt)</span>', '<span><i class="tl-a"></i>Alpinweg (T4–T6 · gepunktet)</span>');
+      if (winter) lines.push(ln('#D9468F', 'Winterwanderweg (Pink)'), ln('#7C3AED', 'Schneeschuhroute (Violett)', 1), ln('#DC2626', 'Skitourenroute SAC (Rot)'));
+      else lines.push('<span><i class="tl-h"></i>Wanderweg (T1 · gelb durchgezogen)</span>', '<span><i class="tl-m"></i>Bergweg (T2–T3 · rot gestrichelt)</span>', '<span><i class="tl-a"></i>Alpinweg (T4–T6 · blau gepunktet)</span>');
     }
     if (winter && ov.summerTrails === true) {
-      lines.push('<span><i class="tl-h"></i>Tal-Wanderweg (gelb durchgezogen: oft schneefrei)</span>', '<span><i class="tl-m"></i>Bergweg (rot gestrichelt: im Winter oft verschneit)</span>');
+      lines.push('<span><i class="tl-h"></i>Wanderweg T1 (gelb durchgezogen: im Tal oft schneefrei)</span>', '<span><i class="tl-m"></i>Bergweg T2–T3 (rot gestrichelt)</span>', '<span><i class="tl-a"></i>Alpinweg T4–T6 (blau gepunktet)</span>');
     }
     if (M.showAll || M.toursShown?.length) {
       if (winter) tourLines.push(ln('#7C3AED', 'Schneeschuh-Tour'), ln('#DB2777', 'Winterwandern'), ln('#0284C7', 'Skitour'), ln('#059669', 'Schneefrei wandern'));

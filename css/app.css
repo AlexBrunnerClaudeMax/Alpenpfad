@@ -4336,3 +4336,10 @@ body.season-winter .intro.setup .su-card {
 .dp-time-lbl:hover,.dp-time-lbl:focus-within{background:rgba(15,76,58,.08)}
 .dp-time-in{border:0;background:transparent;font:800 18px/1.15 inherit;color:var(--ink);text-align:center;width:82px;cursor:pointer;padding:0}
 .dp-time-lbl span{font-size:11.5px;color:var(--muted)}
+
+/* 4.21: Interaktive Karten-Legende mit Einzelschaltern */
+.leg-col{display:flex;flex-direction:column;gap:5px;margin-top:4px}
+.leg-tog{display:flex;align-items:center;gap:7px;font-size:12px;color:var(--ink);cursor:pointer;user-select:none}
+.leg-tog input{margin:0;accent-color:var(--brand);width:14px;height:14px;flex:none}
+.leg-tog i.ln{width:18px;height:3px;border-radius:2px;display:inline-block;flex:none}
+.leg-tog i.ln.dash{background:repeating-linear-gradient(90deg,#7C3AED 0 5px,transparent 5px 8px)!important}

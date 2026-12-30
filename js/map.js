@@ -109,7 +109,7 @@
       trails: { type: 'raster', tiles: [WMTS('ch.swisstopo.swisstlm3d-wanderwege', 'png')], tileSize: TS, minzoom: 9, maxzoom: 18, bounds: [5.9, 45.8, 10.5, 47.85] },
       wtrails: { type: 'raster', tiles: [WMTS('ch.astra.winterwanderwege', 'png')], tileSize: TS, minzoom: 8, maxzoom: 18, bounds: [5.9, 45.8, 10.5, 47.85] },
       snowshoe: { type: 'raster', tiles: [WMTS('ch.astra.schneeschuhwanderwege', 'png')], tileSize: TS, minzoom: 8, maxzoom: 18, bounds: [5.9, 45.8, 10.5, 47.85] },
-      skitours: { type: 'raster', tiles: [WMTS('ch.swisstopo-karto.skitouren', 'png')], tileSize: TS, minzoom: 8.5, maxzoom: 18, bounds: [5.9, 45.8, 10.5, 47.85], attribution: '© swisstopo / SAC' },
+      skitours: { type: 'raster', tiles: [WMTS('ch.swisstopo-karto.skitouren', 'png')], tileSize: TS, minzoom: 7.5, maxzoom: 18, bounds: [5.9, 45.8, 10.5, 47.85], attribution: '© swisstopo / SAC' },
       slope: { type: 'raster', tiles: [WMTS('ch.swisstopo.hangneigung-ueber_30', 'png')], tileSize: TS, minzoom: 8, maxzoom: 17, bounds: [5.9, 45.8, 10.5, 47.85], attribution: '© swisstopo' },
       wrz: { type: 'raster', tiles: [WMTS('ch.bafu.wrz-wildruhezonen_portal', 'png')], tileSize: TS, minzoom: 7, maxzoom: 18, bounds: [5.9, 45.8, 10.5, 47.85], attribution: '© BAFU' },
       // 3.59: echte Pistenlinien (OpenSnowMap, blau/rot/schwarz) + Bergbahnen/Skilifte von swisstopo
@@ -125,7 +125,7 @@
     { id: 'ov-trails', type: 'raster', source: 'trails', minzoom: 9, layout: { visibility: 'none' }, paint: { 'raster-opacity': ['interpolate', ['linear'], ['zoom'], 9, 0.48, 11, 0.82, 13, 1], 'raster-fade-duration': 150 } },
     { id: 'ov-wtrails', type: 'raster', source: 'wtrails', minzoom: 8.5, layout: { visibility: 'none' }, paint: { 'raster-opacity': ['interpolate', ['linear'], ['zoom'], 8.5, 0.55, 10.5, 0.92], 'raster-fade-duration': 150 } },
     { id: 'ov-snowshoe', type: 'raster', source: 'snowshoe', minzoom: 8.5, layout: { visibility: 'none' }, paint: { 'raster-opacity': ['interpolate', ['linear'], ['zoom'], 8.5, 0.55, 10.5, 0.92], 'raster-fade-duration': 150 } },
-    { id: 'ov-skitours', type: 'raster', source: 'skitours', minzoom: 8.5, layout: { visibility: 'none' }, paint: { 'raster-opacity': ['interpolate', ['linear'], ['zoom'], 8.5, 0.5, 10.5, 0.88], 'raster-fade-duration': 150 } },
+    { id: 'ov-skitours', type: 'raster', source: 'skitours', minzoom: 7.5, layout: { visibility: 'none' }, paint: { 'raster-opacity': ['interpolate', ['linear'], ['zoom'], 7.5, 0.55, 10, 0.92], 'raster-fade-duration': 150 } },
     { id: 'ov-lifts', type: 'raster', source: 'lifts', minzoom: 10.5, layout: { visibility: 'none' }, paint: { 'raster-opacity': ['interpolate', ['linear'], ['zoom'], 10.5, 0, 11.5, 0.85], 'raster-fade-duration': 150 } },
     { id: 'ov-pistes', type: 'raster', source: 'pistes', minzoom: 9.5, layout: { visibility: 'none' }, paint: { 'raster-opacity': ['interpolate', ['linear'], ['zoom'], 9.5, 0, 10.5, 1], 'raster-contrast': 0.15, 'raster-saturation': 0.25, 'raster-fade-duration': 150 } }
   ];
@@ -191,7 +191,7 @@
     const op = ['interpolate', ['linear'], ['zoom'], 9.5, 0.45, 11, 0.95];
     const trails = [
       { ...base, id: 'vtrail-case', filter: flt(['hiking', 'mountain_hiking', 'alpine_hiking', 'demanding_mountain_hiking', 'demanding_alpine_hiking', 'difficult_alpine_hiking']), paint: { 'line-color': '#FFFFFF', 'line-width': w(2.0, 3.2, 4.6, 7), 'line-opacity': ['interpolate', ['linear'], ['zoom'], 9.5, 0.4, 11, 0.85] } },
-      { ...base, id: 'vtrail', filter: flt(['hiking']), paint: { 'line-color': winter ? '#D9468F' : '#EE8A12', 'line-width': w(1, 1.7, 2.5, 4.2), 'line-opacity': op } },
+      { ...base, id: 'vtrail', filter: flt(['hiking']), paint: { 'line-color': '#EE8A12', 'line-width': w(1, 1.7, 2.5, 4.2), 'line-opacity': op } },
       { ...base, id: 'vtrail-mtn', filter: flt(['mountain_hiking', 'demanding_mountain_hiking']), layout: { ...base.layout, 'line-cap': 'butt' }, paint: { 'line-color': '#E0362C', 'line-width': w(1, 1.7, 2.5, 4.2), 'line-opacity': op, 'line-dasharray': [2.4, 1.3] } },
       { ...base, id: 'vtrail-alp', filter: flt(['alpine_hiking', 'demanding_alpine_hiking', 'difficult_alpine_hiking']), layout: { ...base.layout, 'line-cap': 'butt' }, paint: { 'line-color': '#2563EB', 'line-width': w(1, 1.7, 2.5, 4.2), 'line-opacity': op, 'line-dasharray': [1.6, 1.4] } }
     ];
@@ -265,7 +265,7 @@
                 layout: { 'line-cap': 'round', 'line-join': 'round' },
                 paint: { 'line-color': ['match', ['get', 'class'], ['motorway', 'trunk'], '#FBBF24', '#FEF08A'], 'line-width': ['interpolate', ['linear'], ['zoom'], 10.5, 1.0, 13.5, 2.2, 16, 3.6], 'line-opacity': ['interpolate', ['linear'], ['zoom'], 10.5, 0, 12.2, 0.62] } },
               { ...tBase, id: 'vtrail-case', filter: fltImg(['hiking', 'mountain_hiking', 'alpine_hiking', 'demanding_mountain_hiking', 'demanding_alpine_hiking', 'difficult_alpine_hiking']), paint: { 'line-color': 'rgba(15, 23, 42, 0.55)', 'line-width': wImg(2.2, 3.4, 4.6, 6.4), 'line-opacity': ['interpolate', ['linear'], ['zoom'], 10, 0.3, 12, 0.68] } },
-              { ...tBase, id: 'vtrail', filter: fltImg(['hiking']), paint: { 'line-color': winter ? '#E879B8' : '#F5A623', 'line-width': wImg(1.1, 1.8, 2.5, 3.8), 'line-opacity': tOp } },
+              { ...tBase, id: 'vtrail', filter: fltImg(['hiking']), paint: { 'line-color': '#F5A623', 'line-width': wImg(1.1, 1.8, 2.5, 3.8), 'line-opacity': tOp } },
               { ...tBase, id: 'vtrail-mtn', filter: fltImg(['mountain_hiking', 'demanding_mountain_hiking']), layout: { ...tBase.layout, 'line-cap': 'butt' }, paint: { 'line-color': '#EF4444', 'line-width': wImg(1.1, 1.8, 2.5, 3.8), 'line-opacity': tOp, 'line-dasharray': [2.4, 1.3] } },
               { ...tBase, id: 'vtrail-alp', filter: fltImg(['alpine_hiking', 'demanding_alpine_hiking', 'difficult_alpine_hiking']), layout: { ...tBase.layout, 'line-cap': 'butt' }, paint: { 'line-color': '#3B82F6', 'line-width': wImg(1.1, 1.8, 2.5, 3.8), 'line-opacity': tOp, 'line-dasharray': [1.6, 1.4] } }
             ];
@@ -890,9 +890,12 @@
     vis('ov-trails', (!winter && tr && !vec) || (sumInWin && !vec));
     for (const id of ['vtrail-case', 'vtrail', 'vtrail-mtn', 'vtrail-alp']) vis(id, ((!winter && tr) || sumInWin) && vec);
     const isSkiRoute = hasActiveRoute && routeTour && routeTour.kind === 'skitour';
-    vis('ov-wtrails', (winter && tr) || isWinterRoute);
-    vis('ov-snowshoe', (winter && tr) || isWinterRoute);
-    vis('ov-skitours', (winter && M.overlays.skitours !== false && (tr || AP.discover?.state?.kind === 'skitour')) || isSkiRoute);
+    const showW = winter && tr && M.overlays.wtrails !== false;
+    const showSn = winter && tr && M.overlays.snowshoe !== false;
+    const showSk = winter && M.overlays.skitours !== false && (tr || AP.discover?.state?.kind === 'skitour');
+    vis('ov-wtrails', showW || (isWinterRoute && !isSkiRoute && routeTour?.kind === 'winterhike'));
+    vis('ov-snowshoe', showSn || (isWinterRoute && routeTour?.kind === 'snowshoe'));
+    vis('ov-skitours', showSk || isSkiRoute);
     vis('ov-slope', M.overlays.slope);
     vis('ov-wrz', M.overlays.wrz === true);
     M.legends();
@@ -1429,9 +1432,19 @@
   M.whenReady(() => { try { navigator.permissions?.query({ name: 'geolocation' }).then((r) => { if (r.state === 'granted') M.watch(); }).catch(() => {}); } catch (e) {} });
   document.addEventListener('visibilitychange', () => { if (document.hidden) { if (!M.follow && !AP.mytour?.active) M.unwatch(); } else if (M.me) M.watch(); });
 
-  // Legenden nur für komplexe Fach-Ebenen (Lawinen, Steile Hänge, Wildruhezonen, Pisten – keine überflüssigen Legenden für Nebel/Schnee/Regen)
+  // Interaktive Legende direkt auf der Karte (Winterwege einzeln an/aus, Wanderwege gelb/rot/blau, Lawinen, Steile Hänge, Wildruhezonen, Pisten)
   M.legendHtml = () => {
+    const winter = AP.settings.season === 'winter', ov = M.overlays;
     let h = '';
+    if (winter && (ov.trails || ov.skitours !== false || ov.summerTrails === true)) {
+      const ck = (k, on, lineHtml, lbl) => `<label class="leg-tog"><input type="checkbox" data-leg-ov="${k}" ${on ? 'checked' : ''}>${lineHtml}<span>${lbl}</span></label>`;
+      h += `<div class="leg-box"><b>Winterwege &amp; Routen</b><div class="leg-col">
+        ${ck('wtrails', ov.trails && ov.wtrails !== false, '<i class="ln" style="background:#D9468F"></i>', 'Winterwanderweg (Pink)')}
+        ${ck('snowshoe', ov.trails && ov.snowshoe !== false, '<i class="ln dash" style="background:#7C3AED"></i>', 'Schneeschuhroute (Violett)')}
+        ${ck('skitours', ov.skitours !== false, '<i class="ln" style="background:#DC2626"></i>', 'Skitourenroute SAC (Rot)')}
+        ${ck('summerTrails', ov.summerTrails === true, '<i class="ln" style="background:#EE8A12"></i>', 'Wanderwege (Gelb T1 oft schneefrei)')}
+      </div>${ov.summerTrails === true ? '<div class="leg-row" style="margin-top:5px"><span><i class="ln" style="background:#EE8A12"></i>T1 Tal (oft schneefrei)</span><span><i class="ln dash" style="background:#E0362C"></i>T2–T3 Berg</span><span><i class="ln dash" style="background:#2563EB"></i>T4–T6 Alpin</span></div>' : ''}</div>`;
+    }
     if (AP.avalanche?.mapOn) h += AP.avalanche.legendHtml();
     if (M.overlays.slope) h += `<div class="leg-box"><b>Steile Hänge</b><div class="leg-row">${[['#F0E208', '30–35°'], ['#F16D23', '35–40°'], ['#DC045A', '40–45°'], ['#C688B9', '45–50°'], ['#4A4A4A', 'über 50°']].map(([c, t]) => `<span><i style="background:${c}"></i>${t}</span>`).join('')}</div><small>swisstopo, ab Zoom 8 sichtbar. Hangneigung allein sagt nichts über die Lawinengefahr.</small></div>`;
     if (M.overlays.pistes === true && AP.settings.season === 'winter') h += `<div class="leg-box"><b>Pisten und Bahnen</b><div class="leg-row"><span><i class="ln" style="background:#2563EB"></i>leicht (blau)</span><span><i class="ln" style="background:#DC2626"></i>mittel (rot)</span><span><i class="ln" style="background:#111827"></i>schwer (schwarz)</span></div><small>Pisten ab Zoom 10 (OpenStreetMap-Daten), Bahnen und Lifte von swisstopo. Massgebend ist der Pistenplan des Skigebiets.</small></div>`;
@@ -1452,7 +1465,21 @@
     }
     el.classList.remove('collapsed');
     el.innerHTML = `<div class="ml-head"><b>${AP.ic('layers', 14)} Legende</b><button type="button" aria-label="Legende ausblenden" title="Legende ausblenden">${AP.ic('close', 14)}</button></div>${html}`;
-    el.querySelector('button').onclick = () => { M.ovLegHidden = true; AP.store.set('ovLegHidden', true); M.legends(); };
+    el.querySelector('.ml-head button').onclick = () => { M.ovLegHidden = true; AP.store.set('ovLegHidden', true); M.legends(); };
+    el.querySelectorAll('[data-leg-ov]').forEach((inp) => {
+      inp.onchange = () => {
+        const k = inp.dataset.legOv, on = inp.checked;
+        if (k === 'wtrails' || k === 'snowshoe') {
+          M.overlays[k] = on;
+          if (on) M.overlays.trails = true;
+          else if (M.overlays.wtrails === false && M.overlays.snowshoe === false) M.overlays.trails = false;
+        } else {
+          M.overlays[k] = on;
+        }
+        AP.store.set('overlays6', M.overlays);
+        M.applyOverlays();
+      };
+    });
   };
   ['fog', 'snow', 'snow:off'].forEach((ev) => AP.on(ev, () => M.legends()));
 
