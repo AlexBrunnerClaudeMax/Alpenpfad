@@ -192,7 +192,7 @@
     const trails = [
       { ...base, id: 'vtrail-case', filter: flt(['hiking', 'mountain_hiking', 'alpine_hiking', 'demanding_mountain_hiking', 'demanding_alpine_hiking', 'difficult_alpine_hiking']), paint: { 'line-color': '#FFFFFF', 'line-width': w(2.0, 3.2, 4.6, 7), 'line-opacity': ['interpolate', ['linear'], ['zoom'], 9.5, 0.4, 11, 0.85] } },
       { ...base, id: 'vtrail', filter: flt(['hiking']), paint: { 'line-color': '#EE8A12', 'line-width': w(1, 1.7, 2.5, 4.2), 'line-opacity': op } },
-      { ...base, id: 'vtrail-mtn', filter: flt(['mountain_hiking', 'demanding_mountain_hiking']), layout: { ...base.layout, 'line-cap': 'butt' }, paint: { 'line-color': '#E0362C', 'line-width': w(1, 1.7, 2.5, 4.2), 'line-opacity': op, 'line-dasharray': [2.4, 1.3] } },
+      { ...base, id: 'vtrail-mtn', filter: flt(['mountain_hiking', 'demanding_mountain_hiking']), layout: { ...base.layout, 'line-cap': winter ? 'round' : 'butt' }, paint: { 'line-color': '#E0362C', 'line-width': w(1, 1.7, 2.5, 4.2), 'line-opacity': op, ...(winter ? {} : { 'line-dasharray': [2.4, 1.3] }) } },
       { ...base, id: 'vtrail-alp', filter: flt(['alpine_hiking', 'demanding_alpine_hiking', 'difficult_alpine_hiking']), layout: { ...base.layout, 'line-cap': 'butt' }, paint: { 'line-color': '#2563EB', 'line-width': w(1, 1.7, 2.5, 4.2), 'line-opacity': op, 'line-dasharray': [1.6, 1.4] } }
     ];
     let ti = at('l1_road_casing'); if (ti < 0) ti = st.layers.findIndex((l) => l.type === 'symbol');
@@ -266,7 +266,7 @@
                 paint: { 'line-color': ['match', ['get', 'class'], ['motorway', 'trunk'], '#FBBF24', '#FEF08A'], 'line-width': ['interpolate', ['linear'], ['zoom'], 10.5, 1.0, 13.5, 2.2, 16, 3.6], 'line-opacity': ['interpolate', ['linear'], ['zoom'], 10.5, 0, 12.2, 0.62] } },
               { ...tBase, id: 'vtrail-case', filter: fltImg(['hiking', 'mountain_hiking', 'alpine_hiking', 'demanding_mountain_hiking', 'demanding_alpine_hiking', 'difficult_alpine_hiking']), paint: { 'line-color': 'rgba(15, 23, 42, 0.55)', 'line-width': wImg(2.2, 3.4, 4.6, 6.4), 'line-opacity': ['interpolate', ['linear'], ['zoom'], 10, 0.3, 12, 0.68] } },
               { ...tBase, id: 'vtrail', filter: fltImg(['hiking']), paint: { 'line-color': '#F5A623', 'line-width': wImg(1.1, 1.8, 2.5, 3.8), 'line-opacity': tOp } },
-              { ...tBase, id: 'vtrail-mtn', filter: fltImg(['mountain_hiking', 'demanding_mountain_hiking']), layout: { ...tBase.layout, 'line-cap': 'butt' }, paint: { 'line-color': '#EF4444', 'line-width': wImg(1.1, 1.8, 2.5, 3.8), 'line-opacity': tOp, 'line-dasharray': [2.4, 1.3] } },
+              { ...tBase, id: 'vtrail-mtn', filter: fltImg(['mountain_hiking', 'demanding_mountain_hiking']), layout: { ...tBase.layout, 'line-cap': winter ? 'round' : 'butt' }, paint: { 'line-color': '#EF4444', 'line-width': wImg(1.1, 1.8, 2.5, 3.8), 'line-opacity': tOp, ...(winter ? {} : { 'line-dasharray': [2.4, 1.3] }) } },
               { ...tBase, id: 'vtrail-alp', filter: fltImg(['alpine_hiking', 'demanding_alpine_hiking', 'difficult_alpine_hiking']), layout: { ...tBase.layout, 'line-cap': 'butt' }, paint: { 'line-color': '#3B82F6', 'line-width': wImg(1.1, 1.8, 2.5, 3.8), 'line-opacity': tOp, 'line-dasharray': [1.6, 1.4] } }
             ];
             const symAt = st.layers.findIndex((l) => l.type === 'symbol');
@@ -892,7 +892,7 @@
     const isSkiRoute = hasActiveRoute && routeTour && routeTour.kind === 'skitour';
     const showW = winter && tr && M.overlays.wtrails !== false;
     const showSn = winter && tr && M.overlays.snowshoe !== false;
-    const showSk = winter && M.overlays.skitours === true;
+    const showSk = winter && tr && M.overlays.skitours !== false;
     vis('ov-wtrails', showW || (isWinterRoute && !isSkiRoute && routeTour?.kind === 'winterhike'));
     vis('ov-snowshoe', showSn || (isWinterRoute && routeTour?.kind === 'snowshoe'));
     vis('ov-skitours', showSk || isSkiRoute);
@@ -1440,14 +1440,14 @@
   M.legendHtml = () => {
     const winter = AP.settings.season === 'winter', ov = M.overlays;
     let h = '';
-    if (winter && (ov.trails || ov.skitours === true || ov.summerTrails === true)) {
+    if (winter && (ov.trails || ov.skitours !== false || ov.summerTrails === true)) {
       const ck = (k, on, lineHtml, lbl) => `<label class="leg-tog"><input type="checkbox" data-leg-ov="${k}" ${on ? 'checked' : ''}>${lineHtml}<span>${lbl}</span></label>`;
       h += `<div class="leg-box"><b>Winterwege</b><div class="leg-col">
         ${ck('wtrails', ov.trails && ov.wtrails !== false, '<i class="ln" style="background:#E044C2"></i>', 'Winterwege präpariert (Hellpink)')}
         ${ck('snowshoe', ov.trails && ov.snowshoe !== false, '<i class="ln dash-sn" style="background:#8C0A50"></i>', 'Schneeschuhrouten (Dunkelpink/Rot)')}
-        ${ck('skitours', ov.skitours === true, '<i class="ln" style="background:#0033FF"></i>', 'Skitouren (Blau)')}
+        ${ck('skitours', ov.trails && ov.skitours !== false, '<i class="ln" style="background:#0033FF"></i>', 'Skitouren (Blau)')}
         ${ck('summerTrails', ov.summerTrails === true, '<i class="ln" style="background:#EE8A12"></i>', 'Sommer-Wanderwege (durchgezogen = schneefrei)')}
-      </div>${ov.summerTrails === true ? '<div class="leg-row" style="margin-top:5px"><span><i class="ln" style="background:#EE8A12"></i>Gelb durchgezogen (schneefrei)</span><span><i class="ln dash" style="background:#E0362C"></i>Rot gestrichelt (mit Schnee)</span><span><i class="ln dash" style="background:#2563EB"></i>Blau gestrichelt (mit Schnee)</span></div>' : ''}</div>`;
+      </div>${ov.summerTrails === true ? '<div class="leg-row" style="margin-top:5px"><span><i class="ln" style="background:#EE8A12"></i>Gelb durchgezogen</span><span><i class="ln" style="background:#E0362C"></i>Rot durchgezogen</span><span><i class="ln dash" style="background:#2563EB"></i>Blau gestrichelt (Schnee)</span></div>' : ''}</div>`;
     }
     if (AP.avalanche?.mapOn) h += AP.avalanche.legendHtml();
     if (M.overlays.slope) h += `<div class="leg-box"><b>Steile Hänge</b><div class="leg-row">${[['#F0E208', '30–35°'], ['#F16D23', '35–40°'], ['#DC045A', '40–45°'], ['#C688B9', '45–50°'], ['#4A4A4A', 'über 50°']].map(([c, t]) => `<span><i style="background:${c}"></i>${t}</span>`).join('')}</div><small>swisstopo, ab Zoom 8 sichtbar. Hangneigung allein sagt nichts über die Lawinengefahr.</small></div>`;
@@ -1455,7 +1455,7 @@
     if (M.overlays.wrz === true) h += `<div class="leg-box"><b>Wildruhezonen</b><div class="leg-row"><span><i style="background:#FF9B8D"></i>rechtsverbindlich</span><span><i style="background:#FFE680"></i>empfohlen</span><span><i class="ln" style="background:#139800"></i>erlaubter Weg</span><span><i class="ln dash" style="background:#139800"></i>Weg mit Einschränkung</span></div><small>BAFU und Kantone. In rechtsverbindlichen Zonen nur die eingezeichneten Wege benutzen.</small></div>`;
     return h;
   };
-  M.ovLegHidden = AP.store.get('ovLegHidden', false);
+  M.ovLegHidden = false;
   M.legends = () => {
     let el = document.getElementById('ovLeg');
     const html = M.legendHtml();

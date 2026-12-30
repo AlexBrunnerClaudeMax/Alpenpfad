@@ -4344,3 +4344,17 @@ body.season-winter .intro.setup .su-card {
 .leg-tog i.ln{width:18px;height:3px;border-radius:2px;display:inline-block;flex:none}
 .leg-tog i.ln.dash{background:repeating-linear-gradient(90deg,#7C3AED 0 5px,transparent 5px 8px)!important}
 .leg-tog i.ln.dash-sn{background:repeating-linear-gradient(90deg,#8C0A50 0 5px,transparent 5px 8px)!important}
+
+/* 4.30: Ausgebautes Profil-Dashboard (Avatar, Badges, Saison-Ziel, Reiter) */
+.prof-av{width:54px;height:54px;border:0;padding:0;cursor:pointer;overflow:hidden;box-shadow:0 4px 12px rgba(8,36,30,.18)}
+.prof-av img{width:100%;height:100%;object-fit:cover;display:block}
+.prof-badges{display:flex;gap:5px;flex-wrap:wrap;margin-top:6px;align-items:center}
+.prof-bdg{display:inline-flex;align-items:center;gap:4px;font-size:11.5px;font-weight:600;padding:3px 8px;border-radius:999px;background:#fff;border:1px solid var(--line);color:var(--ink-2)}
+.prof-stats-4{grid-template-columns:repeat(4,1fr)}
+.prof-goal{margin-top:10px;padding-top:8px;border-top:1px solid rgba(15,23,42,.07)}
+.prof-rec{display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;margin-top:8px;font-size:12px;color:var(--muted)}
+.prof-rec b{color:var(--ink)}
+.prof-tabs{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;margin:0 0 12px;background:#F1F5F3;padding:4px;border-radius:14px;border:1px solid var(--line)}
+.prof-tab{border:0;background:transparent;border-radius:10px;padding:8px 4px;font:700 12px/1.2 inherit;color:var(--ink-2);display:flex;flex-direction:column;align-items:center;gap:4px;cursor:pointer;transition:background .15s,color .15s}
+.prof-tab.on{background:#fff;color:var(--brand);box-shadow:0 2px 6px rgba(15,23,42,.08)}
+.prof-sec-head{display:flex;justify-content:space-between;align-items:baseline;margin:0 0 10px}

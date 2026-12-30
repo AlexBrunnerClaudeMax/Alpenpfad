@@ -189,10 +189,72 @@
     if (Number.isFinite(ele)) base.elevation = Math.round(ele);
     const q = new URLSearchParams(base);
     const qs = new URLSearchParams({ ...base, models: 'meteoswiss_icon_seamless', forecast_days: 5 });
-    const [g, ch] = await Promise.all([
-      AP.fetchJSON(`${OM}?${q}`, { ttl: 20 * 60e3 }),
-      AP.fetchJSON(`${OM}?${qs}`, { ttl: 20 * 60e3 }).catch(() => null)
-    ]);
+    let g, ch = null;
+    try {
+      [g, ch] = await Promise.all([
+        AP.fetchJSON(`${OM}?${q}`, { ttl: 20 * 60e3 }),
+        AP.fetchJSON(`${OM}?${qs}`, { ttl: 20 * 60e3 }).catch(() => null)
+      ]);
+    } catch {
+      // 4.30 Fallback über MET Norway (api.met.no, gratis & CORS *), falls Open-Meteo kurz limitiert (429)
+      const url = `https://api.met.no/weatherapi/locationforecast/2.0/compact?lat=${ll[1].toFixed(3)}&lon=${ll[0].toFixed(3)}`;
+      const mj = await AP.fetchJSON(url, { ttl: 30 * 60e3, timeout: 12000 });
+      const ts = mj?.properties?.timeseries || [];
+      if (!ts.length) throw new Error('Wetter nicht verfügbar');
+      const symToWmo = (sym) => {
+        const x = String(sym || '');
+        if (/thunder/.test(x)) return 95;
+        if (/snow|sleet/.test(x)) return 73;
+        if (/heavyrain/.test(x)) return 63;
+        if (/rain|drizzle/.test(x)) return 61;
+        if (/fog/.test(x)) return 45;
+        if (/cloudy/.test(x) && !/partly/.test(x)) return 3;
+        if (/partly|fair/.test(x)) return 1;
+        return 0;
+      };
+      const hours = ts.slice(0, 72).map((it) => {
+        const d0 = new Date(it.time);
+        const iso = AP.isoDate(d0), hr = d0.getHours();
+        const inst = it.data?.instant?.details || {};
+        const nxt = it.data?.next_1_hours || it.data?.next_6_hours || {};
+        const det = nxt.details || {};
+        const temp = inst.air_temperature ?? 0;
+        const prec = det.precipitation_amount || 0;
+        const code = symToWmo(nxt.summary?.symbol_code);
+        const wind = (inst.wind_speed || 0) * 3.6;
+        const cc = inst.cloud_area_fraction ?? 50;
+        return {
+          t: `${iso}T${String(hr).padStart(2, '0')}:00`, hr, day: iso, temp,
+          prec, pp: prec >= 0.5 ? 70 : prec > 0.05 ? 35 : 10, code,
+          wind, gust: wind * 1.45, fl: Math.max(400, Math.round((ele || 800) + temp * 155)),
+          snow: code >= 71 && code <= 77 && temp < 2.5 ? prec : 0,
+          sun: Math.round((1 - cc / 100) * 3600), day1: hr >= 7 && hr <= 18 ? 1 : 0,
+          feel: temp - wind * 0.12, wdir: inst.wind_from_direction ?? 0, cc, ccl: cc, vis: 15000, cape: 0, w700: wind, d700: inst.wind_from_direction ?? 0
+        };
+      });
+      const byD = new Map();
+      for (const h0 of hours) { const a = byD.get(h0.day) || []; a.push(h0); byD.set(h0.day, a); }
+      const days = [...byD.entries()].slice(0, 7).map(([date, arr]) => ({
+        date,
+        code: Math.max(...arr.map((x) => x.code)),
+        tmax: Math.max(...arr.map((x) => x.temp)),
+        tmin: Math.min(...arr.map((x) => x.temp)),
+        prec: arr.reduce((a, x) => a + x.prec, 0),
+        pp: Math.max(...arr.map((x) => x.pp)),
+        gust: Math.max(...arr.map((x) => x.gust)),
+        sunrise: date + 'T07:55', sunset: date + 'T17:15',
+        sun: arr.reduce((a, x) => a + (x.day1 ? x.sun : 0), 0),
+        snow: arr.reduce((a, x) => a + x.snow, 0),
+        uv: 2
+      }));
+      const c0 = hours[0] || {};
+      return {
+        model: 'MET Norway (Ersatzdienst, da Open-Meteo gerade limitiert ist)',
+        cur: { time: c0.t, temperature_2m: c0.temp, apparent_temperature: c0.feel, weather_code: c0.code, wind_speed_10m: c0.wind, wind_gusts_10m: c0.gust, wind_direction_10m: c0.wdir, is_day: c0.day1, precipitation: c0.prec, snow_depth: 0 },
+        hours,
+        days
+      };
+    }
     // Beide auf die gleiche Zeitachse legen, dann mischen wie überall
     const merge = (sec) => {
       const a = g[sec] || {}, b = ch?.[sec] || {}, at = new Map((b.time || []).map((t, i) => [t, i])), o = { time: a.time || [] };

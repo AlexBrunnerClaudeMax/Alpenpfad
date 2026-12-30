@@ -169,24 +169,100 @@
     saveHistory(list);
     return item;
   };
+  // ---------- 4.30: Ausgebautes Profil (Avatar, Name, Saison-Ziel, Rekorde & saubere Reiter) ----------
+  MT.profTab = 'active';
+  MT.profile = () => AP.store.get('userProfile', { name: 'Mein Alpen-Profil', bio: 'Unterwegs in den Schweizer Bergen', goal: 20, avatar: '' });
+  MT.saveProfile = (p) => AP.store.set('userProfile', p);
+  MT.editProfile = (cb) => {
+    const p = MT.profile();
+    AP.modal(`<div class="row" style="justify-content:space-between;margin-bottom:10px"><h2 style="margin:0">Profil bearbeiten</h2><button class="icon-btn" data-close aria-label="Schliessen">${AP.ic('close')}</button></div>
+      <div class="pl-name-box"><label class="pl-name-lbl" for="pfName">Name</label><input id="pfName" class="pl-name-in" maxlength="40" value="${AP.esc(p.name || '')}" placeholder="Dein Name" /></div>
+      <div class="pl-name-box" style="margin-top:8px"><label class="pl-name-lbl" for="pfBio">Kurzbeschreibung</label><input id="pfBio" class="pl-name-in" maxlength="70" value="${AP.esc(p.bio || '')}" placeholder="z. B. Gerne auf Rundtouren &amp; Gipfeln" /></div>
+      <div class="pl-name-box" style="margin-top:8px"><label class="pl-name-lbl" for="pfGoal">Saison-Ziel (Anzahl Touren)</label><input id="pfGoal" class="pl-name-in" type="number" min="1" max="365" value="${+p.goal || 20}" /></div>
+      <div class="row" style="gap:8px;margin-top:12px">
+        <button type="button" class="btn grow" id="pfPhoto">${AP.ic('camera', 16)} Profilbild wählen</button>
+        ${p.avatar ? `<button type="button" class="btn ghost" id="pfPhotoDel">${AP.ic('trash', 15)}</button>` : ''}
+      </div>
+      <button type="button" class="btn primary block" id="pfSave" style="margin-top:12px">${AP.ic('check', 17)} Speichern</button>`, (c, close) => {
+      AP.$('#pfPhoto', c).onclick = () => {
+        const inp = document.createElement('input'); inp.type = 'file'; inp.accept = 'image/*'; inp.style.display = 'none'; document.body.appendChild(inp);
+        inp.onchange = async () => {
+          const f = inp.files?.[0]; inp.remove(); if (!f) return;
+          try {
+            const url = await MT.compressPhoto(f);
+            p.avatar = url; MT.saveProfile(p); AP.toast('Profilbild aktualisiert'); close(); cb?.();
+          } catch { AP.toast('Bild konnte nicht geladen werden'); }
+        };
+        inp.click();
+      };
+      const del = AP.$('#pfPhotoDel', c);
+      if (del) del.onclick = () => { p.avatar = ''; MT.saveProfile(p); close(); cb?.(); };
+      AP.$('#pfSave', c).onclick = () => {
+        p.name = (AP.$('#pfName', c).value || '').trim().slice(0, 40) || 'Mein Alpen-Profil';
+        p.bio = (AP.$('#pfBio', c).value || '').trim().slice(0, 70);
+        p.goal = Math.max(1, Math.min(365, Math.round(+AP.$('#pfGoal', c).value || 20)));
+        MT.saveProfile(p); AP.toast('Profil gespeichert'); close(); cb?.();
+      };
+    });
+  };
+
   MT.profileHeadHtml = () => {
-    const h = MT.history();
+    const p = MT.profile(), h = MT.history();
     const totKm = h.reduce((a, x) => a + (+x.km || 0), 0);
     const totUp = h.reduce((a, x) => a + (+x.up || 0), 0);
+    const totMin = h.reduce((a, x) => a + (+x.min || 0), 0);
+    const maxKm = h.reduce((a, x) => Math.max(a, +x.km || 0), 0);
+    const maxUp = h.reduce((a, x) => Math.max(a, +x.up || 0), 0);
+    const goal = Math.max(1, +p.goal || 20), pct = Math.min(100, Math.round((h.length / goal) * 100));
+    const aboMap = { ga: 'GA', halb: 'Halbtax', voll: 'Ohne Abo' };
+    const aboLbl = aboMap[AP.cost?.abo?.()] || 'Halbtax';
+    const homeNm = AP.home()?.name || '';
+    const lvlLbl = (AP.dayplan?.LEVEL?.find((x) => x[0] === AP.dayplan.lvl()) || [])[1] || '';
+    const tab = (id, ic, lbl, cnt) => `<button type="button" class="prof-tab ${MT.profTab === id ? 'on' : ''}" data-ptab="${id}">${AP.ic(ic, 15)}<span>${lbl}${cnt ? ` (${cnt})` : ''}</span></button>`;
     return `<div class="prof-head">
-      <div class="row" style="justify-content:space-between;align-items:center;gap:8px">
-        <div class="row" style="gap:10px;align-items:center">
-          <div class="prof-av">${AP.ic('user', 22)}</div>
-          <div><h1 style="margin:0;font-size:22px">Profil</h1><small class="muted">Deine Touren, Sammlung &amp; Einstellungen</small></div>
+      <div class="row" style="justify-content:space-between;align-items:flex-start;gap:10px">
+        <div class="row" style="gap:11px;align-items:center;min-width:0">
+          <button type="button" class="prof-av" id="pfEditAv" title="Profil bearbeiten" aria-label="Profil bearbeiten">${p.avatar ? `<img src="${p.avatar}" alt="Profilbild" />` : AP.ic('user', 24)}</button>
+          <div style="min-width:0">
+            <div class="row" style="gap:6px;align-items:center"><h1 style="margin:0;font-size:20px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${AP.esc(p.name || 'Mein Alpen-Profil')}</h1><button type="button" class="icon-btn sm" id="pfEditBtn" title="Profil bearbeiten" aria-label="Profil bearbeiten">${AP.ic('edit', 14)}</button></div>
+            ${p.bio ? `<small class="muted" style="display:block;margin-top:1px">${AP.esc(p.bio)}</small>` : ''}
+            <div class="prof-badges">
+              ${homeNm ? `<span class="prof-bdg">${AP.ic('home', 11)} ${AP.esc(homeNm)}</span>` : ''}
+              <span class="prof-bdg">${AP.ic('ticket', 11)} ${aboLbl}</span>
+              ${lvlLbl ? `<span class="prof-bdg">${AP.ic('walk', 11)} ${AP.esc(lvlLbl)}</span>` : ''}
+              <span class="prof-ver num">v${AP.esc(AP.VERSION)}</span>
+            </div>
+          </div>
         </div>
-        <span class="prof-ver num">v${AP.esc(AP.VERSION)}</span>
       </div>
-      <div class="prof-stats num">
+      <div class="prof-stats prof-stats-4 num">
         <div class="ps-box"><b>${AP.fmtNum(h.length)}</b><small>${h.length === 1 ? 'Tour' : 'Touren'}</small></div>
-        <div class="ps-box"><b>${totKm.toFixed(1)}</b><small>km gelaufen</small></div>
-        <div class="ps-box"><b>${AP.fmtNum(totUp)}</b><small>m Aufstieg</small></div>
+        <div class="ps-box"><b>${totKm.toFixed(1)}</b><small>km</small></div>
+        <div class="ps-box"><b>${AP.fmtNum(totUp)}</b><small>↑ m</small></div>
+        <div class="ps-box"><b>${totMin >= 60 ? (totMin / 60).toFixed(1) + ' h' : totMin + ' m'}</b><small>Zeit</small></div>
       </div>
+      <div class="prof-goal">
+        <div class="row" style="justify-content:space-between;font-size:12px"><b>Saison-Ziel</b><span class="num muted">${h.length} / ${goal} Touren (${pct} %)</span></div>
+        <div class="progress" style="margin-top:5px"><i style="width:${pct}%"></i></div>
+      </div>
+      ${h.length ? `<div class="prof-rec num"><span>Längste: <b>${maxKm.toFixed(1)} km</b></span><span>Höchster Aufstieg: <b>↑ ${AP.fmtNum(maxUp)} m</b></span></div>` : ''}
+    </div>
+    <div class="prof-tabs" role="tablist" aria-label="Profil-Bereiche">
+      ${tab('active', 'walk', 'Unterwegs', MT.active ? '●' : '')}
+      ${tab('collection', 'flag', 'Sammlung', h.length || '')}
+      ${tab('saved', 'heart', 'Gespeichert', (MT.favs().length + AP.store.get('own', []).length) || '')}
+      ${tab('settings', 'sliders', 'App', '')}
     </div>`;
+  };
+  const bindProfileHead = (el) => {
+    const eb = AP.$('#pfEditBtn', el), av = AP.$('#pfEditAv', el);
+    if (eb) eb.onclick = () => MT.editProfile(() => MT.render(el));
+    if (av) av.onclick = () => MT.editProfile(() => MT.render(el));
+    AP.$$('[data-ptab]', el).forEach((b) => (b.onclick = () => {
+      AP.haptic(5);
+      MT.profTab = b.dataset.ptab;
+      MT.render(el);
+    }));
   };
   MT.compressPhoto = (file) => new Promise((res, rej) => {
     const reader = new FileReader();
@@ -405,22 +481,22 @@
   const fold = (id, ic, title, sub, body, open = false) => `<details class="fold" id="${id}" ${folds[id] ?? open ? 'open' : ''}><summary>${AP.ic(ic, 19)}<span class="grow"><b>${title}</b><small>${sub}</small></span><i class="ws-ch">${AP.ic('next', 16)}</i></summary>${body}</details>`;
   const bindFolds = (el) => AP.$$('.fold', el).forEach((d) => (d.ontoggle = () => { folds[d.id] = d.open; }));
   const nTxt = (n, one, many) => `${AP.fmtNum(n)} ${n === 1 ? one : many}`;
-  // Sammlung, Merkliste, eigene Routen, Funkloch-Speicher, Einstellungen und Hilfe.
+  // Reiter-Inhalte im ausgebauten Profil (sauber getrennt statt langer Liste)
   const restHtml = (favs, first) => {
     const h = MT.history().length, f = MT.favs().length, own = AP.store.get('own', []).length;
-    return `<div class="me-grid" role="group" aria-label="Schnellzugriff">
-        <button type="button" class="me-tile" data-me-open="mtColF"><span class="me-ic">${AP.ic('flag', 20)}</span><b>Sammlung</b><small>${h ? nTxt(h, 'Tour', 'Touren') : 'Logbuch'}</small></button>
-        <button type="button" class="me-tile" data-me-open="mtFavF"><span class="me-ic">${AP.ic('heart', 20)}</span><b>Merkliste</b><small>${f ? nTxt(f, 'Tour', 'Touren') : 'Leer'}</small></button>
-        <button type="button" class="me-tile" data-me-open="mtOwnF"><span class="me-ic">${AP.ic('route', 20)}</span><b>Eigene</b><small>${own ? nTxt(own, 'Route', 'Routen') : 'Zeichnen'}</small></button>
-        <button type="button" class="me-tile" data-me-open="mtOffF"><span class="me-ic">${AP.ic('dl', 20)}</span><b>Funkloch</b><small>Offline</small></button>
-        <button type="button" class="me-tile" data-me-open="mtSet"><span class="me-ic">${AP.ic('sliders', 20)}</span><b>App</b><small>v${AP.esc(AP.VERSION)}</small></button>
-      </div>`
-      + fold('mtColF', 'flag', 'Touren-Sammlung', h ? `${nTxt(h, 'Tour', 'Touren')} · Fotos, Story &amp; Strava/Uhr` : 'Aufgezeichnete Touren &amp; Story-Bilder', MT.collectionHtml(), first || h > 0)
-      + fold('mtFavF', 'heart', 'Merkliste', f ? nTxt(f, 'Tour', 'Touren') : 'Noch nichts gemerkt', `<div id="mtFavs">${favs}</div>`, first && f > 0 && !h)
-      + fold('mtOwnF', 'route', 'Eigene Routen', own ? nTxt(own, 'Route', 'Routen') : 'Selber zeichnen oder GPX laden', MT.ownHtml(), first && own > 0 && !f && !h)
-      + fold('mtOffF', 'dl', 'Für Funkloch gespeichert', AP.offline.sumTxt(), AP.offline.listHtml())
-      + fold('mtSet', 'sliders', 'Einstellungen', `Startort, Können &amp; App v${AP.esc(AP.VERSION)}`, AP.more.settingsHtml())
-      + `<button type="button" class="fold fold-btn" id="mHelp">${AP.ic('info', 19)}<span class="grow"><b>Hilfe</b><small>Fragen und Antworten, kurze Einführung</small></span>${AP.ic('next', 16)}</button>`;
+    if (MT.profTab === 'collection') {
+      return `<div class="prof-sec-head"><b>Touren-Sammlung (${h})</b><small class="muted">Fotos, Story-Bilder &amp; Strava/Uhr-GPX</small></div>${MT.collectionHtml()}`;
+    }
+    if (MT.profTab === 'saved') {
+      return fold('mtFavF', 'heart', 'Merkliste', f ? nTxt(f, 'Tour', 'Touren') : 'Noch nichts gemerkt', `<div id="mtFavs">${favs}</div>`, true)
+        + fold('mtOwnF', 'route', 'Eigene Routen', own ? nTxt(own, 'Route', 'Routen') : 'Selber zeichnen oder GPX laden', MT.ownHtml(), true)
+        + fold('mtOffF', 'dl', 'Für Funkloch gespeichert', AP.offline.sumTxt(), AP.offline.listHtml(), true);
+    }
+    if (MT.profTab === 'settings') {
+      return `<div class="card" style="padding:8px 12px">${AP.more.settingsHtml()}</div>`
+        + `<button type="button" class="fold fold-btn" id="mHelp" style="margin-top:10px">${AP.ic('info', 19)}<span class="grow"><b>Hilfe</b><small>Fragen und Antworten, kurze Einführung</small></span>${AP.ic('next', 16)}</button>`;
+    }
+    return '';
   };
   const bindMeGrid = (el) => AP.$$('[data-me-open]', el).forEach((b) => (b.onclick = () => {
     AP.haptic(5);
@@ -560,6 +636,11 @@
     if (my !== renderSeq) return;
     if (AP.app.view !== 'mytour' && AP.app.view !== 'more') return;
     if (!MT.active) checkFavs();
+    if (MT.profTab !== 'active' && !MT.active) {
+      el.innerHTML = `${MT.profileHeadHtml()}${restHtml(favs, true)}`;
+      bindProfileHead(el); MT.bindOwn(el); bindCollection(el); bindFolds(el); AP.offline.bindList(el, () => MT.render(el)); AP.more.bindSettings(el, () => MT.render(el));
+      return;
+    }
     if (!t) {
       if (MT.active && MT.t?.free) {
         el.innerHTML = `${MT.profileHeadHtml()}
@@ -573,24 +654,21 @@
               <button type="button" class="btn grow" id="mtPause">${MT.paused ? AP.ic('play', 16) + ' Weiter' : AP.ic('pause', 16) + ' Pause'}</button>
               <button type="button" class="btn danger grow" id="mtStopFree">${AP.ic('check', 16)} Speichern &amp; Beenden</button>
             </div>
-          </div>
-          ${restHtml(favs, false)}`;
+          </div>`;
         AP.$('#mtPause', el).onclick = () => { MT.paused = !MT.paused; AP.toast(MT.paused ? 'Aufzeichnung pausiert' : 'Aufzeichnung läuft weiter'); MT.render(el); };
         AP.$('#mtStopFree', el).onclick = () => MT.stop();
-        MT.bindOwn(el); bindCollection(el); bindFolds(el); bindMeGrid(el); AP.offline.bindList(el, () => MT.render(el)); AP.more.bindSettings(el, () => MT.render(el));
+        bindProfileHead(el); MT.bindOwn(el); bindCollection(el); bindFolds(el);
         MT.updateLive();
         return;
       }
       const off = plan && AP.data.unloaded(plan.key), nm = plan?.name ? `«${AP.esc(plan.name)}»` : 'Deine Tour';
       el.innerHTML = `${MT.profileHeadHtml()}
         <div class="card mt-empty"><b>${off ? `${nm} ist gerade nicht erreichbar` : plan ? `${nm} gibt es nicht mehr` : 'Unterwegs &amp; Aufzeichnen'}</b><p class="muted">${off ? 'Dein Plan bleibt gespeichert.' : 'Starte direkt eine freie GPS-Aufzeichnung oder wähle eine Tour mit Packliste und Routenführung.'}</p>
-        ${off ? '<button class="btn block" id="mtAgain">Nochmals versuchen</button>' : ''}<div class="row" style="gap:8px;margin-top:8px;flex-wrap:wrap"><button class="btn primary grow" id="mtRecFree">${AP.ic('gps', 17)} Tour aufzeichnen</button><button class="btn grow" id="mtFind">${AP.ic('compass', 17)} Tour suchen</button></div></div>
-        ${restHtml(favs, true)}`;
+        ${off ? '<button class="btn block" id="mtAgain">Nochmals versuchen</button>' : ''}<div class="row" style="gap:8px;margin-top:8px;flex-wrap:wrap"><button class="btn primary grow" id="mtRecFree">${AP.ic('gps', 17)} Tour aufzeichnen</button><button class="btn grow" id="mtFind">${AP.ic('compass', 17)} Tour suchen</button></div></div>`;
       if (off) AP.$('#mtAgain', el).onclick = (e) => { e.currentTarget.disabled = true; AP.netReset(); MT.render(el); };
       AP.$('#mtRecFree', el).onclick = () => { AP.haptic(8); MT.startFree(); };
       AP.$('#mtFind', el).onclick = () => { AP.haptic(6); AP.home() || AP.discover.regs().length ? AP.discover.showPlan() : AP.app.go('discover'); };
-      MT.bindOwn(el); bindCollection(el); bindFolds(el); bindMeGrid(el); AP.offline.bindList(el, () => MT.render(el));
-      AP.more.bindSettings(el, () => MT.render(el));
+      bindProfileHead(el); MT.bindOwn(el); bindCollection(el); bindFolds(el);
       return;
     }
     const going = MT.active;
@@ -642,7 +720,7 @@
     const pb = AP.$('#mtPause', el);
     if (pb) pb.onclick = () => { MT.paused = !MT.paused; AP.toast(MT.paused ? 'Aufzeichnung pausiert' : 'Aufzeichnung läuft weiter'); MT.render(el); };
     if (did) drawBack();
-    bindFolds(el); bindMeGrid(el); bindCollection(el); if (!going) AP.more.bindSettings(el, () => MT.render(el));
+    bindProfileHead(el); bindFolds(el); bindMeGrid(el); bindCollection(el); if (!going) AP.more.bindSettings(el, () => MT.render(el));
     const ask = (title, yes, fn) => AP.modal(`<h2 style="margin:0 0 8px">${title}</h2><p class="muted">Die Aufzeichnung deiner Spur hört dann auf.</p><div class="row" style="gap:8px;margin-top:14px"><button class="btn grow" data-close>Weiter unterwegs</button><button class="btn danger grow" id="askYes">${yes}</button></div>`, (c, close) => { AP.$('#askYes', c).onclick = () => { close(); fn(); }; });
     // Aus Versehen beendet: am gleichen Track weiterschreiben
     const more = () => { track = dn.pts.slice(); along = null; MT.startAt = dn.start; AP.store.set('going', t.key); MT.start(t, true); };
