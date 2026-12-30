@@ -129,7 +129,7 @@
       + fold('mtFavF', 'heart', 'Merkliste', f ? nTxt(f, 'Tour', 'Touren') : 'Noch nichts gemerkt', `<div id="mtFavs">${favs}</div>`, first && f > 0)
       + fold('mtOwnF', 'route', 'Eigene Routen', own ? nTxt(own, 'Route', 'Routen') : 'Selber zeichnen oder GPX laden', MT.ownHtml(), first && own > 0 && !f)
       + fold('mtOffF', 'dl', 'Offline gespeichert', AP.offline.sumTxt(), AP.offline.listHtml())
-      + fold('mtSet', 'sliders', 'Einstellungen', 'Startort, Können, App aufs Handy', AP.more.settingsHtml())
+      + fold('mtSet', 'sliders', 'Einstellungen', 'Startort, Können und mehr', AP.more.settingsHtml())
       + `<button type="button" class="fold fold-btn" id="mHelp">${AP.ic('info', 19)}<span class="grow"><b>Hilfe</b><small>Fragen und Antworten, kurze Einführung</small></span>${AP.ic('next', 16)}</button>`;
   };
   const bindMeGrid = (el) => AP.$$('[data-me-open]', el).forEach((b) => (b.onclick = () => {
@@ -273,7 +273,7 @@
     if (!t) {
       // Geplant, aber die Datei der Tour lädt gerade nicht: Das ist nicht dasselbe wie «keine Tour gewählt»
       const off = plan && AP.data.unloaded(plan.key), nm = plan?.name ? `«${AP.esc(plan.name)}»` : 'Deine Tour';
-      el.innerHTML = `<div class="row mt-head"><h1 class="grow" style="margin:0">Meine Touren</h1><button type="button" class="chip sm" id="mResetQuick" title="Ersteinrichtung neu starten">${AP.ic('undo', 14)} Neu starten</button></div>
+      el.innerHTML = `<div class="row mt-head"><h1 class="grow" style="margin:0">Meine Touren</h1></div>
         <div class="card mt-empty"><b>${off ? `${nm} ist gerade nicht erreichbar` : plan ? `${nm} gibt es nicht mehr` : last0 ? 'Wohin als Nächstes?' : 'Noch keine Tour gewählt'}</b><p class="muted">${off ? 'Dein Plan bleibt gespeichert.' : 'Such dir eine Tour aus und tippe auf «Tour machen». Dann stehen hier Abfahrt, Packliste und der Weg.'}</p>
         ${off ? '<button class="btn block" id="mtAgain">Nochmals versuchen</button>' : ''}<button class="btn primary block" id="mtFind"${off ? ' style="margin-top:8px"' : ''}>${AP.ic('compass', 18)} Passende Tour suchen</button></div>
         ${lastTrackHtml()}
@@ -289,7 +289,7 @@
     const past = !going && !!plan.date && plan.date < AP.isoDate(new Date()), dn = AP.store.get('trkDone', null), did = !going && dn?.key === plan.key && dn.pts?.length > 1 && isToday(AP.isoDate(new Date(dn.start)));
     const now0 = !going && !did && !past && isToday(plan.date), fin = did && MT.trackKm(dn.pts) >= t.km * 0.8; // grösster Teil gelaufen
     el.innerHTML = `
-      <div class="row mt-head"><h2 class="grow">${going ? 'Unterwegs' : fin ? 'Geschafft' : did ? 'Unterwegs beendet' : 'Meine Tour'}</h2>${going ? '' : `<button type="button" class="chip sm" id="mResetQuick" title="Ersteinrichtung neu starten">${AP.ic('undo', 14)} Neu starten</button><button type="button" class="btn ghost sm" id="mtDrop" aria-label="Diese Tour entfernen">${AP.ic('trash', 16)} Entfernen</button>`}</div>
+      <div class="row mt-head"><h2 class="grow">${going ? 'Unterwegs' : fin ? 'Geschafft' : did ? 'Unterwegs beendet' : 'Meine Tour'}</h2>${going ? '' : `<button type="button" class="btn ghost sm" id="mtDrop" aria-label="Diese Tour entfernen">${AP.ic('trash', 16)} Entfernen</button>`}</div>
       ${going ? '<div id="mtLive"></div>' : ''}
       <button class="tcard" id="mtTour"${going ? ' style="margin-top:12px"' : ''}>
         <div class="t-title" style="padding-right:0">${AP.esc(t.name)}</div>

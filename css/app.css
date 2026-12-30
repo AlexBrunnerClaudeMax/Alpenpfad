@@ -1900,7 +1900,7 @@ body.season-winter .panel {
   top: calc(68px + var(--safe-t));
   left: 12px;
   right: 68px;
-  z-index: 22;
+  z-index: 35;
   display: flex;
   flex-wrap: wrap;
   gap: 12px 8px;
@@ -2486,7 +2486,13 @@ body.season-winter .setup-card .km-pill:not(.on), body.season-winter .setup-card
 /* Ergebnisse: Schnee in einer Karte statt zwei */
 @media (max-width: 639px), (max-width: 899px) and (min-height: 520.02px) { .res-wx:not(.one) { padding: 8px; } .res-wx .rw-h { margin: -2px 2px 2px; } .res-wx .rw-h b { font-size: 12.5px; } .res-wx .wh-alt { margin: 8px -8px 0; padding: 1px 8px 2px; } }
 /* Liegen gebliebene Route: führt zurück zur Tour */
-.act-pill.route { max-width: 196px; } .act-pill.route > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.act-pill.route { max-width: 230px; padding: 0; gap: 0; }
+.act-pill.route::after { display: none !important; content: none !important; }
+.act-pill.route .ap-go { display: inline-flex; align-items: center; gap: 6px; min-height: 36px; min-width: 0; padding: 5px 4px 5px 12px; background: none; border: 0; color: inherit; font: inherit; cursor: pointer; }
+.act-pill.route .ap-go, .act-pill.route .ap-x { position: relative; z-index: 2; pointer-events: auto; }
+.act-pill.route .ap-go > i { flex: none; }
+.act-pill.route .ap-go > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.act-pill.route .ap-x { display: inline-grid; place-items: center; flex: none; min-width: 36px; min-height: 36px; padding: 0 4px 0 2px; background: none; border: 0; color: inherit; font-size: 17px; font-weight: 700; line-height: 1; opacity: 0.72; cursor: pointer; }
 /* Durchsichtigkeit von Nebel und Wolken: halb gefüllter Punkt, je klarer desto heller */
 .lg-mini.see { flex: none; width: 36px; min-width: 36px; padding: 0; display: inline-grid; place-items: center; }
 .see-ic { width: 18px; height: 18px; border-radius: 50%; border: 2px solid #24463A; background: linear-gradient(90deg, #24463A 50%, transparent 50%); }
@@ -2835,7 +2841,7 @@ body.season-winter .sb-season { background: #2563C9; }
 }
 /* Tippfläche überall mindestens 44 px, auch wenn der Knopf kleiner gezeichnet ist */
 .chip, .f-pill, .km-pill, .lg-mini, .linkb, .linkbtn, .sb-season, .ask-clr, .late-bar button { position: relative; }
-.chip::after, .f-pill::after, .km-pill::after, .lg-mini::after, .linkb::after, .linkbtn::after, .sb-season::after, .ask-clr::after, .late-bar button::after, .act-pill::after, .wh-more::after, .sky p button::after, .tap::after,
+.chip::after, .f-pill::after, .km-pill::after, .lg-mini::after, .linkb::after, .linkbtn::after, .sb-season::after, .ask-clr::after, .late-bar button::after, .act-pill:not(.route)::after, .wh-more::after, .sky p button::after, .tap::after,
 .maplibregl-ctrl-attrib-button::after { content: ''; position: absolute; left: 50%; top: 50%; width: 100%; height: 100%; min-width: 44px; min-height: 44px; transform: translate(-50%, -50%); }
 .tap { position: relative; }
 /* Tastatur offen */

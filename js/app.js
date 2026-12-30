@@ -97,9 +97,15 @@
   A.dropRoute = () => {
     const k = A.kept; if (!k && !AP.tour?.cur) return;
     A.kept = null; if (AP.tour) AP.tour.cur = null;
+    if (k?.t?.key) {
+      A._droppedKey = k.t.key;
+      lines.delete(k.t.key);
+      Object.values(A.snaps).forEach((s) => { if (s.kept === k.t.key) s.kept = null; });
+    }
     if (AP.discover?._saved) AP.discover._saved.hlKey = null;
+    AP.$('#mvKeptBox')?.remove(); AP.$('#wvKeptBox')?.remove();
     AP.map.clearRoute?.(); AP.map.hlTour?.(null); AP.emit('kept');
-    if (k) AP.toast('Route entfernt. Antippen holt sie zurück.', 4500, () => { if (A.kept || A.view === 'tour') return; A.kept = k; if (STAY.includes(A.view)) AP.map.showRoute(k.coords, k.t, { keep: true }); AP.emit('kept'); });
+    if (k) AP.toast('Route entfernt. Antippen holt sie zurück.', 4500, () => { if (A.kept || A.view === 'tour') return; A._droppedKey = null; A.kept = k; lines.set(k.t.key, k); if (STAY.includes(A.view)) AP.map.showRoute(k.coords, k.t, { keep: true }); AP.emit('kept'); });
   };
   const STAY = ['map', 'weather', 'avalanche', 'radar', 'webcams', 'place', 'station'];
   // Stelle in der Seite wiederfinden, auch wenn der Inhalt erst nach und nach erscheint; eigenes Scrollen hat Vorrang
@@ -173,12 +179,13 @@
     A.syncLens?.(true);
     // 3.91: Beim Zurückgehen zu Entdecken bleibt keine alte Route auf der Karte kleben; nur beim direkten Wechsel von Tour -> Karte/Wetter bleibt sie (mit × entfernbar).
     if (view === 'tour' || view === 'discover') {
+      if (view === 'tour') A._droppedKey = null;
       A.kept = null;
       if (view === 'discover') AP.map.clearRoute?.();
     } else {
       if (opts.fromHistory) A.kept = opts.back ? lines.get(opts.back.kept) || null : A.kept || null;
       else if (fromView === 'tour' && AP.tour?.cur) A.kept = keepRoute(AP.tour.cur) || A.kept || null;
-      else if (fromView === 'mytour' && !A.kept) A.kept = keepRoute(AP.mytour.line?.());
+      else if (fromView === 'mytour' && !A.kept) { const ml = AP.mytour.line?.(); if (ml?.t?.key && ml.t.key !== A._droppedKey) A.kept = keepRoute(ml); }
       if (view === 'mytour') { /* zeigt die eigene Route selbst */ }
       else if (A.kept && STAY.includes(view)) AP.map.showRoute(A.kept.coords, A.kept.t, { keep: true });
       else AP.map.clearRoute?.();
@@ -435,12 +442,21 @@
       if (M.showAll && A.view === 'map') items.push(['tours', 'Touren', () => { M.showAll = false; M.showTours([]); renderActivePills(); AP.emit('overlays'); }]);
       // 3.59: bei «Alle Touren» kleine Legende, damit klar ist, welche Farbe was heisst
       const tl = M.showAll && A.view === 'map' ? `<div class="tour-leg" role="note"><span><i style="background:#0891B2"></i>leicht</span><span><i style="background:#7C3AED"></i>mittel</span><span><i style="background:#DB2777"></i>anstrengend</span><span><i style="background:#1F2937"></i>sehr</span><em>${M.mobile ? 'Linie antippen' : 'Maus auf Linie'} = Name</em></div>` : '';
-      pillBox.innerHTML = items.map(([id, lbl]) => `<button type="button" class="act-pill" data-ap="${id}"><i></i><span>${lbl}</span>${id === 'pic' ? '<em>Nochmals</em>' : '<b>×</b>'}</button>`).join('') + tl;
+      pillBox.innerHTML = items.map(([id, lbl]) => id === 'route'
+        ? `<div class="act-pill route" data-ap="route"><button type="button" class="ap-go" title="Zurück zur Tour"><i></i><span>${lbl}</span></button><button type="button" class="ap-x" aria-label="Route entfernen" title="Route entfernen">×</button></div>`
+        : `<button type="button" class="act-pill" data-ap="${id}"><i></i><span>${lbl}</span>${id === 'pic' ? '<em>Nochmals</em>' : '<b>×</b>'}</button>`).join('') + tl;
       pillBox.classList.toggle('hidden', !items.length);
-      // Die liegen gebliebene Route: Name führt zurück zur Tour, nur das Kreuz nimmt sie weg
-      const rp = pillBox.querySelector('[data-ap="route"]');
-      if (rp) { rp.classList.add('route'); rp.title = 'Zurück zur Tour'; }
-      items.forEach(([id, , fn]) => { const b = pillBox.querySelector(`[data-ap="${id}"]`); if (b) b.onclick = (e) => { AP.haptic(5); if (id === 'route' && !e.target.closest('b')) return AP.tour.open(A.kept.t.key); fn(); renderActivePills(); }; });
+      // Die liegen gebliebene Route: eigener grosser Tipp-Knopf fürs Kreuz, damit es am Handy immer sofort weggeht
+      items.forEach(([id, , fn]) => {
+        const b = pillBox.querySelector(`[data-ap="${id}"]`); if (!b) return;
+        if (id === 'route') {
+          const go = b.querySelector('.ap-go'), x = b.querySelector('.ap-x');
+          if (go) go.onclick = () => { AP.haptic(5); if (A.kept) AP.tour.open(A.kept.t.key); };
+          if (x) x.onclick = (e) => { e.stopPropagation(); AP.haptic(5); fn(); renderActivePills(); };
+        } else {
+          b.onclick = () => { AP.haptic(5); fn(); renderActivePills(); };
+        }
+      });
     };
     ['3d', 'overlays', 'snow', 'snow:off', 'fog', 'clouds', 'webcams', 'avalanche', 'view', 'kept', 'mappic'].forEach((ev) => AP.on(ev, () => setTimeout(renderActivePills, 30)));
     setTimeout(renderActivePills, 600);
