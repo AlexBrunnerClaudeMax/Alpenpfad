@@ -133,7 +133,10 @@
       WV.day = null; // gleicher Tag wie in «Entdecken»
       const home = AP.home(), keptT = AP.app.kept?.t || null;
       el.innerHTML = `
-        <h1 style="margin:0;font-size:22px">Wetter</h1><p class="sub" style="margin:2px 0 0">Tippe auf die Karte oder wähle einen Ort.</p>
+        <div class="row" style="justify-content:space-between;align-items:center;gap:8px">
+          <div><h1 style="margin:0;font-size:22px">Wetter</h1><p class="sub" style="margin:2px 0 0">Tippe auf die Karte oder wähle einen Ort.</p></div>
+          <button type="button" class="chip sm" id="wvShowMap">${AP.ic('map', 15)} Karte zeigen</button>
+        </div>
         ${keptT ? `<div class="ctx-link-card" id="wvKeptBox">
           <div class="grow" style="min-width:0"><small>Aktive Route auf der Karte</small><b>${AP.esc(keptT.name)}</b></div>
           <button type="button" class="chip sm" id="wvKeptWx">${AP.ic('cloud', 14)} ${keptT.max ? AP.fmtNum(keptT.max) + ' m' : 'Wetter'}</button>
@@ -151,6 +154,9 @@
         <div id="wvRank" class="wv-rank"></div>
         ${layersHtml}`;
       bindCommon();
+      const smBtn = AP.$('#wvShowMap', el);
+      if (smBtn) smBtn.onclick = () => { AP.haptic(5); if (!AP.wide()) AP.panel.set('peek'); else { document.body.classList.add('map-free'); setTimeout(() => AP.map.gl?.resize?.(), 240); } };
+      if (!AP.wide() && AP.panel.get() === 'full') AP.panel.set('half');
       bindDays(AP.$('#wvDays', el));
       WV.dayBar(!AP.wide());
       AP.trip.card(AP.$('#wvTrip', el), { day: false });
@@ -164,8 +170,8 @@
       if (!keptT) AP.map.showCH?.(600);
       AP.weather.pins(AP.weather.pinPref(), mapDay());
       WV.regions();
-      // Prognose der Gebiete laden, dann Tagesreihe und Rangliste füllen
-      AP.where.load().then(() => { if (stale()) return; const d = AP.$('#wvDays', el); if (d) { d.innerHTML = dayCards(); bindDays(d); } if (document.getElementById('wxDays')) WV.dayBar(true); WV.regions(); }).catch(() => {});
+      // Prognose der Gebiete laden, dann Tagesreihe, Rangliste und Wetter-Symbole auf der Karte füllen
+      AP.where.load().then(() => { if (stale()) return; const d = AP.$('#wvDays', el); if (d) { d.innerHTML = dayCards(); bindDays(d); } if (document.getElementById('wxDays')) WV.dayBar(true); WV.regions(); if (AP.weather.pinPref()) AP.weather.pins(true, mapDay()); }).catch(() => {});
       return;
     }
     AP.weather.pins(AP.weather.pinPref());

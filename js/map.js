@@ -1443,11 +1443,11 @@
     if (winter && (ov.trails || ov.skitours === true || ov.summerTrails === true)) {
       const ck = (k, on, lineHtml, lbl) => `<label class="leg-tog"><input type="checkbox" data-leg-ov="${k}" ${on ? 'checked' : ''}>${lineHtml}<span>${lbl}</span></label>`;
       h += `<div class="leg-box"><b>Winterwege &amp; Routen</b><div class="leg-col">
-        ${ck('wtrails', ov.trails && ov.wtrails !== false, '<i class="ln" style="background:#EC4899"></i>', 'Winterwanderweg (Pink)')}
-        ${ck('snowshoe', ov.trails && ov.snowshoe !== false, '<i class="ln dash" style="background:#C026D3"></i>', 'Schneeschuhroute (Violett gestrichelt)')}
-        ${ck('skitours', ov.skitours === true, '<i class="ln" style="background:#BE123C"></i>', 'Skitourenroute SAC (Dunkelrot)')}
+        ${ck('wtrails', ov.trails && ov.wtrails !== false, '<i class="ln" style="background:#E044C2"></i>', 'Winterwanderweg (Pink)')}
+        ${ck('snowshoe', ov.trails && ov.snowshoe !== false, '<i class="ln dash-sn" style="background:#8C0A50"></i>', 'Schneeschuhroute (Bordeaux)')}
+        ${ck('skitours', ov.skitours === true, '<i class="ln" style="background:#0033FF"></i>', 'Skitourenroute SAC (Blau)')}
         ${ck('summerTrails', ov.summerTrails === true, '<i class="ln" style="background:#EE8A12"></i>', 'Wanderwege (durchgezogen = schneefrei)')}
-      </div>${ov.summerTrails === true ? '<div class="leg-row" style="margin-top:5px"><span><i class="ln" style="background:#EE8A12"></i>Gelb T1 (durchgezogen = schneefrei)</span><span><i class="ln dash" style="background:#E0362C"></i>Rot T2–T3</span><span><i class="ln dash" style="background:#2563EB"></i>Blau T4–T6</span></div>' : ''}</div>`;
+      </div>${ov.summerTrails === true ? '<div class="leg-row" style="margin-top:5px"><span><i class="ln" style="background:#EE8A12"></i>Gelb T1 (schneefrei)</span><span><i class="ln dash" style="background:#E0362C"></i>Rot T2–T3</span><span><i class="ln dash" style="background:#2563EB"></i>Blau T4–T6</span></div>' : ''}</div>`;
     }
     if (AP.avalanche?.mapOn) h += AP.avalanche.legendHtml();
     if (M.overlays.slope) h += `<div class="leg-box"><b>Steile Hänge</b><div class="leg-row">${[['#F0E208', '30–35°'], ['#F16D23', '35–40°'], ['#DC045A', '40–45°'], ['#C688B9', '45–50°'], ['#4A4A4A', 'über 50°']].map(([c, t]) => `<span><i style="background:${c}"></i>${t}</span>`).join('')}</div><small>swisstopo, ab Zoom 8 sichtbar. Hangneigung allein sagt nichts über die Lawinengefahr.</small></div>`;

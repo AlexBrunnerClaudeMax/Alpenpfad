@@ -11,9 +11,9 @@
     const lines = [], tourLines = [], dots = [];
     if (ov.trails || ov.skitours === true) {
       if (winter) {
-        if (ov.trails && ov.wtrails !== false) lines.push(ln('#EC4899', 'Winterwanderweg (Pink)'));
-        if (ov.trails && ov.snowshoe !== false) lines.push(ln('#C026D3', 'Schneeschuhroute (Violett gestrichelt)', 1));
-        if (ov.skitours === true) lines.push(ln('#BE123C', 'Skitourenroute SAC (Dunkelrot)'));
+        if (ov.trails && ov.wtrails !== false) lines.push(ln('#E044C2', 'Winterwanderweg (Pink)'));
+        if (ov.trails && ov.snowshoe !== false) lines.push(ln('#8C0A50', 'Schneeschuhroute (Bordeaux)', 1));
+        if (ov.skitours === true) lines.push(ln('#0033FF', 'Skitourenroute SAC (Blau)'));
       } else {
         lines.push('<span><i class="tl-h"></i>Wanderweg (T1 · gelb durchgezogen)</span>', '<span><i class="tl-m"></i>Bergweg (T2–T3 · rot gestrichelt)</span>', '<span><i class="tl-a"></i>Alpinweg (T4–T6 · blau gepunktet)</span>');
       }
@@ -41,8 +41,8 @@
   const layers = () => {
     const winter = AP.settings.season === 'winter', V = AP.map.overlays;
     return {
-      trails: [winter ? 'snowshoe' : 'walk', winter ? 'Winter\u00ADwege' : 'Wander\u00ADwege', winter ? 'Winterwandern & Schneeschuh' : 'Gelb, rot und blau', () => !!V.trails, over('trails')],
-      skitours: ['peak', 'Skitouren\u00ADrouten', 'Offizielle SAC-Routen (Dunkelrot)', () => V.skitours === true, over('skitours')],
+      trails: [winter ? 'snowshoe' : 'walk', winter ? 'Winter\u00ADwege' : 'Wander\u00ADwege', winter ? 'Wandern, Schneeschuh & Ski' : 'Gelb, rot und blau', () => !!V.trails || V.skitours === true, (v) => { AP.map.overlays.trails = v; if (!v) AP.map.overlays.skitours = false; AP.store.set('overlays6', AP.map.overlays); AP.map.applyOverlays(); }],
+      skitours: ['peak', 'Skitouren\u00ADrouten', 'Offizielle SAC-Routen (Blau)', () => V.skitours === true, over('skitours')],
       summerTrails: ['walk', 'Wander\u00ADwege', 'Gelb durchgezogen = oft schneefrei', () => V.summerTrails === true, over('summerTrails')],
       oev: ['train', 'Bahn und Bus', 'Haltestellen', () => V.oev !== false, over('oev')],
       ski: ['ski', 'Ski\u00ADgebiete', 'Lage und Grösse', () => V.ski === true, over('ski')],
@@ -86,7 +86,7 @@
   MO.mapView = async (el) => {
     const winter = AP.settings.season === 'winter', M = AP.map;
     const MAIN = winter ? ['trails', 'summerTrails', 'oev', 'slf'] : ['trails', 'oev', 'radar', 'cams'];
-    const MORE = winter ? [['Wetter', ['snow', 'radar', 'clouds', 'fog']], ['Wintersport & Gelände', ['skitours', 'ski', 'pistes', 'slope', 'wrz']], ['Orte', ['cams']]]
+    const MORE = winter ? [['Wetter', ['snow', 'radar', 'clouds', 'fog']], ['Wintersport & Gelände', ['ski', 'pistes', 'slope', 'wrz']], ['Orte', ['cams']]]
       : [['Wetter', ['clouds', 'fog', 'snow']], ['Gelände und Schutz', ['slope', 'wrz']]];
     const bases = [['modern', 'compass', 'Modern', 'Einfach und klar'], ['photo', 'camera', 'Luftbild', 'Foto von oben'], ['map', 'map', 'Landeskarte', 'Wanderkarte']];
     const keptT = AP.app.kept?.t || null;
@@ -106,6 +106,14 @@
       <div id="mvTourList"></div>
       <div class="label" style="margin-top:16px">Auf der Karte zeigen</div>
       ${MO.layerTiles(MAIN)}
+      ${winter ? `<details class="fold" id="mvWinWays" style="margin-top:8px">
+        <summary>${AP.ic('snowshoe', 18)}<span class="grow"><b>Winterwege einzeln wählen</b><small>Winterwanderweg, Schneeschuh &amp; Skitouren</small></span><i class="ws-ch">${AP.ic('next', 16)}</i></summary>
+        <div class="leg-col" style="padding:4px 2px 6px">
+          <label class="leg-tog"><input type="checkbox" data-ww="wtrails" ${M.overlays.trails && M.overlays.wtrails !== false ? 'checked' : ''}><i class="ln" style="background:#E044C2"></i><span>Winterwanderwege (Pink)</span></label>
+          <label class="leg-tog"><input type="checkbox" data-ww="snowshoe" ${M.overlays.trails && M.overlays.snowshoe !== false ? 'checked' : ''}><i class="ln dash-sn" style="background:#8C0A50"></i><span>Schneeschuhrouten (Bordeaux)</span></label>
+          <label class="leg-tog"><input type="checkbox" data-ww="skitours" ${M.overlays.skitours === true ? 'checked' : ''}><i class="ln" style="background:#0033FF"></i><span>Skitourenrouten SAC (Blau)</span></label>
+        </div>
+      </details>` : ''}
       ${MO.layerFold(MORE, moreOpen)}
       <details class="fold" id="mvLeg">
         <summary>${AP.ic('info', 18)}<span class="grow"><b>Was bedeuten die Farben?</b><small>Legende zur Karte</small></span><i class="ws-ch">${AP.ic('next', 16)}</i></summary>
@@ -170,6 +178,18 @@
     }
     MO._sync = sync;
     AP.$$('#mvBase button', el).forEach((b) => (b.onclick = () => { M.setBase(b.dataset.b); sync(); }));
+    AP.$$('[data-ww]', el).forEach((inp) => (inp.onchange = () => {
+      const k = inp.dataset.ww, on = inp.checked;
+      AP.haptic(5);
+      if (k === 'wtrails' || k === 'snowshoe') {
+        M.overlays[k] = on;
+        if (on) M.overlays.trails = true;
+        else if (M.overlays.wtrails === false && M.overlays.snowshoe === false) M.overlays.trails = false;
+      } else M.overlays[k] = on;
+      AP.store.set('overlays6', M.overlays);
+      M.applyOverlays();
+      sync();
+    }));
     MO.bindLayers(el, sync);
     AP.$('#mvTours', el).onclick = () => { AP.haptic(6); M.showAll = !M.showAll; showTours(); sync(); AP.emit('overlays'); };
     sync();

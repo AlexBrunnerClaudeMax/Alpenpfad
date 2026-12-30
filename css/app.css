@@ -4343,3 +4343,4 @@ body.season-winter .intro.setup .su-card {
 .leg-tog input{margin:0;accent-color:var(--brand);width:14px;height:14px;flex:none}
 .leg-tog i.ln{width:18px;height:3px;border-radius:2px;display:inline-block;flex:none}
 .leg-tog i.ln.dash{background:repeating-linear-gradient(90deg,#7C3AED 0 5px,transparent 5px 8px)!important}
+.leg-tog i.ln.dash-sn{background:repeating-linear-gradient(90deg,#8C0A50 0 5px,transparent 5px 8px)!important}

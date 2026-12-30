@@ -944,7 +944,9 @@
         paintPin(s, w);
       });
     } catch {
-      // 3.99 Fallback: falls Open-Meteo kurz limitiert (429), regionale Wetterdaten (AP.where) anzeigen, damit die Wetter-Symbole auf der Karte sichtbar bleiben
+      // 4.23 Fallback: falls Open-Meteo kurz limitiert (429), regionale Wetterdaten (AP.where) erst nachladen und dann die Wetter-Symbole auf der Karte anzeigen
+      if (!W.pinsOn || tok !== pinTok) return;
+      if (AP.where?.load && !AP.where?.has?.(pinDate)) await AP.where.load().catch(() => {});
       if (!W.pinsOn || tok !== pinTok) return;
       let painted = 0;
       if (AP.where?.get && AP.where?.of) {
