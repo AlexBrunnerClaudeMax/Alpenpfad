@@ -215,6 +215,7 @@
     const proSt = AP.pro?.status?.() || { active: false, label: 'Gratis' };
     return `
         ${row('mPro', 'spark', proSt.active ? `All in Alps Pro (${proSt.label})` : 'All in Alps Pro', proSt.active ? 'Alle Pro-Funktionen aktiv · verwalten' : '3D, Profi-Wetter, Schneegrenze, KI & Uhr-GPX · 7 Tage gratis')}
+        ${AP.i18n ? AP.i18n.pickerHtml() : ''}
         ${row('mOrigin', 'home', 'Startort', AP.esc(AP.home()?.name || 'nicht gewählt'))}
         ${row('mSetup', 'walk', 'Können und Anreise', AP.esc(AP.setup.brief()))}
         ${isNative ? '' : row('mInstall', 'dl', MO.deferred ? 'App jetzt installieren' : 'App aufs Handy', MO.deferred ? 'Ein Klick, dann ist die App auf dem Gerät' : `QR-Code, Android-APK ${AP.VERSION} oder iPhone`)}
@@ -237,6 +238,7 @@
   MO.bindSettings = (el, again) => {
     const on = (id, fn) => { const b = AP.$('#' + id, el); if (b) b.onclick = fn; };
     on('mPro', () => AP.pro?.open?.(null, again));
+    AP.i18n?.bindPicker?.(el, again);
     on('mSetup', () => AP.setup.open('me'));
     on('mOrigin', () => AP.discover.pickOrigin(again));
     on('mAi', () => AP.ai.settings(again));

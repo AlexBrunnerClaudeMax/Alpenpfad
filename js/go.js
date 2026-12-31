@@ -351,6 +351,7 @@
         <button type="button" class="hero-soc-pill" id="pfGoFriends">${AP.ic('user', 13)} <b>${frCount}</b> Freunde</button>
         <button type="button" class="hero-soc-pill" id="pfHeatmap">${AP.ic('map', 13)} Meine Schweiz</button>
         <button type="button" class="hero-soc-pill ${acc.signedIn ? 'ok' : ''}" id="pfLoginPill">${AP.ic('shield', 13)} ${acc.signedIn ? 'Konto aktiv' : 'Login (optional)'}</button>
+        <button type="button" class="hero-soc-pill" id="pfLangPill">${AP.ic('globe', 13)} ${(AP.i18n?.get?.() || 'de').toUpperCase()}</button>
       </div>
       <div class="prof-stats prof-stats-4 hero-stats num">
         <div class="ps-box"><b>${AP.fmtNum(h.length)}</b><small>${h.length === 1 ? 'Tour' : 'Touren'}</small></div>
@@ -413,13 +414,18 @@
   };
   const bindProfileHead = (el) => {
     const eb = AP.$('#pfEditBtn', el), av = AP.$('#pfEditAv', el), pb = AP.$('#pfProBtn', el);
-    const hm = AP.$('#pfHeatmap', el), gf = AP.$('#pfGoFriends', el), lp = AP.$('#pfLoginPill', el);
+    const hm = AP.$('#pfHeatmap', el), gf = AP.$('#pfGoFriends', el), lp = AP.$('#pfLoginPill', el), lg = AP.$('#pfLangPill', el);
     if (eb) eb.onclick = () => MT.editProfile(() => MT.render(el));
     if (av) av.onclick = () => MT.editProfile(() => MT.render(el));
     if (pb) pb.onclick = () => AP.pro?.open?.(null, () => MT.render(el));
     if (hm) hm.onclick = () => MT.showHeatmap();
     if (gf) gf.onclick = () => { MT.profTab = 'friends'; MT.render(el); };
     if (lp) lp.onclick = () => AP.social?.openLogin?.(() => MT.render(el));
+    if (lg && AP.i18n) lg.onclick = () => {
+      AP.modal(`<div class="row" style="justify-content:space-between;align-items:center;margin-bottom:10px"><h2 style="margin:0">${AP.i18n.t('Sprache')}</h2><button class="icon-btn" data-close aria-label="Schliessen">${AP.ic('close')}</button></div>${AP.i18n.pickerHtml()}`, (c, close) => {
+        AP.i18n.bindPicker(c, () => { close(); MT.render(el); });
+      });
+    };
     AP.$$('[data-ptab]', el).forEach((b) => (b.onclick = () => {
       AP.haptic(5);
       MT.profTab = b.dataset.ptab;

@@ -4440,3 +4440,12 @@ body.season-winter .intro.setup .su-card {
 .soc-row{display:flex;align-items:center;gap:10px;background:#fff;border:1px solid var(--line);border-radius:14px;padding:10px 12px}
 .soc-row b{display:block;font-size:13.5px}
 .soc-row small{display:block;font-size:11.8px}
+
+/* 4.62: Sprachauswahl (DE / FR / IT / EN) */
+.lang-box{padding:10px 4px 12px;border-bottom:1px solid var(--line)}
+.lang-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:6px}
+.lang-btn{border:1.5px solid var(--line);background:#fff;border-radius:12px;padding:8px 4px;text-align:center;cursor:pointer;color:var(--ink);transition:border-color .15s,background .15s}
+.lang-btn b{display:block;font-size:13px;font-weight:800}
+.lang-btn small{display:block;font-size:10.5px;color:var(--muted);margin-top:1px}
+.lang-btn.on{border-color:#0F4C3A;background:#ECFDF5;color:#0F4C3A}
+.lang-btn.on small{color:#047857}

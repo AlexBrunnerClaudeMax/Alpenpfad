@@ -18,7 +18,7 @@ const LAST = 'ap2-last';
 // Höhenprofile, Ortssuche und Wegsperrungen von swisstopo, höchstens 400 Antworten
 const GEO = 'ap2-geo';
 const ASSETS = ['./', './index.html', './css/app.css', './vendor/maplibre-gl.js', './vendor/maplibre-gl.css',
-  './js/core.js', './js/pro.js', './js/social.js', './js/trip.js', './js/icons.js', './js/data.js', './js/judge.js', './js/closed.js', './js/check.js', './js/map.js', './js/search.js', './js/place.js', './js/plan.js', './js/snowgrid.js', './js/snow.js', './js/transit.js', './js/cost.js', './js/weather.js', './js/fog.js', './js/tilework.js', './js/snowcover.js', './js/where.js', './js/wxview.js', './js/wxat.js', './js/avalanche.js', './js/ai-prompt.js', './js/ai.js', './js/street.js',
+  './js/core.js', './js/lang.js', './js/pro.js', './js/social.js', './js/trip.js', './js/icons.js', './js/data.js', './js/judge.js', './js/closed.js', './js/check.js', './js/map.js', './js/search.js', './js/place.js', './js/plan.js', './js/snowgrid.js', './js/snow.js', './js/transit.js', './js/cost.js', './js/weather.js', './js/fog.js', './js/tilework.js', './js/snowcover.js', './js/where.js', './js/wxview.js', './js/wxat.js', './js/avalanche.js', './js/ai-prompt.js', './js/ai.js', './js/street.js',
   './js/webcams.js', './js/dayplan.js', './js/discover.js', './js/tour.js', './js/pack.js', './js/go.js', './js/more.js', './js/setup.js', './js/help.js', './js/sos.js', './js/offline.js', './js/app.js',
   './manifest.webmanifest', './icons/icon-192.png'];
 // Schrift der App (gleiche Adressen wie in css/app.css)
