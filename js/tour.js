@@ -693,13 +693,38 @@
     AP.map.showRoute(coords, t);
     if (needRefit) AP.map.fitRoute(coords);
     if (AP.$('#tsWay', el).open) T.drawMini(el, t, coords);
-    const thin = coords.filter((_, i) => i % Math.max(1, Math.ceil(coords.length / 300)) === 0), huts = AP.data.hutsNear(thin, 350);
+    const thin = coords.filter((_, i) => i % Math.max(1, Math.ceil(coords.length / 300)) === 0);
+    let huts = AP.data.hutsNear(thin, 350);
+    const twoDayCand = !!(t.l === 'ht' || (t.days || 0) >= 2 || AP.data.time(t) >= 300 || (t.km || 0) >= 15 || (t.up || 0) >= 950);
+    if (!huts.length && twoDayCand) huts = AP.data.hutsNear(thin, 1200);
     // In der Reihenfolge des Wegs: at = 0 beim Start, 1 am Ziel
     huts.forEach((h) => { h.at = thin.reduce((m, c, i) => { const d = AP.dist([h.lon, h.lat], c); return d < m[0] ? [d, i] : m; }, [Infinity, 0])[1] / Math.max(1, thin.length - 1); });
     huts.sort((a, b) => a.at - b.at);
     if (huts.length) {
       const hb = AP.$('#tHuts', el);
-      hb.innerHTML = `<h3>${AP.ic('hut')} Einkehren unterwegs</h3><div class="card">${huts.map((h, i) => `<button type="button" class="list-item" data-hut="${i}"><div class="li-ic" style="background:#FFF1E6;color:#C2410C">${AP.ic('hut')}</div><div class="grow"><b>${AP.esc(h.name)}</b><small>${[h.ele ? AP.fmtNum(h.ele) + ' m' : '', AP.HUT[h.type] || AP.HUT[0], h.type === 1 ? 'ohne Hüttenteam' : ''].filter(Boolean).join(' · ')}</small></div>${AP.ic('next', 18)}</button>`).join('')}</div><p class="muted" style="font-size:13px;margin:6px 2px 0">${winter ? 'Im Winter sind viele geschlossen. Frag vor dem Start nach.' : 'Frag vor dem Start nach, ob offen ist.'}</p>`;
+      // 2-Tages-Hüttenvorschlag (max. 2 Tage): wählt die am besten gelegene Hütte nahe Mitte/Gipfel als Übernachtungsort
+      let twoDayHtml = '';
+      if (twoDayCand) {
+        const sleep = huts.slice().sort((a, b) => Math.abs((a.at || 0.5) - 0.52) - Math.abs((b.at || 0.5) - 0.52))[0];
+        if (sleep) {
+          const frac = Math.max(0.25, Math.min(0.75, sleep.at || 0.5));
+          const totMin = AP.data.time(t) || 360, totKm = t.km || 0, totUp = t.up || 0, totDn = t.dn || 0;
+          const m1 = Math.round(totMin * frac), m2 = Math.max(30, totMin - m1);
+          const k1 = (totKm * frac).toFixed(1), k2 = Math.max(0.5, totKm - +k1).toFixed(1);
+          const u1 = Math.round(totUp * frac), u2 = Math.max(0, totUp - u1);
+          const d1 = Math.round(totDn * frac), d2 = Math.max(0, totDn - d1);
+          twoDayHtml = `<div class="card" style="margin-bottom:10px;border-left:3px solid var(--accent)">
+            <div class="row" style="justify-content:space-between;margin-bottom:4px"><b>2-Tage-Plan mit Hüttenübernachtung</b><span class="tag green">Max. 2 Tage</span></div>
+            <p class="muted" style="margin:0 0 8px">Übernachtung: <b>${AP.esc(sleep.name)}</b>${sleep.ele ? ` (${AP.fmtNum(sleep.ele)} m)` : ''}</p>
+            <div class="muted" style="font-size:13px;line-height:1.55">
+              <div><b>Tag 1 (bis Hütte):</b> ca. ${k1} km · ↑ ${AP.fmtNum(u1)} m · ↓ ${AP.fmtNum(d1)} m · ${AP.fmtDur(m1)}</div>
+              <div><b>Tag 2 (ab Hütte ins Tal):</b> ca. ${k2} km · ↑ ${AP.fmtNum(u2)} m · ↓ ${AP.fmtNum(d2)} m · ${AP.fmtDur(m2)}</div>
+            </div>
+            <p class="muted" style="font-size:12px;margin:8px 0 0">Tipp: Schlafplatz in der Hütte vorab reservieren und Wetter für beide Tage prüfen.</p>
+          </div>`;
+        }
+      }
+      hb.innerHTML = `<h3>${AP.ic('hut')} ${twoDayHtml ? 'Hütten & 2-Tage-Plan' : 'Einkehren unterwegs'}</h3>${twoDayHtml}<div class="card">${huts.map((h, i) => `<button type="button" class="list-item" data-hut="${i}"><div class="li-ic" style="background:#FFF1E6;color:#C2410C">${AP.ic('hut')}</div><div class="grow"><b>${AP.esc(h.name)}</b><small>${[h.ele ? AP.fmtNum(h.ele) + ' m' : '', AP.HUT[h.type] || AP.HUT[0], h.type === 1 ? 'ohne Hüttenteam' : ''].filter(Boolean).join(' · ')}</small></div>${AP.ic('next', 18)}</button>`).join('')}</div><p class="muted" style="font-size:13px;margin:6px 2px 0">${winter ? 'Im Winter sind viele geschlossen. Frag vor dem Start nach.' : 'Frag vor dem Start nach, ob offen ist.'}</p>`;
       AP.$$('[data-hut]', hb).forEach((b) => (b.onclick = () => { const h = huts[+b.dataset.hut]; AP.app.go('place', { ll: [h.lon, h.lat], name: h.name, ele: h.ele || null, typ: h.type, url: h.web || '', type: 'hut' }); }));
     }
     // Wer einkehren will, sieht den Namen schon, ohne aufzuklappen

@@ -302,13 +302,15 @@
     save();
   };
   const TEMPO = [[0.8, 'Zügig'], [1, 'Normal'], [1.25, 'Gemütlich']];
-  // Zeitbudget von Tür zu Tür: Hinfahrt, Tour mit Pausen, Rückfahrt – oder 2 bis 3+ Tage für Hüttentouren & Mehrtagestouren
-  const TOT = [['any', 'Egal'], ['240', 'bis 4 h'], ['360', 'bis 6 h'], ['480', 'bis 8 h'], ['600', 'bis 10 h'], ['720', 'bis 12 h'], ['2d', '2 Tage (Hütte)'], ['3d', '3+ Tage (Mehrtages)']];
+  // Zeitbudget von Tür zu Tür: Hinfahrt, Tour mit Pausen, Rückfahrt – oder 2-Tages-Hüttentour (max. 2 Tage)
+  const TOT = [['any', 'Egal'], ['240', 'bis 4 h'], ['360', 'bis 6 h'], ['480', 'bis 8 h'], ['600', 'bis 10 h'], ['720', 'bis 12 h'], ['2d', '2 Tage (mit Hütte)']];
   X.whole = (t) => (AP.home() ? 2 * X.rideMin(t) + AP.dayplan.walk(t) : null);
   const totOk = (t) => {
     if (!st.tot || st.tot === 'any') return true;
-    if (st.tot === '2d') return !!(t.l === 'ht' || t.z?.h || t.z?.eh || (t.days || 0) >= 2 || AP.data.time(t) >= 340 || (t.km || 0) >= 17 || (t.up || 0) >= 1050);
-    if (st.tot === '3d') return !!(t.scope === 'National' || (t.days || 0) >= 3 || AP.data.time(t) >= 460 || (t.km || 0) >= 23 || (t.up || 0) >= 1350);
+    if (st.tot === '2d') {
+      const hasHut = !!(t.l === 'ht' || t.z?.h || t.z?.eh || /hütte|cabane|capanna|chamanna|berghaus/i.test(String(t.name || t.t || '') + ' ' + String(t.desc || '')) || /h/.test(t.tg || ''));
+      return hasHut || (t.days || 0) >= 2 || AP.data.time(t) >= 320 || (t.km || 0) >= 16 || (t.up || 0) >= 1000;
+    }
     const w = X.whole(t);
     return w == null || w <= +st.tot;
   };
@@ -2151,21 +2153,16 @@
     photoIo?.disconnect();
     photoIo = new IntersectionObserver((es) => { es.forEach((e) => { if (e.isIntersecting) { photoIo.unobserve(e.target); loadTourPhoto(e.target); } }); }, { root: AP.$('#panelScroll'), rootMargin: '400px' });
     tCovs.forEach((c, i) => (i < 4 ? loadTourPhoto(c) : photoIo.observe(c)));
-    // 4.10: Auf der Karte nicht nur die oberen 24 zeigen, sondern bis zu 240 räumlich verteilte passende Touren (plus die Top-24 nummeriert)
+    // 4.7: Alle passenden Routen direkt von oben auf der Karte sichtbar (Nummern blenden erst beim Reinzoomen ein)
     const key = AP.map.hlKey;
     function drawMap() {
       const top = results.slice(0, 24).map((r) => r.t);
-      const shown = top.slice();
-      const seenK = new Set(top.map((t) => t.key));
-      const cells = new Map();
-      for (const r of results.slice(24)) {
-        if (shown.length >= 240) break;
+      const shown = [];
+      const seenK = new Set();
+      for (const r of results) {
+        if (shown.length >= 3000) break;
         const t = r.t;
-        if (!t?.s || seenK.has(t.key)) continue;
-        const ck = `${Math.floor(t.s[0] * 14)},${Math.floor(t.s[1] * 14)}`;
-        const cnt = cells.get(ck) || 0;
-        if (cnt >= 3) continue;
-        cells.set(ck, cnt + 1);
+        if (!t?.g?.length || seenK.has(t.key)) continue;
         seenK.add(t.key);
         shown.push(t);
       }

@@ -78,6 +78,15 @@
       const f = (up) => r.km / 4.2 + up / 400;
       r.min += Math.round(r.min * f(r.dn) / f(r.up)); r.km = Math.round(r.km * 20) / 10; r.up = r.dn = r.up + r.dn; r.back = true; if (r.z) { r.z = { ...r.z }; delete r.z.e; delete r.z.qe; }
     }
+    // SAC-Skitouren enden in den Rohdaten oft direkt oben am Gipfel ohne markiertes back=true:
+    // Wenn Start im Tal liegt, Ende oben am Gipfel (obere 15 %) und dort keine Haltestelle ist, handelt es sich um eine klassische Aufstieg-&-Abfahrt-Tour (Hin und zurück)
+    if (sk && !r.loop && !r.back && open && Array.isArray(r.p) && r.p.length > 1) {
+      const pTop = Math.max(...r.p), pMin = Math.min(...r.p), pSpan = Math.max(1, pTop - pMin);
+      const startH = r.p[0], endH = r.p[r.p.length - 1];
+      const endsAtSummit = endH >= pTop - pSpan * 0.15 && startH < pTop - 200;
+      const noEndStop = !r.es || (r.es.d || 0) > 800;
+      if (endsAtSummit && noEndStop) r.back = true;
+    }
     // Hin und zurück, die Linie endet am Gipfel: Rückweg auf derselben Route anhängen, Rückreise ab Start-Haltestelle
     if ((sk || half) && r.back && open) {
       r.g = r.g.concat(r.g.slice(0, -1).reverse());

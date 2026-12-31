@@ -442,10 +442,10 @@
       }, beforeSnow);
     }
     add({ id: 'slf-line', type: 'line', source: 'slf', layout: { visibility: avaVis }, paint: { 'line-color': '#fff', 'line-width': 1 } });
-    // 3.89: Klare, kontrastreiche Touren-Übersicht auf Orthofoto & Karte
+    // 3.89 / 4.7: Klare, kontrastreiche Touren-Übersicht direkt von ganz oben (auch bei vielen Routen)
     const hov = ['boolean', ['feature-state', 'hover'], false];
-    add({ id: 'tours-casing', type: 'line', source: 'tours', paint: { 'line-color': '#FFFFFF', 'line-width': ['interpolate', ['linear'], ['zoom'], 7, ['case', hov, 8, 5.0], 10, ['case', hov, 10.5, 6.8], 13, ['case', hov, 13, 8.6]], 'line-opacity': ['interpolate', ['linear'], ['zoom'], 6.5, 0.78, 8.2, 0.94] }, layout: lineL });
-    add({ id: 'tours-line', type: 'line', source: 'tours', paint: { 'line-color': ['get', 'color'], 'line-width': ['interpolate', ['linear'], ['zoom'], 7, ['case', hov, 4.6, 2.9], 10, ['case', hov, 6.2, 4.1], 13, ['case', hov, 7.8, 5.2]], 'line-opacity': ['interpolate', ['linear'], ['zoom'], 6.5, 0.86, 8.2, 0.98] }, layout: lineL });
+    add({ id: 'tours-casing', type: 'line', source: 'tours', paint: { 'line-color': '#FFFFFF', 'line-width': ['interpolate', ['linear'], ['zoom'], 5.5, ['case', hov, 5.5, 2.8], 7, ['case', hov, 7.5, 4.2], 10, ['case', hov, 10.5, 6.6], 13, ['case', hov, 13, 8.6]], 'line-opacity': ['interpolate', ['linear'], ['zoom'], 5.5, 0.72, 8.0, 0.92] }, layout: lineL });
+    add({ id: 'tours-line', type: 'line', source: 'tours', paint: { 'line-color': ['get', 'color'], 'line-width': ['interpolate', ['linear'], ['zoom'], 5.5, ['case', hov, 3.6, 1.6], 7, ['case', hov, 4.6, 2.5], 10, ['case', hov, 6.2, 4.0], 13, ['case', hov, 7.8, 5.2]], 'line-opacity': ['interpolate', ['linear'], ['zoom'], 5.5, 0.82, 8.0, 0.96] }, layout: lineL });
     add({ id: 'tours-name', type: 'symbol', source: 'tourlbl', minzoom: 9.2, layout: { 'text-field': ['get', 'name'], 'text-font': ['Frutiger Neue Condensed Bold'], 'text-size': ['interpolate', ['linear'], ['zoom'], 9.2, 11.5, 14, 13.5], 'text-max-width': 9, 'text-padding': 4, 'text-anchor': 'center', 'symbol-sort-key': ['get', 'rank'], 'text-pitch-alignment': 'viewport' }, paint: { 'text-color': ['get', 'dark'], 'text-halo-color': 'rgba(255,255,255,0.96)', 'text-halo-width': 2.2, 'text-halo-blur': 0.25, 'text-opacity': ['interpolate', ['linear'], ['zoom'], 9.2, 0, 10.0, 1] } });
     // 3.92: Aktive Tour & Route lassen beim Reinzoomen den Wanderweg in der Mitte klar sichtbar (Doppel-Schiene mit transparentem Kern)
     add({ id: 'tourhl-casing', type: 'line', source: 'tourhl', paint: { 'line-color': '#FFFFFF', 'line-width': ['interpolate', ['linear'], ['zoom'], 7, 8.5, 10, 10.5, 13, 12], 'line-opacity': ['interpolate', ['linear'], ['zoom'], 11.5, 0.96, 12.6, 0] }, layout: lineL });
@@ -1022,8 +1022,9 @@
     if (!tours.length) clearHlLabel();
     M.toursShown = tours;
     setTours(tours);
-    // genaue Linien nachladen und ersetzen (grob ist sofort da)
-    if (tours.length && AP.data.fineLoad) AP.data.fineLoad(tours).then(() => { if (tok === tourTok) setTours(tours); }).catch(() => {});
+    // genaue Linien nur für die wichtigsten Touren nachladen, damit auch Tausende Übersichtslinien sofort bei 60 fps bleiben
+    const fineTarget = numbered.length ? numbered : tours.slice(0, 80);
+    if (fineTarget.length && AP.data.fineLoad) AP.data.fineLoad(fineTarget).then(() => { if (tok === tourTok) setTours(tours); }).catch(() => {});
     markers.forEach((m) => m.remove());
     markers = numbered.map((t, i) => {
       const el = document.createElement('div');
@@ -1042,9 +1043,18 @@
   });
   M.declutter = () => {
     if (AP.app?.view !== 'discover') return;
+    const z = map?.getZoom ? map.getZoom() : 10;
+    const hideAll = z < 8.8;
     const shown = [];
     const gap = M.is3d ? 54 : 44;
-    markers.forEach((m) => { const p = map.project(m.getLngLat()); const hit = shown.some((q) => Math.abs(q.x - p.x) < gap && Math.abs(q.y - p.y) < gap); m.getElement().classList.toggle('mk-hide', hit); if (!hit) shown.push(p); });
+    markers.forEach((m) => {
+      const el = m.getElement();
+      if (hideAll && !el.classList.contains('sel')) { el.classList.add('mk-hide'); return; }
+      const p = map.project(m.getLngLat());
+      const hit = shown.some((q) => Math.abs(q.x - p.x) < gap && Math.abs(q.y - p.y) < gap);
+      el.classList.toggle('mk-hide', hit && !el.classList.contains('sel'));
+      if (!hit || el.classList.contains('sel')) shown.push(p);
+    });
   };
   M.highlight = () => markers.forEach((m) => m.getElement().classList.remove('sel'));
   // Eine Tour hervorheben (Entdecken: zeigt Route leuchtend + schwimmendes Namens-Schild direkt auf der Übersichtskarte)
