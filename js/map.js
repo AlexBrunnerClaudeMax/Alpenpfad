@@ -910,7 +910,14 @@
     const sumInWin = winter && (M.overlays.summerTrails === true || planning || isSummerRoute);
     const vec = M.kind() === 'vec' || (M.kind() === 'img' && !!map.getLayer('vtrail'));
     vis('ov-trails', (!winter && tr && !vec) || (sumInWin && !vec));
-    for (const id of ['vtrail-case', 'vtrail', 'vtrail-mtn', 'vtrail-alp']) vis(id, ((!winter && tr) || sumInWin) && vec);
+    const showSum = ((!winter && tr) || sumInWin) && vec;
+    const h1 = winter ? true : M.overlays.hikeT1 !== false;
+    const h2 = winter ? true : M.overlays.hikeT2 !== false;
+    const h4 = winter ? true : M.overlays.hikeT4 !== false;
+    vis('vtrail-case', showSum && (h1 || h2 || h4));
+    vis('vtrail', showSum && h1);
+    vis('vtrail-mtn', showSum && h2);
+    vis('vtrail-alp', showSum && h4);
     vis('vtrail-snow-dash', sumInWin && vec);
     if (sumInWin && vec) M.scheduleSnowTrails?.();
     else M.setData?.('vtrail-snow', fc([]));
@@ -1472,18 +1479,28 @@
   M.whenReady(() => { try { navigator.permissions?.query({ name: 'geolocation' }).then((r) => { if (r.state === 'granted') M.watch(); }).catch(() => {}); } catch (e) {} });
   document.addEventListener('visibilitychange', () => { if (document.hidden) { if (!M.follow && !AP.mytour?.active) M.unwatch(); } else if (M.me) M.watch(); });
 
-  // Interaktive Legende direkt auf der Karte (Winterwege einzeln an/aus, Wanderwege gelb/rot/blau, Lawinen, Steile Hänge, Wildruhezonen, Pisten)
+  // Interaktive Legende direkt auf der Karte (Sommer & Winter: Wege einzeln antippen zum Ein-/Ausschalten)
   M.legendHtml = () => {
     const winter = AP.settings.season === 'winter', ov = M.overlays;
+    const ck = (k, on, lineHtml, lbl) => `<label class="leg-tog"><input type="checkbox" data-leg-ov="${k}" ${on ? 'checked' : ''}>${lineHtml}<span>${lbl}</span></label>`;
     let h = '';
-    if (winter && (ov.trails || ov.skitours !== false || ov.summerTrails === true)) {
-      const ck = (k, on, lineHtml, lbl) => `<label class="leg-tog"><input type="checkbox" data-leg-ov="${k}" ${on ? 'checked' : ''}>${lineHtml}<span>${lbl}</span></label>`;
-      h += `<div class="leg-box"><b>Winterwege</b><div class="leg-col">
-        ${ck('wtrails', ov.trails && ov.wtrails !== false, '<i class="ln" style="background:#E044C2"></i>', 'Winterwege präpariert (Hellpink)')}
-        ${ck('snowshoe', ov.trails && ov.snowshoe !== false, '<i class="ln" style="background:#8C0A50"></i>', 'Schneeschuhrouten (Dunkelpink/Rot)')}
+    if (winter) {
+      h += `<div class="leg-box"><b>Wege · antippen zum Ein-/Ausschalten</b><div class="leg-col">
+        ${ck('wtrails', ov.trails && ov.wtrails !== false, '<i class="ln" style="background:#E044C2"></i>', 'Winterwanderwege (Hellpink)')}
+        ${ck('snowshoe', ov.trails && ov.snowshoe !== false, '<i class="ln" style="background:#8C0A50"></i>', 'Schneeschuhrouten (Dunkelpink)')}
         ${ck('skitours', ov.trails && ov.skitours !== false, '<i class="ln" style="background:#0033FF"></i>', 'Skitouren (Blau)')}
-        ${ck('summerTrails', ov.summerTrails === true, '<i class="ln" style="background:#EE8A12"></i>', 'Sommer-Wanderwege (Schneegrenze)')}
-      </div>${ov.summerTrails === true ? '<div class="leg-row" style="margin-top:5px"><span><i class="ln" style="background:#EE8A12"></i>Durchgezogen = schneefrei</span><span><i class="ln dash" style="background:#10201A"></i>Gestrichelt = mit Schnee</span></div><small style="display:block;margin-top:3px">Farben: Gelb = Wanderweg, Rot = Bergweg, Blau = Alpinweg</small>' : ''}</div>`;
+        ${ck('summerTrails', ov.summerTrails === true, '<i class="ln" style="background:#EE8A12"></i>', 'Wanderwege (durchgezogen = schneefrei)')}
+        ${ck('oev', ov.oev !== false, '<i class="ln" style="background:#C8102E"></i>', 'ÖV-Haltestellen')}
+        ${ck('ski', ov.ski === true, '<i class="ln" style="background:#2563EB"></i>', 'Skigebiete')}
+      </div>${ov.summerTrails === true ? '<div class="leg-row" style="margin-top:5px"><span><i class="ln" style="background:#EE8A12"></i>Durchgezogen = schneefrei</span><span><i class="ln dash" style="background:#10201A"></i>Gestrichelt = mit Schnee</span></div><small style="display:block;margin-top:3px">Normale Wanderwege: Gelb = T1, Rot = Bergweg, Blau = Alpinweg</small>' : ''}</div>`;
+    } else {
+      h += `<div class="leg-box"><b>Wege · antippen zum Ein-/Ausschalten</b><div class="leg-col">
+        ${ck('hikeT1', ov.trails && ov.hikeT1 !== false, '<i class="ln" style="background:#EE8A12"></i>', 'Wanderweg T1 (Gelb)')}
+        ${ck('hikeT2', ov.trails && ov.hikeT2 !== false, '<i class="ln dash" style="background:#E0362C"></i>', 'Bergwanderweg T2–T3 (Rot-Weiss)')}
+        ${ck('hikeT4', ov.trails && ov.hikeT4 !== false, '<i class="ln dash" style="background:#2563EB"></i>', 'Alpinwanderweg T4–T6 (Blau-Weiss)')}
+        ${ck('oev', ov.oev !== false, '<i class="ln" style="background:#C8102E"></i>', 'ÖV-Haltestellen')}
+        ${ck('water', !!AP.water?.on, '<i class="ln" style="background:#0284C7"></i>', 'Trinkwasser &amp; Brunnen')}
+      </div></div>`;
     }
     if (AP.avalanche?.mapOn) h += AP.avalanche.legendHtml();
     if (M.overlays.slope) h += `<div class="leg-box"><b>Steile Hänge</b><div class="leg-row">${[['#F0E208', '30–35°'], ['#F16D23', '35–40°'], ['#DC045A', '40–45°'], ['#C688B9', '45–50°'], ['#4A4A4A', 'über 50°']].map(([c, t]) => `<span><i style="background:${c}"></i>${t}</span>`).join('')}</div><small>swisstopo, ab Zoom 8 sichtbar. Hangneigung allein sagt nichts über die Lawinengefahr.</small></div>`;
@@ -1492,6 +1509,28 @@
     return h;
   };
   M.ovLegHidden = AP.store.get('ovLegHidden', true) !== false;
+  M.bindLegendToggles = (root) => {
+    if (!root) return;
+    root.querySelectorAll('[data-leg-ov]').forEach((inp) => {
+      inp.onchange = () => {
+        const k = inp.dataset.legOv, on = inp.checked;
+        if (k === 'water') { AP.water?.toggle?.(on); return; }
+        if (k === 'wtrails' || k === 'snowshoe' || k === 'skitours') {
+          M.overlays[k] = on;
+          if (on) M.overlays.trails = true;
+          else if (M.overlays.wtrails === false && M.overlays.snowshoe === false && M.overlays.skitours === false) M.overlays.trails = false;
+        } else if (k === 'hikeT1' || k === 'hikeT2' || k === 'hikeT4') {
+          M.overlays[k] = on;
+          if (on) M.overlays.trails = true;
+          else if (M.overlays.hikeT1 === false && M.overlays.hikeT2 === false && M.overlays.hikeT4 === false) M.overlays.trails = false;
+        } else {
+          M.overlays[k] = on;
+        }
+        AP.store.set('overlays6', M.overlays);
+        M.applyOverlays();
+      };
+    });
+  };
   M.legends = () => {
     let el = document.getElementById('ovLeg');
     const html = M.legendHtml();
@@ -1506,20 +1545,7 @@
     el.classList.remove('collapsed');
     el.innerHTML = `<div class="ml-head"><b>${AP.ic('layers', 14)} Legende</b><button type="button" aria-label="Legende ausblenden" title="Legende ausblenden">${AP.ic('close', 14)}</button></div>${html}`;
     el.querySelector('.ml-head button').onclick = () => { M.ovLegHidden = true; AP.store.set('ovLegHidden', true); M.legends(); };
-    el.querySelectorAll('[data-leg-ov]').forEach((inp) => {
-      inp.onchange = () => {
-        const k = inp.dataset.legOv, on = inp.checked;
-        if (k === 'wtrails' || k === 'snowshoe' || k === 'skitours') {
-          M.overlays[k] = on;
-          if (on) M.overlays.trails = true;
-          else if (M.overlays.wtrails === false && M.overlays.snowshoe === false && M.overlays.skitours === false) M.overlays.trails = false;
-        } else {
-          M.overlays[k] = on;
-        }
-        AP.store.set('overlays6', M.overlays);
-        M.applyOverlays();
-      };
-    });
+    M.bindLegendToggles(el);
   };
   ['fog', 'snow', 'snow:off'].forEach((ev) => AP.on(ev, () => M.legends()));
 
