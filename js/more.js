@@ -13,13 +13,13 @@
       if (winter) {
         if (ov.trails && ov.wtrails !== false) lines.push(ln('#E044C2', 'Winterwege präpariert (Hellpink)'));
         if (ov.trails && ov.snowshoe !== false) lines.push(ln('#8C0A50', 'Schneeschuhrouten (Dunkelpink/Rot)'));
-        if (ov.skitours === true) lines.push(ln('#0033FF', 'Skitouren (Blau)'));
+        if (ov.trails && ov.skitours !== false) lines.push(ln('#0033FF', 'Skitouren (Blau)'));
       } else {
         lines.push('<span><i class="tl-h"></i>Wanderweg (T1 · gelb durchgezogen)</span>', '<span><i class="tl-m"></i>Bergweg (T2–T3 · rot gestrichelt)</span>', '<span><i class="tl-a"></i>Alpinweg (T4–T6 · blau gepunktet)</span>');
       }
     }
     if (winter && ov.summerTrails === true) {
-      lines.push('<span><i class="tl-h"></i>Gelb, Rot, Blau durchgezogen = schneefrei</span>', '<span><i class="tl-a"></i>Gestrichelt = Abschnitt mit Schnee</span>');
+      lines.push(ln('#EE8A12', 'Nur durchgezogene Linie = schneefrei (Gelb/Rot/Blau)'), ln('#10201A', 'Gestrichelt = mit Schnee bedeckt', 1));
     }
     if (M.showAll || M.toursShown?.length) {
       if (winter) tourLines.push(ln('#7C3AED', 'Schneeschuh-Tour'), ln('#DB2777', 'Winterwandern'), ln('#0284C7', 'Skitour'), ln('#059669', 'Schneefrei wandern'));
@@ -41,9 +41,9 @@
   const layers = () => {
     const winter = AP.settings.season === 'winter', V = AP.map.overlays;
     return {
-      trails: [winter ? 'snowshoe' : 'walk', winter ? 'Winter\u00ADwege' : 'Wander\u00ADwege', winter ? 'Wandern, Schneeschuh & Ski' : 'Gelb, rot und blau', () => !!V.trails || V.skitours === true, (v) => { AP.map.overlays.trails = v; if (!v) AP.map.overlays.skitours = false; AP.store.set('overlays6', AP.map.overlays); AP.map.applyOverlays(); }],
-      skitours: ['peak', 'Skitouren\u00ADrouten', 'Offizielle SAC-Routen (Blau)', () => V.skitours === true, over('skitours')],
-      summerTrails: ['walk', 'Wander\u00ADwege', 'Gelb durchgezogen = oft schneefrei', () => V.summerTrails === true, over('summerTrails')],
+      trails: [winter ? 'snowshoe' : 'walk', winter ? 'Winter\u00ADwege' : 'Wander\u00ADwege', winter ? 'Alle: Wandern, Schneeschuh & Ski' : 'Gelb, rot und blau', () => !!V.trails, (v) => { AP.map.overlays.trails = v; if (v) { AP.map.overlays.wtrails = true; AP.map.overlays.snowshoe = true; AP.map.overlays.skitours = true; } AP.store.set('overlays6', AP.map.overlays); AP.map.applyOverlays(); }],
+      skitours: ['peak', 'Skitouren\u00ADrouten', 'Offizielle SAC-Routen (Blau)', () => !!V.trails && V.skitours !== false, (v) => { AP.map.overlays.skitours = v; if (v) AP.map.overlays.trails = true; AP.store.set('overlays6', AP.map.overlays); AP.map.applyOverlays(); }],
+      summerTrails: ['walk', 'Sommer-Wander\u00ADwege', 'Nur durchgezogen = schneefrei, gestrichelt = Schnee', () => V.summerTrails === true, over('summerTrails', 'Für Sommerwege näher zoomen.', 9.5)],
       oev: ['train', 'Bahn und Bus', 'Haltestellen', () => V.oev !== false, over('oev')],
       ski: ['ski', 'Ski\u00ADgebiete', 'Lage und Grösse', () => V.ski === true, over('ski')],
       slf: ['avalanche', 'Lawinen', 'Bulletin des SLF', () => !!AP.avalanche.mapOn, (v) => AP.avalanche.toggleMap(v)],
@@ -187,10 +187,10 @@
     AP.$$('[data-ww]', el).forEach((inp) => (inp.onchange = () => {
       const k = inp.dataset.ww, on = inp.checked;
       AP.haptic(5);
-      if (k === 'wtrails' || k === 'snowshoe') {
+      if (k === 'wtrails' || k === 'snowshoe' || k === 'skitours') {
         M.overlays[k] = on;
         if (on) M.overlays.trails = true;
-        else if (M.overlays.wtrails === false && M.overlays.snowshoe === false) M.overlays.trails = false;
+        else if (M.overlays.wtrails === false && M.overlays.snowshoe === false && M.overlays.skitours === false) M.overlays.trails = false;
       } else M.overlays[k] = on;
       AP.store.set('overlays6', M.overlays);
       M.applyOverlays();

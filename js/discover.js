@@ -845,7 +845,10 @@
       AP.$$('[data-reg]', strip).forEach((b) => (b.onclick = () => choose(b.dataset.reg)));
     };
     const showDay = () => { AP.$$('#dayStrip .day-card', el).forEach((x) => x.classList.toggle('on', +x.dataset.day === st.day)); const s = AP.$('#whStrip', el); if (s) s.scrollLeft = 0; drawWx(); updBtn(); };
-    const pickDay = (d) => { AP.haptic(5); setDay(d); save(); showDay(); };
+    const pickDay = (d) => {
+      if (d >= 2 && AP.pro && !AP.pro.isPro()) { AP.pro.open('week', () => pickDay(d)); return; }
+      AP.haptic(5); setDay(d); save(); showDay();
+    };
     X._formDay = () => { if (token === renderToken && el.isConnected && AP.$('#dayStrip', el)) showDay(); };
     updBtn();
     if (WH.has(iso())) wxOk = true;

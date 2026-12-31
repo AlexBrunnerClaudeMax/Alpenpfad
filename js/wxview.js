@@ -32,9 +32,11 @@
   const dayChips = () => dayList().map((d) => `<button type="button" class="chip sm ${d.iso === mapDay() ? 'on' : ''}" data-wd="${d.iso}">${AP.discover.dayPic(d.iso).icon || ''}<span>${d.lbl}</span></button>`).join('');
   const dayCards = () => dayList().map((d) => { const dt = new Date(d.iso + 'T12:00'); return `<button type="button" class="day-card ${d.iso === mapDay() ? 'on' : ''} ${[0, 6].includes(dt.getDay()) ? 'we' : ''}" data-wd="${d.iso}"><em>${/Heute|Morgen/.test(d.lbl) ? d.lbl : dt.toLocaleDateString('de-CH', { weekday: 'short' }).replace('.', '')}</em><b>${dt.getDate()}</b><span class="dc-wx" title="${AP.discover.dayPic(d.iso).title}">${AP.discover.dayPic(d.iso).html}</span></button>`; }).join('');
   const bindDays = (root) => AP.$$('[data-wd]', root).forEach((b) => (b.onclick = () => {
+    const diff = Math.round((new Date(b.dataset.wd + 'T12:00') - new Date(AP.isoDate(new Date()) + 'T12:00')) / 864e5);
+    if (diff >= 2 && AP.pro && !AP.pro.isPro()) { AP.pro.open('week', () => b.click()); return; }
     AP.haptic(5);
     WV.day = b.dataset.wd;
-    AP.discover?.setDay?.(Math.round((new Date(WV.day + 'T12:00') - new Date(AP.isoDate(new Date()) + 'T12:00')) / 864e5));
+    AP.discover?.setDay?.(diff);
     AP.$$('[data-wd]').forEach((x) => x.classList.toggle('on', x.dataset.wd === WV.day));
     if (AP.weather.pinPref()) AP.weather.pins(true, WV.day); else if (!AP.store.get('wxReg', true)) AP.weather.pins(AP.weather.pinPref(true), WV.day);
     WV.regions(); WV._sync?.();

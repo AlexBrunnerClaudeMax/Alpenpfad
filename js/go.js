@@ -304,6 +304,16 @@
     });
   };
 
+  MT.showHeatmap = () => {
+    const h = MT.history().filter((x) => x.pts?.length > 1);
+    if (!h.length) return AP.toast('Noch keine aufgezeichneten Touren für deine Schweiz-Karte');
+    const feats = h.map((x) => ({ type: 'Feature', geometry: { type: 'LineString', coordinates: x.pts.map((p) => [p[0], p[1]]) }, properties: {} }));
+    AP.map.setData('track', AP.map.fc(feats));
+    const allPts = h.flatMap((x) => x.pts.map((p) => [p[0], p[1]]));
+    if (!AP.wide()) AP.panel.set('peek');
+    AP.map.fit(allPts);
+    AP.toast(`Meine Schweiz: ${h.length} ${h.length === 1 ? 'Tour' : 'Touren'} auf der Karte`);
+  };
   MT.profileHeadHtml = () => {
     const p = MT.profile(), h = MT.history();
     const totKm = h.reduce((a, x) => a + (+x.km || 0), 0);
@@ -313,52 +323,55 @@
     const maxUp = h.reduce((a, x) => Math.max(a, +x.up || 0), 0);
     const goal = Math.max(1, +p.goal || 20), pct = Math.min(100, Math.round((h.length / goal) * 100));
     const rk = MT.rankInfo(h), bdgsOk = MT.badges(h, goal).filter((b) => b.ok).length;
+    const acc = AP.social?.account?.() || { signedIn: false, handle: '@alpenfreund' };
+    const frCount = AP.social?.friends?.()?.length || 0;
+    const mhorn = (totUp / 4478).toFixed(totUp >= 4478 ? 1 : 2);
     const aboMap = { ga: 'GA', halb: 'Halbtax', voll: 'Ohne Abo' };
     const aboLbl = aboMap[AP.cost?.abo?.()] || 'Halbtax';
     const homeNm = AP.home()?.name || '';
-    const lvlLbl = (AP.dayplan?.LEVEL?.find((x) => x[0] === AP.dayplan.lvl()) || [])[1] || '';
     const tab = (id, ic, lbl, cnt) => `<button type="button" class="prof-tab ${MT.profTab === id ? 'on' : ''}" data-ptab="${id}">${AP.ic(ic, 15)}<span>${lbl}${cnt ? ` (${cnt})` : ''}</span></button>`;
     const proSt = AP.pro?.status?.() || { active: false, label: 'Gratis' };
-    return `<div class="prof-head">
+    return `<div class="prof-head prof-hero">
       <div class="row" style="justify-content:space-between;align-items:flex-start;gap:10px">
         <div class="row" style="gap:11px;align-items:center;min-width:0">
-          <button type="button" class="prof-av" id="pfEditAv" title="Profil bearbeiten" aria-label="Profil bearbeiten">${p.avatar ? `<img src="${p.avatar}" alt="Profilbild" />` : AP.ic('user', 24)}</button>
+          <button type="button" class="prof-av ${proSt.active ? 'pro-ring' : ''}" id="pfEditAv" title="Profil bearbeiten" aria-label="Profil bearbeiten">${p.avatar ? `<img src="${p.avatar}" alt="Profilbild" />` : AP.ic('user', 24)}</button>
           <div style="min-width:0">
-            <div class="row" style="gap:6px;align-items:center"><h1 style="margin:0;font-size:20px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${AP.esc(p.name || 'Mein Alpen-Profil')}</h1>${proSt.active ? '<span class="pro-tag on">PRO</span>' : ''}<button type="button" class="icon-btn sm" id="pfEditBtn" title="Profil bearbeiten" aria-label="Profil bearbeiten">${AP.ic('edit', 14)}</button></div>
-            ${p.bio ? `<small class="muted" style="display:block;margin-top:1px">${AP.esc(p.bio)}</small>` : ''}
+            <div class="row" style="gap:6px;align-items:center"><h1 style="margin:0;font-size:19.5px;color:#fff;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${AP.esc(p.name || 'Mein Alpen-Profil')}</h1>${proSt.active ? '<span class="pro-tag on">PRO</span>' : ''}<button type="button" class="icon-btn sm hero-ic-btn" id="pfEditBtn" title="Profil bearbeiten" aria-label="Profil bearbeiten">${AP.ic('edit', 14)}</button></div>
+            <div class="hero-sub">${AP.esc(acc.handle || '')}${p.bio ? ` · ${AP.esc(p.bio)}` : ''}</div>
             <div class="prof-badges">
-              <span class="prof-bdg prof-rank">${AP.ic('peak', 11)} ${AP.esc(rk.name)}</span>
-              ${p.favAct && p.favAct !== 'Alles' ? `<span class="prof-bdg">${AP.esc(p.favAct)}</span>` : ''}
-              ${homeNm ? `<span class="prof-bdg">${AP.ic('home', 11)} ${AP.esc(homeNm)}</span>` : ''}
-              <span class="prof-bdg">${AP.ic('ticket', 11)} ${aboLbl}</span>
-              ${lvlLbl ? `<span class="prof-bdg">${AP.ic('walk', 11)} ${AP.esc(lvlLbl)}</span>` : ''}
-              <span class="prof-ver num">v${AP.esc(AP.VERSION)}</span>
+              <span class="hero-bdg rank">${AP.ic('peak', 11)} ${AP.esc(rk.name)}</span>
+              ${homeNm ? `<span class="hero-bdg">${AP.ic('home', 11)} ${AP.esc(homeNm)}</span>` : ''}
+              <span class="hero-bdg">${AP.ic('ticket', 11)} ${aboLbl}</span>
+              <span class="hero-bdg num">v${AP.esc(AP.VERSION)}</span>
             </div>
           </div>
         </div>
       </div>
-      <button type="button" class="prof-pro-bar ${proSt.active ? 'on' : ''}" id="pfProBtn">
-        <span class="ppb-ic">${AP.ic('spark', 16)}</span>
-        <span class="grow"><b>${proSt.active ? `All in Alps Pro aktiv · ${AP.esc(proSt.label)}` : 'All in Alps Pro · 7 Tage gratis testen'}</b><small>${proSt.active ? '3D, Profi-Wetter, Live-Schneegrenze, KI & Uhr-GPX freigeschaltet' : '3D-Karte, Profi-Wetter, Schneegrenze, Berg-KI & Sportuhr-GPX'}</small></span>
-        ${AP.ic('next', 15)}
-      </button>
-      <div class="prof-stats prof-stats-4 num">
+      <div class="hero-social-row">
+        <button type="button" class="hero-soc-pill" id="pfGoFriends">${AP.ic('user', 13)} <b>${frCount}</b> Freunde</button>
+        <button type="button" class="hero-soc-pill" id="pfHeatmap">${AP.ic('map', 13)} Meine Schweiz</button>
+        <button type="button" class="hero-soc-pill ${acc.signedIn ? 'ok' : ''}" id="pfLoginPill">${AP.ic('shield', 13)} ${acc.signedIn ? 'Konto aktiv' : 'Login (optional)'}</button>
+      </div>
+      <div class="prof-stats prof-stats-4 hero-stats num">
         <div class="ps-box"><b>${AP.fmtNum(h.length)}</b><small>${h.length === 1 ? 'Tour' : 'Touren'}</small></div>
         <div class="ps-box"><b>${totKm.toFixed(1)}</b><small>km</small></div>
         <div class="ps-box"><b>${AP.fmtNum(totUp)}</b><small>↑ m</small></div>
         <div class="ps-box"><b>${totMin >= 60 ? (totMin / 60).toFixed(1) + ' h' : totMin + ' m'}</b><small>Zeit</small></div>
       </div>
-      <div class="prof-goal">
-        <div class="row" style="justify-content:space-between;font-size:12px"><b>Saison-Ziel</b><span class="num muted">${h.length} / ${goal} Touren (${pct} %)</span></div>
-        <div class="progress" style="margin-top:5px"><i style="width:${pct}%"></i></div>
-      </div>
-      ${h.length ? `<div class="prof-rec num"><span>Längste: <b>${maxKm.toFixed(1)} km</b></span><span>Höchster Aufstieg: <b>↑ ${AP.fmtNum(maxUp)} m</b></span></div>` : ''}
+      <div class="hero-mhorn num">${AP.ic('peak', 13)} <span>${totUp > 0 ? `<b>${mhorn}× Matterhorn</b> erklommen (${AP.fmtNum(totUp)} / 4'478 m)` : `Saison-Ziel: <b>${h.length} / ${goal} Touren</b> (${pct} %)`}</span></div>
+      <div class="progress hero-prog" style="margin-top:5px"><i style="width:${pct}%"></i></div>
+      ${h.length ? `<div class="hero-rec num"><span>Längste: <b>${maxKm.toFixed(1)} km</b></span><span>Höchster Aufstieg: <b>↑ ${AP.fmtNum(maxUp)} m</b></span><span>Ziel: <b>${pct} %</b></span></div>` : ''}
+      <button type="button" class="prof-pro-bar ${proSt.active ? 'on' : ''}" id="pfProBtn">
+        <span class="ppb-ic">${AP.ic('spark', 16)}</span>
+        <span class="grow"><b>${proSt.active ? `All in Alps Pro aktiv · ${AP.esc(proSt.label)}` : 'All in Alps Pro · 7 Tage gratis testen'}</b><small>${proSt.active ? '3D-Flug, 7-Tage, ÖV-Plan, Profi-Wetter & Uhr-GPX aktiv' : '7-Tage-Planer, ÖV-Plan, 3D-Flug, Profi-Wetter & Uhr-GPX'}</small></span>
+        ${AP.ic('next', 15)}
+      </button>
     </div>
     <div class="prof-tabs prof-tabs-5" role="tablist" aria-label="Profil-Bereiche">
       ${tab('active', 'walk', 'Unterwegs', MT.active ? '●' : '')}
-      ${tab('collection', 'flag', 'Sammlung', h.length || '')}
+      ${tab('collection', 'flag', 'Sammlung', (h.length + MT.favs().length) || '')}
       ${tab('stats', 'peak', 'Erfolge', bdgsOk || '')}
-      ${tab('saved', 'heart', 'Gemerkt', (MT.favs().length + AP.store.get('own', []).length) || '')}
+      ${tab('friends', 'user', 'Freunde', frCount || '')}
       ${tab('settings', 'sliders', 'App', '')}
     </div>`;
   };
@@ -400,15 +413,20 @@
   };
   const bindProfileHead = (el) => {
     const eb = AP.$('#pfEditBtn', el), av = AP.$('#pfEditAv', el), pb = AP.$('#pfProBtn', el);
+    const hm = AP.$('#pfHeatmap', el), gf = AP.$('#pfGoFriends', el), lp = AP.$('#pfLoginPill', el);
     if (eb) eb.onclick = () => MT.editProfile(() => MT.render(el));
     if (av) av.onclick = () => MT.editProfile(() => MT.render(el));
     if (pb) pb.onclick = () => AP.pro?.open?.(null, () => MT.render(el));
+    if (hm) hm.onclick = () => MT.showHeatmap();
+    if (gf) gf.onclick = () => { MT.profTab = 'friends'; MT.render(el); };
+    if (lp) lp.onclick = () => AP.social?.openLogin?.(() => MT.render(el));
     AP.$$('[data-ptab]', el).forEach((b) => (b.onclick = () => {
       AP.haptic(5);
       MT.profTab = b.dataset.ptab;
       MT.render(el);
     }));
   };
+  AP.on('social', () => { if (AP.app.view === 'mytour' || AP.app.view === 'more') MT.render(AP.$('#view')); });
   AP.on('pro', () => { if (AP.app.view === 'mytour' || AP.app.view === 'more') MT.render(AP.$('#view')); if (AP.app.view === 'map') AP.more.mapView(AP.$('#view')); AP.map?.applyOverlays?.(); });
   MT.compressPhoto = (file) => new Promise((res, rej) => {
     const reader = new FileReader();
@@ -633,15 +651,16 @@
   const restHtml = (favs, first) => {
     const h = MT.history().length, f = MT.favs().length, own = AP.store.get('own', []).length;
     if (MT.profTab === 'collection') {
-      return `<div class="prof-sec-head"><b>Touren-Sammlung (${h})</b><button type="button" class="chip sm" id="colImpGpx">${AP.ic('dl', 13)} GPX von Uhr laden</button></div>${MT.collectionHtml()}`;
+      return `<div class="prof-sec-head"><b>Touren-Sammlung (${h})</b><button type="button" class="chip sm" id="colImpGpx">${AP.ic('dl', 13)} GPX von Uhr laden</button></div>${MT.collectionHtml()}`
+        + `<div style="margin-top:12px">${fold('mtFavF', 'heart', 'Merkliste', f ? nTxt(f, 'Tour', 'Touren') : 'Noch nichts gemerkt', `<div id="mtFavs">${favs}</div>`, !h)}`
+        + fold('mtOwnF', 'route', 'Eigene Routen', own ? nTxt(own, 'Route', 'Routen') : 'Selber zeichnen oder GPX laden', MT.ownHtml(), false)
+        + fold('mtOffF', 'dl', 'Für Funkloch gespeichert', AP.offline.sumTxt(), AP.offline.listHtml(), false) + '</div>';
     }
     if (MT.profTab === 'stats') {
       return MT.statsTabHtml();
     }
-    if (MT.profTab === 'saved') {
-      return fold('mtFavF', 'heart', 'Merkliste', f ? nTxt(f, 'Tour', 'Touren') : 'Noch nichts gemerkt', `<div id="mtFavs">${favs}</div>`, true)
-        + fold('mtOwnF', 'route', 'Eigene Routen', own ? nTxt(own, 'Route', 'Routen') : 'Selber zeichnen oder GPX laden', MT.ownHtml(), true)
-        + fold('mtOffF', 'dl', 'Für Funkloch gespeichert', AP.offline.sumTxt(), AP.offline.listHtml(), true);
+    if (MT.profTab === 'friends') {
+      return AP.social ? AP.social.tabHtml() : '';
     }
     if (MT.profTab === 'settings') {
       return `<div class="card" style="padding:8px 12px">${AP.more.settingsHtml()}</div>`
@@ -789,7 +808,7 @@
     if (!MT.active) checkFavs();
     if (MT.profTab !== 'active' && !MT.active) {
       el.innerHTML = `${MT.profileHeadHtml()}${restHtml(favs, true)}`;
-      bindProfileHead(el); MT.bindOwn(el); bindCollection(el); bindFolds(el); AP.offline.bindList(el, () => MT.render(el)); AP.more.bindSettings(el, () => MT.render(el));
+      bindProfileHead(el); MT.bindOwn(el); bindCollection(el); bindFolds(el); AP.social?.bindTab?.(el, () => MT.render(el)); AP.offline.bindList(el, () => MT.render(el)); AP.more.bindSettings(el, () => MT.render(el));
       return;
     }
     if (!t) {

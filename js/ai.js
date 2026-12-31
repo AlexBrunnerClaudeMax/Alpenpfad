@@ -110,7 +110,7 @@
       await AP.data.ready;
       // alle Kataloge: Sommer, Winter und Skitouren (lädt nach, was noch fehlt)
       await AP.data.all.catch(() => {});
-      const season = i.season || (i.kind === 'skitour' || i.kind === 'snowshoe' || i.kind === 'winterhike' ? 'winter' : AP.settings.season);
+      const season = i.snowfree ? 'summer' : (i.season || (i.kind === 'skitour' || i.kind === 'snowshoe' || i.kind === 'winterhike' ? 'winter' : i.kind === 'hike' ? 'summer' : AP.settings.season));
       const c = await where(i).catch(() => null);
       const baseKm = i.radius_km || 40;
       const o = AP.home(), whole = (t) => Math.round((2 * AP.discover.estOev(o, t) + AP.dayplan.walk(t)) / 5) * 5;
@@ -120,41 +120,67 @@
         const seen = new Set(own.map((t) => t.key));
         return own.concat(AP.data.tours.filter((t) => !seen.has(t.key)));
       };
-      const filterBy = (kind) => {
+      const filterBy = (kind, relaxText = false) => {
         let list = allSrc().filter((t) => (season === 'winter') === !!t.winter && (t.own || (t.min || AP.data.time(t) || 0) >= 45));
         if (kind && kind !== 'any') list = list.filter((t) => t.kind === kind);
         if (i.loop_only) list = list.filter((t) => t.loop);
         if (i.transport && i.transport !== 'any' && AP.discover?.trHas) list = list.filter((t) => AP.discover.trHas(t, i.transport));
+        if (i.characteristic && i.characteristic !== 'any' && AP.discover?.charHas) list = list.filter((t) => AP.discover.charHas(t, i.characteristic));
         if (i.sac_scale && i.sac_scale !== 'any') {
           const wantN = +(String(i.sac_scale).match(/(\d)/)?.[1] || 0);
           if (wantN) list = list.filter((t) => (AP.discover?.sacNum ? AP.discover.sacNum(t) : AP.data.techLevel(t) || 2) === wantN);
         }
+        if (i.max_sac) {
+          const maxN = +(String(i.max_sac).match(/(\d)/)?.[1] || 0);
+          if (maxN) list = list.filter((t) => (AP.discover?.sacNum ? AP.discover.sacNum(t) : AP.data.techLevel(t) || 2) <= maxN);
+        }
         if (i.max_minutes) list = list.filter((t) => AP.data.time(t) <= i.max_minutes);
         if (i.min_minutes) list = list.filter((t) => AP.data.time(t) >= i.min_minutes);
+        if (i.max_km) list = list.filter((t) => t.km <= i.max_km);
+        if (i.min_km) list = list.filter((t) => t.km >= i.min_km);
         if (i.max_total_minutes && o) list = list.filter((t) => t.ss !== null && whole(t) <= i.max_total_minutes);
         if (i.max_ascent_m) list = list.filter((t) => t.up <= i.max_ascent_m);
+        if (i.min_ascent_m) list = list.filter((t) => t.up >= i.min_ascent_m);
         if (i.min_top_m) list = list.filter((t) => (t.max || 0) >= i.min_top_m);
-        if (i.text) { const q = i.text.toLowerCase(); list = list.filter((t) => (t.name + ' ' + (t.fromTo || '') + ' ' + (t.r || '')).toLowerCase().includes(q)); }
+        if (i.snowfree) list = list.filter((t) => (t.max || 0) <= 1350);
+        if (i.text && !relaxText) {
+          const ws = String(i.text).toLowerCase().split(/\s+/).filter((w) => w.length > 1);
+          if (ws.length) {
+            list = list.filter((t) => {
+              const hay = (t.name + ' ' + (t.fromTo || '') + ' ' + (t.r || '') + ' ' + (t.desc || '')).toLowerCase();
+              return ws.every((w) => hay.includes(w)
+                || (/^(see|wasser|fluss|schlucht)/.test(w) && AP.discover?.charHas?.(t, 'water'))
+                || (/^(hütte|beiz|einkehr|restaurant)/.test(w) && AP.discover?.charHas?.(t, 'hut'))
+                || (/^(panorama|aussicht|gipfel)/.test(w) && AP.discover?.charHas?.(t, 'pano')));
+            });
+          }
+        }
         return list;
       };
       const inRad = (list, km) => (c ? list.map((t) => ({ t, d: AP.dist(c.ll, t.s) })).filter((x) => x.d <= km * 1000).sort((a, b) => (b.t.loop - a.t.loop) * 3000 + ((b.t.l === 'kl') - (a.t.l === 'kl')) * 6000 + a.d - b.d) : list.map((t) => ({ t, d: null })));
       let usedKm = baseKm, usedKind = i.kind || 'any';
       let out = inRad(filterBy(usedKind), usedKm);
-      // 0 Treffer: zuerst Radius verdoppeln, sonst Art wechseln
+      // 0 Treffer: zuerst Radius verdoppeln, sonst Text-Filter lockern, sonst Art wechseln
       if (!out.length && c) { usedKm = baseKm * 2; out = inRad(filterBy(usedKind), usedKm); }
+      if (!out.length && i.text) { out = inRad(filterBy(usedKind, true), usedKm); }
       if (!out.length && usedKind !== 'any' && season === 'winter') {
         const altKind = usedKind === 'snowshoe' ? 'winterhike' : 'snowshoe';
         const altOut = inRad(filterBy(altKind), usedKm);
         if (altOut.length) { usedKind = altKind; out = altOut; }
       }
       const iso = tourDay(i), far = new Map(out.map((x) => [x.t, x.d]));
-      let jd = await judged(out.slice(0, 24).map((x) => x.t), iso);
+      let jd = await judged(out.slice(0, 32).map((x) => x.t), iso);
       let safe = jd.filter((x) => x.v.l !== 'r');
+      if (safe.length < 3 && out.length > 32) {
+        const more = await judged(out.slice(32, 64).map((x) => x.t), iso);
+        jd = jd.concat(more);
+        safe = jd.filter((x) => x.v.l !== 'r');
+      }
       if (!safe.length && c && usedKm < baseKm * 2) {
         usedKm = baseKm * 2;
         out = inRad(filterBy(usedKind), usedKm);
         out.forEach((x) => far.set(x.t, x.d));
-        jd = await judged(out.slice(0, 24).map((x) => x.t), iso);
+        jd = await judged(out.slice(0, 32).map((x) => x.t), iso);
         safe = jd.filter((x) => x.v.l !== 'r');
       }
       const l = safe.slice(0, Math.min(i.limit || 8, 15));
@@ -391,10 +417,18 @@
     return `<svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="xMidYMid meet" aria-hidden="true">${prof}<path d="${d}" fill="none" stroke="#fff" stroke-width="7" stroke-linejoin="round" stroke-linecap="round"/><path d="${d}" fill="none" stroke="#e8590c" stroke-width="3.6" stroke-linejoin="round" stroke-linecap="round"/><circle cx="${a[0]}" cy="${a[1]}" r="6" fill="#16a34a" stroke="#fff" stroke-width="2"/>${r.loop || r.back ? '' : `<circle cx="${b[0]}" cy="${b[1]}" r="6" fill="#dc2626" stroke="#fff" stroke-width="2"/>`}</svg>`;
   }
 
-  // ---------- KI steuert die App: Ebenen, Karte, 3D, Orte, Touren, Wetter, Saison ----------
+  // ---------- KI steuert die App: Ebenen, Karte, 3D, Orte, Touren, Wetter, Saison, Ansichten ----------
   const LAYER_VIEW = { radar: 'radar', webcams: 'webcams', avalanche: 'avalanche' };
+  const MORE_LAYERS = {
+    trails: 'Wege', skitours: 'Skitouren', summerTrails: 'Sommer-Wanderwege',
+    slope: 'Steile Hänge', wrz: 'Wildruhezonen', pistes: 'Pistenplan', ski: 'Skigebiete', oev: 'Bahn und Bus'
+  };
   AI.act = async (a = {}) => {
-    const later = (fn, ms = 500) => setTimeout(() => { try { fn(); } catch (e) { console.warn('KI-Aktion', e); } }, ms)?.unref?.();
+    // Während AI.ask noch streamt, Navigation erst nach Abschluss ausführen, damit die KI-Antwort nicht abgebrochen wird
+    const nav = (fn, ms = 420) => {
+      if (AI.busy) { AI._postNav = fn; return; }
+      setTimeout(() => { try { fn(); } catch (e) { console.warn('KI-Aktion', e); } }, ms)?.unref?.();
+    };
     const done = [];
     if (a.season === 'summer' || a.season === 'winter') { if (AP.settings.season !== a.season) { AP.settings.season = a.season; done.push(a.season === 'winter' ? 'auf Winter gestellt' : 'auf Sommer gestellt'); } }
     if (a.base && ['photo', 'map', 'modern'].includes(a.base)) { AP.map.setBase?.(a.base); done.push({ photo: 'Luftbild', map: 'Landeskarte', modern: 'moderne Karte' }[a.base] + ' gewählt'); }
@@ -402,31 +436,59 @@
     let where_ = null;
     if (a.place) { where_ = await resolvePt(a.place).catch(() => null); if (!where_) throw new Error(`Ort «${a.place}» nicht gefunden`); }
     const L = a.layer;
-    if (L === 'none') { ['radar', 'clouds', 'fog', 'snow'].forEach((k) => AP[k]?.on && AP[k].toggle(false)); if (AP.avalanche?.mapOn) AP.avalanche.toggleMap(false); if (AP.webcams?.on) AP.webcams.toggle(false); done.push('Wetter-Ebenen aus'); }
-    else if (L && a.off) {
+    if (L === 'none') {
+      ['radar', 'clouds', 'fog', 'snow'].forEach((k) => AP[k]?.on && AP[k].toggle(false));
+      if (AP.avalanche?.mapOn) AP.avalanche.toggleMap(false);
+      if (AP.webcams?.on) AP.webcams.toggle(false);
+      if (AP.street?.on) AP.street.toggle(false);
+      done.push('Wetter-Ebenen aus');
+    } else if (L === 'street') {
+      const want = !a.off;
+      AP.street?.toggle?.(want);
+      if (want) nav(() => { AP.app?.go?.('map'); if (where_) AP.map.flyTo?.(where_.ll, 12); });
+      done.push(want ? 'Fotos & Street View eingeschaltet' : 'Fotos & Street View aus');
+    } else if (L && MORE_LAYERS[L]) {
+      const want = !a.off;
+      await AP.more?.setLayer?.(L, want);
+      if (want && !a.open) nav(() => { AP.app?.go?.('map'); if (where_) AP.map.flyTo?.(where_.ll, 11); });
+      done.push(`${MORE_LAYERS[L]} ${want ? 'eingeblendet' : 'ausgeblendet'}`);
+    } else if (L && a.off) {
       const NM = { radar: 'Regenradar', clouds: 'Wolken', fog: 'Nebel', snow: 'Schneehöhe', avalanche: 'Lawinenkarte', webcams: 'Webcams' };
-      later(() => {
-        if (LAYER_VIEW[L] === AP.app?.view) AP.back?.();
-        if (L === 'avalanche') { if (AP.avalanche?.mapOn) AP.avalanche.toggleMap(false); } else if (AP[L]?.on) AP[L].toggle(false);
-      });
-      done.push(`${NM[L]} aus`);
+      if (L === 'avalanche') { if (AP.avalanche?.mapOn) AP.avalanche.toggleMap(false); } else if (AP[L]?.on) AP[L].toggle(false);
+      nav(() => { if (LAYER_VIEW[L] === AP.app?.view) AP.back?.(); });
+      done.push(`${NM[L] || L} aus`);
+    } else if (L === 'clouds' || L === 'fog' || L === 'snow') {
+      AP[L]?.toggle?.(true);
+      nav(() => { AP.app?.go?.('map'); if (where_) AP.map.flyTo?.(where_.ll, 10); });
+      done.push({ clouds: 'Wolken', fog: 'Nebel', snow: 'Schneehöhe' }[L] + ' auf der Karte');
+    } else if (LAYER_VIEW[L]) {
+      nav(() => AP.app?.go?.(LAYER_VIEW[L], where_ ? { ll: where_.ll, name: where_.name } : {}));
+      done.push({ radar: 'Regenradar', webcams: 'Webcams', avalanche: 'Lawinenkarte' }[L] + ' geöffnet');
     }
-    else if (L === 'clouds' || L === 'fog' || L === 'snow') { later(() => { AP.app?.go?.('map'); AP[L]?.toggle?.(true); if (where_) AP.map.flyTo?.(where_.ll, 10); }); done.push({ clouds: 'Wolken', fog: 'Nebel', snow: 'Schneehöhe' }[L] + ' auf der Karte'); }
-    else if (LAYER_VIEW[L]) { later(() => AP.app?.go?.(LAYER_VIEW[L], where_ ? { ll: where_.ll, name: where_.name } : {})); done.push({ radar: 'Regenradar', webcams: 'Webcams', avalanche: 'Lawinenkarte' }[L] + ' geöffnet'); }
-    if (a.open === 'weather') { const w = where_ || (AP.home() && { ll: AP.home().ll, name: AP.home().name }); later(() => AP.app?.go?.('weather', w ? { ll: w.ll, name: w.name } : {})); done.push(`Wetter${w ? ' für ' + w.name : ''} geöffnet`); }
-    else if (a.open === 'tour' && (a.tour_key || a.tour_name)) {
+
+    if (a.open === 'weather') { const w = where_ || (AP.home() && { ll: AP.home().ll, name: AP.home().name }); nav(() => AP.app?.go?.('weather', w ? { ll: w.ll, name: w.name } : {})); done.push(`Wetter${w ? ' für ' + w.name : ''} geöffnet`); }
+    else if (a.open === 'discover') { nav(() => AP.app?.go?.('discover')); done.push('Entdecken & Filter geöffnet'); }
+    else if (a.open === 'map') { nav(() => { AP.app?.go?.('map'); if (where_) AP.map.flyTo?.(where_.ll, 11); }); done.push(`Karte${where_ ? ' bei ' + where_.name : ''} geöffnet`); }
+    else if (a.open === 'mytour') { nav(() => AP.app?.go?.('mytour')); done.push('Profil & Touren geöffnet'); }
+    else if (a.open === 'plan') { nav(() => AP.plan?.start ? AP.plan.start() : AP.app?.go?.('plan')); done.push('Routenplaner geöffnet'); }
+    else if (a.open === 'sos') { nav(() => AP.sos?.open?.()); done.push('Notruf-Fenster geöffnet'); }
+    else if (a.open === 'help') { nav(() => AP.help?.open?.()); done.push('Hilfe geöffnet'); }
+    else if (a.open === 'radar' || a.open === 'webcams' || a.open === 'avalanche') {
+      nav(() => AP.app?.go?.(a.open, where_ ? { ll: where_.ll, name: where_.name } : {}));
+      done.push({ radar: 'Regenradar', webcams: 'Webcams', avalanche: 'Lawinenkarte' }[a.open] + ' geöffnet');
+    } else if (a.open === 'tour' && (a.tour_key || a.tour_name)) {
       let key = a.tour_key;
       if (!key) { const r = (await AP.search.query(a.tour_name)).find((x) => x.kind === 'tour'); key = r?.key; }
       if (!key) throw new Error('Tour nicht gefunden');
       await AP.data.loadFor(key).catch(() => {});
-      later(() => AP.tour?.open?.(key)); done.push(`Tour «${AP.data.get(key)?.name || a.tour_name}» geöffnet`);
-    } else if (where_ && !L && !a.open) { later(() => AP.app?.go?.('place', { ll: where_.ll, name: where_.name })); done.push(`${where_.name} auf der Karte`); }
-    else if (a.open === 'place' && where_) { later(() => AP.app?.go?.('place', { ll: where_.ll, name: where_.name })); done.push(`${where_.name} geöffnet`); }
+      nav(() => AP.tour?.open?.(key)); done.push(`Tour «${AP.data.get(key)?.name || a.tour_name}» geöffnet`);
+    } else if (where_ && !L && !a.open) { nav(() => AP.app?.go?.('place', { ll: where_.ll, name: where_.name })); done.push(`${where_.name} auf der Karte`); }
+    else if (a.open === 'place' && where_) { nav(() => AP.app?.go?.('place', { ll: where_.ll, name: where_.name })); done.push(`${where_.name} geöffnet`); }
     if (a.tour_key && (typeof a.save_tour === 'boolean' || a.plan_date)) {
       await AP.data.loadFor(a.tour_key).catch(() => {});
       const t = AP.data.get(a.tour_key); if (!t) throw new Error('Tour nicht gefunden');
       if (typeof a.save_tour === 'boolean') { if (AP.mytour.isFav(t.key) !== a.save_tour) AP.mytour.toggleFav(t.key); done.push(`«${t.name}» ${a.save_tour ? 'in der Merkliste' : 'aus der Merkliste genommen'}`); }
-      if (/^\d{4}-\d\d-\d\d$/.test(a.plan_date || '')) { later(() => AP.mytour.choose(t, a.plan_date), 1500); done.push(`«${t.name}» für ${a.plan_date} unter «Meine» geplant`); }
+      if (/^\d{4}-\d\d-\d\d$/.test(a.plan_date || '')) { nav(() => AP.mytour.choose(t, a.plan_date), 900); done.push(`«${t.name}» für ${a.plan_date} unter «Profil» geplant`); }
     }
     return { erledigt: done.length ? done : ['nichts geändert'] };
   };
@@ -434,7 +496,7 @@
   function actWish(t) {
     const s = t.toLowerCase().trim();
     if (/^(lawinen?(karte|lage|bulletin)?|lvs)[?!.\s]*$/i.test(s)) return { layer: 'avalanche' };
-    if (!/zeig|öffne|schalte|mach|wechsel|stell|aktivier|einblenden|an\b|aus\b|wo ist|wo liegt|^(regen)?radar|wo regnet|^wolken|^nebel|^webcams?|^3d|^luftbild|^landeskarte/.test(s)) return null;
+    if (!/zeig|öffne|schalte|mach|wechsel|stell|aktivier|einblenden|an\b|aus\b|wo ist|wo liegt|^(regen)?radar|wo regnet|^wolken|^nebel|^webcams?|^3d|^luftbild|^landeskarte|^karte$|^entdecken$|^profil$|^hilfe$|^notruf$/.test(s)) return null;
     const a = {};
     const pm = t.match(/\b(?:in|bei|von|für|um|am|im)\s+([A-ZÄÖÜ][\wäöüéè'.-]+(?:\s+[A-ZÄÖÜ][\wäöüéè'.-]+)?)/);
     if (/regenradar|\bradar\b|wo regnet/.test(s)) a.layer = 'radar';
@@ -443,6 +505,14 @@
     else if (/(zeig|öffne|schalte|einblenden).*wolken|^wolken/.test(s)) a.layer = 'clouds';
     else if (/(zeig|öffne|schalte|einblenden).*nebel|^nebel(karte)?/.test(s)) a.layer = 'fog';
     else if (/(zeig|öffne|schalte|einblenden).*schnee(höhe|karte|lage)?|schneehöhe auf/.test(s)) a.layer = 'snow';
+    else if (/steile\s*hänge|hangneigung/.test(s)) a.layer = 'slope';
+    else if (/wildruhe/.test(s)) a.layer = 'wrz';
+    else if (/pistenplan|\bpisten\b/.test(s)) a.layer = 'pistes';
+    else if (/skigebiet/.test(s)) a.layer = 'ski';
+    else if (/sommer-?wanderweg|schneefreie\s*(sommer)?weg/.test(s)) a.layer = 'summerTrails';
+    else if (/skitouren-?(routen|weg)/.test(s)) a.layer = 'skitours';
+    else if (/winterweg|wanderweg/.test(s) && /(zeig|öffne|schalte|einblenden|ausblenden|an\b|aus\b)/.test(s)) a.layer = 'trails';
+    else if (/street\s*view|strassenbild|360°?\s*foto/.test(s)) a.layer = 'street';
     else if (/(alle\s+)?ebenen\s+(wieder\s+)?aus|wetter\s+(ebenen\s+)?aus|karte\s+sauber/.test(s)) a.layer = 'none';
     // «Regenradar aus», «Webcams ausblenden»: ausschalten statt öffnen
     if (!a.layer && /\b(aus|weg|ausschalten|ausblenden|abschalten|abstellen)\b/.test(s)) a.layer = /wolken/.test(s) ? 'clouds' : /nebel/.test(s) ? 'fog' : /schnee/.test(s) ? 'snow' : /lawinen/.test(s) ? 'avalanche' : undefined;
@@ -453,8 +523,14 @@
     if (/winter(-|\s)?modus|auf\s+winter|winter\s+an/.test(s)) a.season = 'winter'; else if (/sommer(-|\s)?modus|auf\s+sommer|sommer\s+an/.test(s)) a.season = 'summer';
     const wo = t.match(/wo\s+(?:ist|liegt)\s+(?:der|die|das)?\s*(.+?)[?.!]*$/i) || t.match(/zeig\w*\s+(?:mir\s+)?(.+?)\s+auf\s+der\s+karte/i);
     if (wo && !/wetter|sonne|schön|best|regen|schnee|nebel|heute|morgen|lawin/i.test(wo[1])) { a.place = cleanNm(wo[1]); }
-    else if (pm && ((a.layer && !a.off) || /(öffne|zeig).*wetter/.test(s))) a.place = pm[1];
+    else if (pm && ((a.layer && !a.off) || /(öffne|zeig).*(wetter|karte)/.test(s))) a.place = pm[1];
     if (/(öffne|zeig).*wetter/.test(s) && !a.layer) a.open = 'weather';
+    else if (/(öffne|zeig).*(entdecken|filter|tourenliste)|^entdecken$/.test(s)) a.open = 'discover';
+    else if (/(öffne|zeig).*(profil|merkliste|meine\s*tour)|^profil$/.test(s)) a.open = 'mytour';
+    else if (/(öffne|zeig).*(routenplaner|route\s*(planen|zeichnen))/.test(s)) a.open = 'plan';
+    else if (/(öffne|zeig).*hilfe|^hilfe$/.test(s)) a.open = 'help';
+    else if (/(öffne|zeig).*notruf|^notruf$/.test(s)) a.open = 'sos';
+    else if (/(öffne|zeig).*\bkarte\b|^karte$/.test(s) && !a.layer && !a.place) a.open = 'map';
     const tm = t.match(/(?:öffne|zeig\w*)\s+(?:mir\s+)?(?:die\s+)?tour\s+(.+?)[?.!]*$/i);
     if (tm) { a.open = 'tour'; a.tour_name = cleanNm(tm[1]); }
     return Object.keys(a).length ? a : null;
@@ -724,11 +800,13 @@
       AI.msgs.length = cut;
       throw e;
     } finally {
+      const postNav = AI._postNav; AI._postNav = null;
       AI.busy = false; AI.ctx.day = null; AI._ctxTxt = null; AI._start = null; AI._from = 0;
       document.getElementById('aiStop')?.classList.add('hidden');
       ui.status('');
       AP.store.set(KEY, AI.msgs.slice(-40));
       AI.chatId ||= 'c' + Date.now().toString(36); AP.store.set('aiChatId', AI.chatId); try { AI.archive(); } catch {}
+      if (postNav) setTimeout(() => { try { postNav(); } catch (e) { console.warn('KI-Navigation', e); } }, 450);
     }
   };
   // ---------- Routen-Wünsche im Text erkennen (für die Berg-KI ohne Schlüssel) ----------

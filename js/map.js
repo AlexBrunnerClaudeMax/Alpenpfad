@@ -72,8 +72,16 @@
   M.base = AP.store.get('base', 'modern'); // modern (Standard) | photo | map
   if (!['map', 'modern', 'photo'].includes(M.base)) M.base = 'modern';
   M.is3d = AP.store.get('3d', false);
-  M.overlays = AP.store.get('overlays6', null) || { trails: true, slope: false, oev: false, sights: false };
+  M.overlays = AP.store.get('overlays6', null) || { trails: true, wtrails: true, snowshoe: true, skitours: true, slope: false, oev: false, sights: false };
   if (!AP.store.get('oevDef384', false)) { M.overlays.oev = false; AP.store.set('overlays6', M.overlays); AP.store.set('oevDef384', 1); }
+  if (!AP.store.get('winWaysDef452', false)) {
+    M.overlays.trails = true;
+    M.overlays.wtrails = true;
+    M.overlays.snowshoe = true;
+    M.overlays.skitours = true;
+    AP.store.set('overlays6', M.overlays);
+    AP.store.set('winWaysDef452', 1);
+  }
 
   const fc = (features) => ({ type: 'FeatureCollection', features });
   M.fc = fc;
@@ -1464,8 +1472,8 @@
         ${ck('wtrails', ov.trails && ov.wtrails !== false, '<i class="ln" style="background:#E044C2"></i>', 'Winterwege präpariert (Hellpink)')}
         ${ck('snowshoe', ov.trails && ov.snowshoe !== false, '<i class="ln" style="background:#8C0A50"></i>', 'Schneeschuhrouten (Dunkelpink/Rot)')}
         ${ck('skitours', ov.trails && ov.skitours !== false, '<i class="ln" style="background:#0033FF"></i>', 'Skitouren (Blau)')}
-        ${ck('summerTrails', ov.summerTrails === true, '<i class="ln" style="background:#EE8A12"></i>', `Sommer-Wanderwege${AP.pro && !AP.pro.isPro() ? ' (Schneegrenze: PRO)' : ' (mit Schneegrenze)'}`)}
-      </div>${ov.summerTrails === true ? '<div class="leg-row" style="margin-top:5px"><span><i class="ln" style="background:#EE8A12"></i>Gelb</span><span><i class="ln" style="background:#E0362C"></i>Rot</span><span><i class="ln" style="background:#2563EB"></i>Blau · durchgezogen = schneefrei, gestrichelt = mit Schnee</span></div>' : ''}</div>`;
+        ${ck('summerTrails', ov.summerTrails === true, '<i class="ln" style="background:#EE8A12"></i>', 'Sommer-Wanderwege (Schneegrenze)')}
+      </div>${ov.summerTrails === true ? '<div class="leg-row" style="margin-top:5px"><span><i class="ln" style="background:#EE8A12"></i>Durchgezogen = schneefrei</span><span><i class="ln dash" style="background:#10201A"></i>Gestrichelt = mit Schnee</span></div><small style="display:block;margin-top:3px">Farben: Gelb = Wanderweg, Rot = Bergweg, Blau = Alpinweg</small>' : ''}</div>`;
     }
     if (AP.avalanche?.mapOn) h += AP.avalanche.legendHtml();
     if (M.overlays.slope) h += `<div class="leg-box"><b>Steile Hänge</b><div class="leg-row">${[['#F0E208', '30–35°'], ['#F16D23', '35–40°'], ['#DC045A', '40–45°'], ['#C688B9', '45–50°'], ['#4A4A4A', 'über 50°']].map(([c, t]) => `<span><i style="background:${c}"></i>${t}</span>`).join('')}</div><small>swisstopo, ab Zoom 8 sichtbar. Hangneigung allein sagt nichts über die Lawinengefahr.</small></div>`;
@@ -1491,10 +1499,10 @@
     el.querySelectorAll('[data-leg-ov]').forEach((inp) => {
       inp.onchange = () => {
         const k = inp.dataset.legOv, on = inp.checked;
-        if (k === 'wtrails' || k === 'snowshoe') {
+        if (k === 'wtrails' || k === 'snowshoe' || k === 'skitours') {
           M.overlays[k] = on;
           if (on) M.overlays.trails = true;
-          else if (M.overlays.wtrails === false && M.overlays.snowshoe === false) M.overlays.trails = false;
+          else if (M.overlays.wtrails === false && M.overlays.snowshoe === false && M.overlays.skitours === false) M.overlays.trails = false;
         } else {
           M.overlays[k] = on;
         }
@@ -1507,12 +1515,47 @@
 
   M.addHtmlMarker = (el, ll, o) => new maplibregl.Marker({ element: el, ...(o || {}) }).setLngLat(ll).addTo(map);
 
-  // 4.41: Echte Schneegrenze auf Sommer-Wanderwegen im Winter:
-  // Nur Abschnitte mit Schnee (>= 5 cm aus Live-Schneedaten + Höhenmodell) werden gestrichelt, schneefreie Wege bleiben durchgezogen (Gelb, Rot & Blau).
+  // 4.60: Filmreifer 3D-Routenflug (Flyover) entlang einer Tour
+  let flyRaf = 0;
+  M.stopFlyover = () => { if (flyRaf) { cancelAnimationFrame(flyRaf); flyRaf = 0; } };
+  M.flyover = (coords) => {
+    if (!map || M.noGL || !coords || coords.length < 2) return;
+    if (AP.pro && !AP.pro.isPro()) { AP.pro.open('flyover', () => M.flyover(coords)); return; }
+    M.stopFlyover();
+    if (!M.is3d) { M.set3d(true); AP.$('#btn3d')?.classList.add('on'); }
+    if (!AP.wide()) AP.panel.set('peek');
+    const step = Math.max(1, Math.floor(coords.length / 60));
+    const pts = coords.filter((_, i) => i === 0 || i === coords.length - 1 || i % step === 0);
+    const dur = 7500;
+    const t0 = performance.now();
+    const cancel = () => M.stopFlyover();
+    map.once('mousedown', cancel);
+    map.once('touchstart', cancel);
+    map.once('wheel', cancel);
+    AP.toast('3D-Routenflug gestartet (Karte berühren zum Stoppen)', 2600);
+    const tick = (now) => {
+      const u = Math.min(1, (now - t0) / dur);
+      const pos = u * (pts.length - 1);
+      const idx = Math.min(pts.length - 2, Math.floor(pos));
+      const f = pos - idx;
+      const a = pts[idx], b = pts[idx + 1];
+      const lng = a[0] + (b[0] - a[0]) * f;
+      const lat = a[1] + (b[1] - a[1]) * f;
+      const look = pts[Math.min(pts.length - 1, idx + 3)];
+      const brg = (Math.atan2((look[0] - lng) * Math.cos((lat * Math.PI) / 180), look[1] - lat) * 180) / Math.PI;
+      map.jumpTo({ center: [lng, lat], zoom: 13.4, pitch: 66, bearing: brg, padding: M.padding() });
+      if (u < 1) flyRaf = requestAnimationFrame(tick);
+      else flyRaf = 0;
+    };
+    flyRaf = requestAnimationFrame(tick);
+  };
+
+  // 4.52: Schnelle Schneegrenze auf Sommer-Wanderwegen im Winter (DEM Zoom 8 + Zellen-Cache + Subsampling):
+  // Nur Abschnitte mit Schnee (>= 5 cm aus Live-Schneedaten + Höhenmodell) werden gestrichelt, durchgezogene Linien sind aktuell schneefrei.
   let snowTrailT = 0, snowTrailTok = 0, snowTrailBound = false;
   M.scheduleSnowTrails = () => {
     clearTimeout(snowTrailT);
-    snowTrailT = setTimeout(() => M.updateSnowTrails(), 260);
+    snowTrailT = setTimeout(() => M.updateSnowTrails(), 120);
   };
   M.updateSnowTrails = async () => {
     if (!map || M.noGL || AP.settings.season !== 'winter') return;
@@ -1528,41 +1571,34 @@
     try {
       const SC = AP.snowcover, F = AP.fog;
       if (!SC?.prepare || !F?.dem) return;
-      if (!SC.grid) await SC.prepare();
-      if (tok !== snowTrailTok || !SC.grid) return;
+      const scReady = SC.grid ? Promise.resolve() : SC.prepare();
       const layers = ['vtrail', 'vtrail-mtn', 'vtrail-alp'].filter((id) => map.getLayer(id) && map.getLayoutProperty(id, 'visibility') !== 'none');
       if (!layers.length) return;
-      const feats = map.queryRenderedFeatures({ layers });
-      if (!feats.length) { M._snowTrailHasData = false; return; }
-      const Z = 10, nTile = 1 << Z;
+      // Zoom 8 DEM-Kacheln (1–2 statt 12 Kacheln -> ~8x schneller bei völlig ausreichender Höhenauflösung für die Schneegrenze)
+      const Z = 8, nTile = 1 << Z;
       const toXY = (lon, lat) => {
         const x = ((lon + 180) / 360) * nTile;
         const r = (lat * Math.PI) / 180;
         const y = ((1 - Math.log(Math.tan(r) + 1 / Math.cos(r)) / Math.PI) / 2) * nTile;
         return [x, y];
       };
-      const needTiles = new Map();
-      const lines = [];
-      for (const f of feats) {
-        const g = f.geometry;
-        if (!g) continue;
-        const parts = g.type === 'LineString' ? [g.coordinates] : g.type === 'MultiLineString' ? g.coordinates : [];
-        for (const coords of parts) {
-          if (coords.length < 2) continue;
-          lines.push(coords);
-          for (let i = 0; i < coords.length; i += Math.max(1, Math.floor(coords.length / 4))) {
-            const [tx, ty] = toXY(coords[i][0], coords[i][1]);
-            const bx = Math.floor(tx), by = Math.floor(ty), k = `${bx}/${by}`;
-            if (!needTiles.has(k)) needTiles.set(k, [bx, by]);
-          }
+      const b = map.getBounds();
+      const [x0, y0] = toXY(b.getWest(), b.getNorth());
+      const [x1, y1] = toXY(b.getEast(), b.getSouth());
+      const bx0 = Math.floor(x0), bx1 = Math.floor(x1), by0 = Math.floor(y0), by1 = Math.floor(y1);
+      const tileJobs = [];
+      const dems = new Map();
+      for (let bx = bx0; bx <= bx1 && tileJobs.length < 6; bx++) {
+        for (let by = by0; by <= by1 && tileJobs.length < 6; by++) {
+          const k = `${bx}/${by}`;
+          tileJobs.push(F.dem(Z, bx, by).then((t) => t && dems.set(k, t)).catch(() => {}));
         }
       }
-      const dems = new Map();
-      await Promise.all([...needTiles.entries()].slice(0, 12).map(async ([k, [bx, by]]) => {
-        const tile = await F.dem(Z, bx, by).catch(() => null);
-        if (tile) dems.set(k, tile);
-      }));
-      if (tok !== snowTrailTok) return;
+      // Schneedaten & DEM-Kacheln parallel laden
+      await Promise.all([scReady, ...tileJobs]);
+      if (tok !== snowTrailTok || !SC.grid || !dems.size) return;
+      const feats = map.queryRenderedFeatures({ layers });
+      if (!feats.length) { M._snowTrailHasData = false; return; }
       const eleAt = (lon, lat) => {
         const [tx, ty] = toXY(lon, lat);
         const bx = Math.floor(tx), by = Math.floor(ty);
@@ -1573,21 +1609,43 @@
         const p = (sy * t.w + sx) * 4;
         return t.d[p] * 256 + t.d[p + 1] + t.d[p + 2] / 256 - 32768;
       };
+      // Schneegrenze pro ~500m-Rasterzelle cachen, statt SC.at() für jeden einzelnen Punkt neu zu interpolieren
+      const cellCache = new Map();
+      const isSnowy = (c) => {
+        const ck = ((c[0] * 180) | 0) + ',' + ((c[1] * 240) | 0);
+        let v = cellCache.get(ck);
+        if (v !== undefined) return v;
+        const h = eleAt(c[0], c[1]);
+        v = h != null && (SC.at(c, h)?.cm || 0) >= 5;
+        cellCache.set(ck, v);
+        return v;
+      };
       const snowy = [];
-      for (const coords of lines) {
-        let cur = null;
-        for (let i = 0; i < coords.length; i++) {
-          const c = coords[i], h = eleAt(c[0], c[1]);
-          const hasSnow = h != null && (SC.at(c, h)?.cm || 0) >= 5;
-          if (hasSnow) {
-            if (!cur) cur = i > 0 ? [coords[i - 1], c] : [c];
-            else cur.push(c);
-          } else if (cur) {
-            if (cur.length >= 2) snowy.push({ type: 'Feature', geometry: { type: 'LineString', coordinates: cur }, properties: {} });
-            cur = null;
+      for (let fi = 0; fi < feats.length; fi++) {
+        const g = feats[fi].geometry;
+        if (!g) continue;
+        const parts = g.type === 'LineString' ? [g.coordinates] : g.type === 'MultiLineString' ? g.coordinates : [];
+        for (const coords of parts) {
+          const len = coords.length;
+          if (len < 2) continue;
+          const step = len > 24 ? Math.ceil(len / 20) : 1;
+          let cur = null;
+          for (let i = 0; i < len; i += step) {
+            const c = coords[i];
+            if (isSnowy(c)) {
+              if (!cur) cur = i > 0 ? [coords[Math.max(0, i - step)], c] : [c];
+              else cur.push(c);
+            } else if (cur) {
+              if (cur.length >= 2) snowy.push({ type: 'Feature', geometry: { type: 'LineString', coordinates: cur }, properties: {} });
+              cur = null;
+            }
           }
+          if (step > 1 && isSnowy(coords[len - 1])) {
+            if (!cur) cur = [coords[len - 2], coords[len - 1]];
+            else cur.push(coords[len - 1]);
+          }
+          if (cur && cur.length >= 2) snowy.push({ type: 'Feature', geometry: { type: 'LineString', coordinates: cur }, properties: {} });
         }
-        if (cur && cur.length >= 2) snowy.push({ type: 'Feature', geometry: { type: 'LineString', coordinates: cur }, properties: {} });
       }
       M._snowTrailHasData = true;
       M.setData('vtrail-snow', fc(snowy));

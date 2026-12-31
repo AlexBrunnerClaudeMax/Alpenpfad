@@ -436,7 +436,23 @@
     put('tsWx', v ? `${Math.round(v.tmin)}° bis ${Math.round(v.tmax)}°, ${wx.s || 'trocken'}` : wx ? 'nicht erreichbar' : 'lädt …');
     put('tsSnow', [sn ? `Schnee oben ${sn.topT}` : '', av ? `Lawinen ${/^Stufe \d/.exec(av.x)?.[0] || av.x}` : ''].filter(Boolean).join(', '));
   };
-  T.drawFlow = (el, t) => { const b = AP.$('#tFlow', el); if (!b || T.cur?.t !== t) return; const skiBox = t.kind === 'skitour' ? `<div class="notice info" style="margin:0 0 10px">${AP.ic('ski', 18)}<span><b>Aufstieg &amp; Abfahrt:</b> ${t.down ? 'Diese Route ist eine Abfahrt ins Tal (Aufstieg separat oder per Bergbahn).' : t.loop ? 'Ski-Rundtour: Aufstieg und Abfahrt bilden eine geschlossene Runde zurück zum Start.' : t.back ? `Aufstieg bis ${t.max ? AP.fmtNum(t.max) + ' m' : 'zum Ziel'} und <b>Abfahrt entlang derselben Route wieder zurück ins Tal zum Start</b>.` : `Überschreitung (A → B): Aufstieg ab ${AP.esc(t.ss?.name || 'Start')} und Abfahrt ins Tal nach ${AP.esc((t.es && typeof t.es === 'object' ? t.es.name : '') || 'Ziel')}.`}</span></div>` : ''; b.innerHTML = skiBox + T.flowHtml(t); AP.$$('[data-by]', b).forEach((x) => (x.onclick = () => T._pick?.(x.dataset.by))); const c = AP.$('[data-cost]', b); if (c) c.onclick = () => AP.$('#tCostCard', el)?.scrollIntoView({ behavior: 'smooth', block: 'center' }); AP.$$('[data-dep]', b).forEach((x) => (x.onclick = () => { AP.haptic(6); T._shift?.(+x.dataset.dep, x); })); const di = AP.$('#depTimeIn', b); if (di) di.onchange = () => { if (/^\d\d:\d\d$/.test(di.value)) { AP.haptic(6); T._setDep?.(di.value); } }; const ap = AP.$('[data-appr]', b); if (ap) ap.onclick = () => AP.tour.open(ap.dataset.appr); const ag = AP.$('[data-again]', b); if (ag) ag.onclick = () => { ag.disabled = true; ag.textContent = 'Wird geladen …'; AP.netReset(); chooseTravel(el, t, AP.home(), T.cur.date); }; };
+  T.drawFlow = (el, t) => {
+    const b = AP.$('#tFlow', el); if (!b || T.cur?.t !== t) return;
+    const skiBox = t.kind === 'skitour' ? `<div class="notice info" style="margin:0 0 10px">${AP.ic('ski', 18)}<span><b>Aufstieg &amp; Abfahrt:</b> ${t.down ? 'Diese Route ist eine Abfahrt ins Tal (Aufstieg separat oder per Bergbahn).' : t.loop ? 'Ski-Rundtour: Aufstieg und Abfahrt bilden eine geschlossene Runde zurück zum Start.' : t.back ? `Aufstieg bis ${t.max ? AP.fmtNum(t.max) + ' m' : 'zum Ziel'} und <b>Abfahrt entlang derselben Route wieder zurück ins Tal zum Start</b>.` : `Überschreitung (A → B): Aufstieg ab ${AP.esc(t.ss?.name || 'Start')} und Abfahrt ins Tal nach ${AP.esc((t.es && typeof t.es === 'object' ? t.es.name : '') || 'Ziel')}.`}</span></div>` : '';
+    const flow = T.flowHtml(t);
+    const lockPlan = AP.pro && !AP.pro.isPro() && (T.cur?.plan || t.trip) && flow;
+    b.innerHTML = skiBox + (lockPlan
+      ? `<div class="pro-teaser"><div class="pro-blur" aria-hidden="true">${flow}</div><div class="pro-lock-ov"><span class="pro-pill">${AP.ic('spark', 12)} PRO</span><b>Kompletter ÖV-Tagesplan &amp; Preise</b><small>Tür-zu-Tür-Abfahrt, Rückfahrts-Alarm &amp; GA/Halbtax-Rechner</small><button type="button" class="btn primary sm" id="tUnlockFlow" style="margin-top:8px">Mit Pro freischalten</button></div></div>`
+      : flow);
+    const uf = AP.$('#tUnlockFlow', b);
+    if (uf) uf.onclick = () => AP.pro.open('oevplan', () => T.drawFlow(el, t));
+    AP.$$('[data-by]', b).forEach((x) => (x.onclick = () => T._pick?.(x.dataset.by)));
+    const c = AP.$('[data-cost]', b); if (c) c.onclick = () => AP.$('#tCostCard', el)?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    AP.$$('[data-dep]', b).forEach((x) => (x.onclick = () => { AP.haptic(6); T._shift?.(+x.dataset.dep, x); }));
+    const di = AP.$('#depTimeIn', b); if (di) di.onchange = () => { if (/^\d\d:\d\d$/.test(di.value)) { AP.haptic(6); T._setDep?.(di.value); } };
+    const ap = AP.$('[data-appr]', b); if (ap) ap.onclick = () => AP.tour.open(ap.dataset.appr);
+    const ag = AP.$('[data-again]', b); if (ag) ag.onclick = () => { ag.disabled = true; ag.textContent = 'Wird geladen …'; AP.netReset(); chooseTravel(el, t, AP.home(), T.cur.date); };
+  };
   T.url = (t) => {
     if (t.url) return t.url;
     if (t.l !== 'w') return null;
@@ -601,12 +617,12 @@
       AP.toast('Route gelöscht. Antippen holt sie zurück.', 7000, () => { const o = AP.store.get('own', []); if (gone) o.splice(Math.max(0, at), 0, gone); AP.store.set('own', o); if (fav && !AP.mytour.isFav(t.key)) AP.mytour.toggleFav(t.key); if (plan && !AP.mytour.get()) AP.mytour.save(plan); if (AP.app.view === 'mytour') AP.app.go('mytour', {}, { replace: true }); });
     };
     AP.$('#tShowMap', el).onclick = () => { AP.panel.set('peek'); setTimeout(() => AP.map.fitRoute(C.coords), 340); };
-    AP.$('#t3d', el).onclick = () => { AP.panel.set('peek'); if (!AP.map.is3d) { AP.map.set3d(true); AP.$('#btn3d').classList.add('on'); } setTimeout(() => AP.map.fit(C.coords, { pitch: 62, bearing: -20, duration: 1600 }), 350); };
+    AP.$('#t3d', el).onclick = () => AP.map.flyover(C.coords || t.g);
     AP.$('#tQuickMap', el).onclick = () => { AP.haptic(5); if (!AP.wide()) AP.panel.set('peek'); setTimeout(() => AP.map.fitRoute(C.coords || t.g), 220); };
-    AP.$('#tQuick3d', el).onclick = () => { AP.haptic(6); if (!AP.wide()) AP.panel.set('peek'); if (!AP.map.is3d) { AP.map.set3d(true); AP.$('#btn3d')?.classList.add('on'); } setTimeout(() => AP.map.fit(C.coords || t.g, { pitch: 60, bearing: -18, duration: 1400 }), 320); };
+    AP.$('#tQuick3d', el).onclick = () => { AP.haptic(6); AP.map.flyover(C.coords || t.g); };
     AP.$('#tQuickWx', el).onclick = () => { AP.haptic(5); T.jump(el, 'tsWx'); };
     AP.$('#tQuickAi', el).onclick = () => { AP.haptic(5); AP.ai.open('', { tour: t }); };
-    AP.$('#tGpx', el).onclick = () => T.gpx(t, C.coords, C.prof);
+    AP.$('#tGpx', el).onclick = () => AP.pro.require('gpx', () => T.gpx(t, C.coords, C.prof));
     AP.$('#tShare', el).onclick = () => AP.share(t.name + (date !== today ? ' am ' + AP.fmtDay(noon(date)) : ''), '#tour=' + encodeURIComponent(t.key) + (date !== today ? '&d=' + date : ''));
     AP.$('#tFav', el).onclick = (e) => { const on = AP.mytour.toggleFav(t.key); const b = e.currentTarget; b.classList.toggle('on', on); b.setAttribute('aria-pressed', String(on)); b.querySelector('span').textContent = on ? 'Gemerkt' : 'Merken'; AP.toast(on ? 'In der Merkliste unter «Meine»' : 'Aus der Merkliste entfernt'); };
     AP.$('#tOff', el).onclick = () => AP.offline.saveTour(t, AP.$('#tOffBox', el));

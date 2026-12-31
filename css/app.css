@@ -4407,3 +4407,36 @@ body.season-winter .intro.setup .su-card {
 .pro-code-fold{margin-top:12px;padding-top:10px;border-top:1px solid var(--line);font-size:12.5px}
 .pro-code-fold summary{cursor:pointer;font-weight:700;color:var(--ink-2);text-align:center;list-style:none}
 .pro-active-card{background:linear-gradient(135deg,#ECFDF5,#FFFFFF);border-color:#A7F3D0;margin-bottom:10px}
+
+/* 4.60: Alpen-Hero-Profil, Pro-Teaser-Blur & Freunde-Feed */
+.prof-hero{background:linear-gradient(145deg,#0B241D,#12382C 58%,#174637);border:1px solid rgba(167,243,208,.22);color:#F1F7F4;box-shadow:0 12px 30px rgba(8,28,22,.22)}
+.prof-hero .prof-av{border:2.5px solid rgba(255,255,255,.35)}
+.prof-hero .prof-av.pro-ring{border-color:#34D399;box-shadow:0 0 0 3px rgba(52,211,153,.28)}
+.hero-ic-btn{background:rgba(255,255,255,.12)!important;color:#fff!important;border-color:rgba(255,255,255,.18)!important}
+.hero-sub{font-size:12px;color:rgba(226,240,234,.78);margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.hero-bdg{display:inline-flex;align-items:center;gap:4px;font-size:11px;font-weight:650;padding:3px 8px;border-radius:999px;background:rgba(255,255,255,.11);border:1px solid rgba(255,255,255,.16);color:#E8F4EE}
+.hero-bdg.rank{background:rgba(52,211,153,.2);border-color:rgba(52,211,153,.42);color:#A7F3D0}
+.hero-social-row{display:flex;gap:6px;flex-wrap:wrap;margin-top:10px}
+.hero-soc-pill{display:inline-flex;align-items:center;gap:5px;padding:6px 10px;border-radius:999px;border:1px solid rgba(255,255,255,.2);background:rgba(255,255,255,.1);color:#fff;font:650 11.8px/1 inherit;cursor:pointer}
+.hero-soc-pill.ok{background:rgba(16,185,129,.22);border-color:rgba(52,211,153,.45);color:#A7F3D0}
+.hero-stats .ps-box{background:rgba(255,255,255,.09);border-color:rgba(255,255,255,.14)}
+.hero-stats .ps-box b{color:#fff}
+.hero-stats .ps-box small{color:rgba(226,240,234,.75)}
+.hero-mhorn{display:flex;align-items:center;gap:6px;margin-top:10px;font-size:12px;color:#D1FAE5}
+.hero-mhorn b{color:#fff}
+.hero-prog{background:rgba(255,255,255,.14)}
+.hero-prog i{background:linear-gradient(90deg,#34D399,#10B981)}
+.hero-rec{display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;margin-top:7px;font-size:11.5px;color:rgba(226,240,234,.78)}
+.hero-rec b{color:#fff}
+.pro-teaser{position:relative;border-radius:16px;overflow:hidden;border:1.5px solid #FDE68A;background:#FFFDF5;margin:6px 0}
+.pro-blur{filter:blur(5px);opacity:.45;pointer-events:none;user-select:none;max-height:175px;overflow:hidden}
+.pro-lock-ov{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:14px;background:linear-gradient(180deg,rgba(255,253,245,.55),rgba(255,251,235,.94))}
+.pro-lock-ov b{font-size:14.5px;margin-top:6px;color:var(--ink)}
+.pro-lock-ov small{font-size:12px;color:var(--ink-2);max-width:260px;margin-top:2px}
+.soc-feed-card{margin-bottom:10px}
+.soc-av{width:34px;height:34px;border-radius:50%;background:linear-gradient(135deg,#0F4C3A,#15803D);color:#fff;font-weight:800;font-size:14px;display:grid;place-items:center;flex:none}
+.soc-tour-t{font-size:15px;font-weight:800;color:var(--ink);margin:8px 0 2px}
+.soc-list{display:flex;flex-direction:column;gap:8px}
+.soc-row{display:flex;align-items:center;gap:10px;background:#fff;border:1px solid var(--line);border-radius:14px;padding:10px 12px}
+.soc-row b{display:block;font-size:13.5px}
+.soc-row small{display:block;font-size:11.8px}

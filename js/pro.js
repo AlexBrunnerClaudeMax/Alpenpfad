@@ -16,6 +16,9 @@
   P.FREE_COL_MAX = FREE_COL_MAX;
 
   P.FEATURES = {
+    week: { t: '7-Tage- & Wochenend-Planer', s: 'Plane Touren & Schönwetter für die ganze Woche (Gratis: Heute & Morgen)' },
+    oevplan: { t: 'Komfort-ÖV-Tagesplan & Preise', s: 'Automatischer Tür-zu-Tür-Zeitplan mit Rückfahrts-Alarm & GA/Halbtax-Rechner' },
+    flyover: { t: '3D-Routenflug & 3D-Berge', s: 'Fliege jede Tour vorab filmreif in 3D über die Schweizer Alpen ab' },
     '3d': { t: '3D-Alpenkarte', s: 'Dreh- und neigbare 3D-Berge & 3D-Gebäude' },
     radar: { t: 'Regenradar 48 h', s: 'Live-Niederschlag und 48-Stunden-Film' },
     clouds: { t: 'Wolken-Prognose', s: 'Stündliche Bewölkung für die ganze Schweiz' },
@@ -25,8 +28,7 @@
     ai: { t: 'Berg-KI unbegrenzt', s: `Unbegrenzte Touren- & Wetterberatung (Gratis: ${FREE_AI_WEEK} Fragen/Woche)` },
     story: { t: '9:16 Story-Bild', s: 'Teile deine aufgezeichnete Tour mit Route, Stats & Foto' },
     gpx: { t: 'Sportuhr & Strava GPX', s: 'GPX-Export und -Import für Garmin, Apple Watch, Polar, Suunto & Strava' },
-    collection: { t: 'Unbegrenzte Sammlung', s: `Unbegrenzt viele Touren & Fotos im Logbuch (Gratis: bis ${FREE_COL_MAX})` },
-    oevplan: { t: 'Komfort-ÖV-Tagesplan', s: 'Tür-zu-Tür-Zeitplan mit Rückfahrts-Alarm & GA/Halbtax-Preisrechner' }
+    collection: { t: 'Unbegrenzte Sammlung', s: `Unbegrenzt viele Touren & Fotos im Logbuch (Gratis: bis ${FREE_COL_MAX})` }
   };
 
   P.PLANS = [
@@ -172,7 +174,7 @@
 
     let sel = 'yearly';
     const freeTrust = 'Offline-Karten, Lawinenbulletin, Steile Hänge, Wildruhezonen & Notfall-Teilen bleiben immer gratis.';
-    const listKeys = ['3d', 'radar', 'snowline', 'ai', 'story', 'gpx', 'oevplan'];
+    const listKeys = ['week', 'oevplan', 'flyover', 'radar', 'snowline', 'ai', 'gpx'];
     if (feat && !listKeys.includes(feat) && P.FEATURES[feat]) listKeys.unshift(feat);
 
     AP.modal(`<div class="pro-modal">
