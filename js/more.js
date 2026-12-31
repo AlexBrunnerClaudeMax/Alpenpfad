@@ -56,6 +56,7 @@
       pistes: ['ski', 'Pistenplan', 'Im Skigebiet', () => V.pistes === true, over('pistes', 'Pisten siehst du, wenn du in ein Skigebiet zoomst.', 12.2)],
       cams: ['camera', 'Webcams', `${AP.webcams.list?.length || 414} Kameras`, () => !!AP.webcams.on, (v) => AP.webcams.toggle(v)],
       water: ['drop', 'Trinkwasser', 'Brunnen & Quellen', () => !!AP.water?.on, (v) => AP.water?.toggle?.(v)],
+      reports: ['flag', 'Weg-Meldungen', 'Community-Hinweise', () => !!AP.reports?.on, (v) => AP.reports?.toggle?.(v)],
       sun: ['sun', 'Sonne & Schatten', '3D-Sonnenstand-Slider', () => !!AP.sun?.on, (v) => AP.sun?.toggle?.(v)],
       pins: ['sun', 'Wetter\u00adsymbole', 'Bei den grossen Orten', () => AP.weather.pinPref(), (v) => AP.weather.pins(AP.weather.pinPref(v))],
       regs: ['map', 'Gebiete', 'In Wetterfarben', () => AP.store.get('wxReg', true), (v) => { AP.store.set('wxReg', v); AP.wxview.regions(); }]
@@ -94,8 +95,8 @@
   MO.mapView = async (el) => {
     const winter = AP.settings.season === 'winter', M = AP.map;
     const MAIN = winter ? ['trails', 'summerTrails', 'oev', 'slf'] : ['trails', 'oev', 'radar', 'cams'];
-    const MORE = winter ? [['Wetter', ['snow', 'radar', 'clouds', 'fog', 'sun']], ['Wintersport & Gelände', ['ski', 'pistes', 'slope', 'wrz']], ['Orte & Wasser', ['cams', 'water']]]
-      : [['Wetter & Licht', ['sun', 'clouds', 'fog', 'snow']], ['Unterwegs & Schutz', ['water', 'slope', 'wrz']]];
+    const MORE = winter ? [['Wetter', ['snow', 'radar', 'clouds', 'fog', 'sun']], ['Wintersport & Gelände', ['ski', 'pistes', 'slope', 'wrz']], ['Orte, Wasser & Community', ['cams', 'water', 'reports']]]
+      : [['Wetter & Licht', ['sun', 'clouds', 'fog', 'snow']], ['Unterwegs & Community', ['water', 'reports', 'slope', 'wrz']]];
     const bases = [['modern', 'compass', 'Modern', 'Einfach und klar'], ['photo', 'camera', 'Luftbild', 'Foto von oben'], ['map', 'map', 'Landeskarte', 'Wanderkarte']];
     const keptT = AP.app.kept?.t || null;
     el.innerHTML = `
@@ -122,6 +123,7 @@
       </details>
       <div class="mv-quick-grid">
         <button type="button" class="mv-qtile" id="mvPlan"><span class="me-ic">${AP.ic('pen', 20)}</span><b>Route zeichnen</b><small>Eigene Tour planen</small></button>
+        <button type="button" class="mv-qtile" id="mvRep"><span class="me-ic">${AP.ic('flag', 20)}</span><b>Weg melden</b><small>Schnee, Brunnen, Hinweis</small></button>
         <button type="button" class="mv-qtile" id="mvOff"><span class="me-ic">${AP.ic('dl', 20)}</span><b>Offline speichern${AP.pro ? AP.pro.badge('offline') : ''}</b><small>Diesen Ausschnitt</small></button>
       </div>`;
     // 3.63: Liste «Touren hier» zu den Linien: Zeigen/Antippen hebt die Linie hervor, andere werden blass
@@ -156,6 +158,7 @@
     };
     AP.$('#mvOff', el).onclick = () => AP.pro.require('offline', () => AP.offline.saveArea());
     AP.$('#mvPlan', el).onclick = () => AP.plan.start();
+    const mvRep = AP.$('#mvRep', el); if (mvRep) mvRep.onclick = () => AP.reports?.openCreate?.();
     if (keptT) {
       AP.$('#mvKeptBack', el).onclick = () => AP.tour.open(keptT.key);
       AP.$('#mvKept3d', el).onclick = () => { if (!AP.wide()) AP.panel.set('peek'); if (!M.is3d) { M.set3d(true); AP.$('#btn3d')?.classList.add('on'); } setTimeout(() => AP.app.kept && M.fit(AP.app.kept.coords, { pitch: 60, bearing: -18, duration: 1400 }), 320); };

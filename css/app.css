@@ -714,7 +714,8 @@ body:has(#ovLeg) .maplibregl-ctrl-scale { display: none; }
 .leg-row span { display: inline-flex; align-items: center; gap: 5px; font-size: 11.5px; }
 .leg-row i { width: 14px; height: 10px; border-radius: 3px; display: inline-block; border: 1px solid rgba(0,0,0,0.12); }
 .leg-row i.ln { height: 3px; border: 0; border-radius: 2px; }
-.leg-row i.ln.dash { background: repeating-linear-gradient(90deg, #139800 0 4px, transparent 4px 7px) !important; }
+.leg-row i.ln.dash { background: repeating-linear-gradient(90deg, var(--lc, #139800) 0 4px, transparent 4px 7px) !important; }
+.leg-row i.ln.dot { background: repeating-linear-gradient(90deg, var(--lc, #2563EB) 0 2.5px, transparent 2.5px 5.5px) !important; }
 @media (min-width: 900px), (min-width: 640px) and (max-height: 520px) {
   body:has(#snowLeg) .ov-leg { top: calc(74px + 118px); }
   .maplibregl-ctrl-bottom-left { left: calc(var(--panel-w) + 20px); }
@@ -4361,7 +4362,8 @@ body.season-winter .intro.setup .su-card {
 .leg-tog{display:flex;align-items:center;gap:7px;font-size:12px;color:var(--ink);cursor:pointer;user-select:none}
 .leg-tog input{margin:0;accent-color:var(--brand);width:14px;height:14px;flex:none}
 .leg-tog i.ln{width:18px;height:3px;border-radius:2px;display:inline-block;flex:none}
-.leg-tog i.ln.dash{background:repeating-linear-gradient(90deg,#7C3AED 0 5px,transparent 5px 8px)!important}
+.leg-tog i.ln.dash{background:repeating-linear-gradient(90deg,var(--lc,#E0362C) 0 5px,transparent 5px 8px)!important}
+.leg-tog i.ln.dot{background:repeating-linear-gradient(90deg,var(--lc,#2563EB) 0 3px,transparent 3px 6px)!important}
 .leg-tog i.ln.dash-sn{background:repeating-linear-gradient(90deg,#8C0A50 0 5px,transparent 5px 8px)!important}
 
 /* 4.30: Ausgebautes Profil-Dashboard (Avatar, Badges, Saison-Ziel, Reiter) */

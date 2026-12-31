@@ -1489,17 +1489,19 @@
         ${ck('wtrails', ov.trails && ov.wtrails !== false, '<i class="ln" style="background:#E044C2"></i>', 'Winterwanderwege (Hellpink)')}
         ${ck('snowshoe', ov.trails && ov.snowshoe !== false, '<i class="ln" style="background:#8C0A50"></i>', 'Schneeschuhrouten (Dunkelpink)')}
         ${ck('skitours', ov.trails && ov.skitours !== false, '<i class="ln" style="background:#0033FF"></i>', 'Skitouren (Blau)')}
-        ${ck('summerTrails', ov.summerTrails === true, '<i class="ln" style="background:#EE8A12"></i>', 'Wanderwege (durchgezogen = schneefrei)')}
+        ${ck('summerTrails', ov.summerTrails === true, '<i class="ln" style="background:linear-gradient(90deg,#EE8A12 0 42%,#E0362C 42% 76%,#2563EB 76% 100%)"></i>', 'Wanderwege (durchgezogen = schneefrei)')}
         ${ck('oev', ov.oev !== false, '<i class="ln" style="background:#C8102E"></i>', 'ÖV-Haltestellen')}
         ${ck('ski', ov.ski === true, '<i class="ln" style="background:#2563EB"></i>', 'Skigebiete')}
-      </div>${ov.summerTrails === true ? '<div class="leg-row" style="margin-top:5px"><span><i class="ln" style="background:#EE8A12"></i>Durchgezogen = schneefrei</span><span><i class="ln dash" style="background:#10201A"></i>Gestrichelt = mit Schnee</span></div><small style="display:block;margin-top:3px">Normale Wanderwege: Gelb = T1, Rot = Bergweg, Blau = Alpinweg</small>' : ''}</div>`;
+        ${ck('reports', !!AP.reports?.on, '<i class="ln" style="background:#EA580C"></i>', 'Weg-Meldungen (Community)')}
+      </div>${ov.summerTrails === true ? '<div class="leg-row" style="margin-top:5px"><span><i class="ln" style="background:#EE8A12"></i><i class="ln" style="background:#E0362C;margin-left:2px"></i>Schneefrei</span><span><i class="ln dash" style="--lc:#E0362C"></i><i class="ln dash" style="--lc:#2563EB;margin-left:2px"></i>Mit Schnee</span></div><small style="display:block;margin-top:3px">Durchgezogen = schneefrei · Rot/Blau gestrichelt = mit Schnee bedeckt</small>' : ''}</div>`;
     } else {
       h += `<div class="leg-box"><b>Wege · antippen zum Ein-/Ausschalten</b><div class="leg-col">
         ${ck('hikeT1', ov.trails && ov.hikeT1 !== false, '<i class="ln" style="background:#EE8A12"></i>', 'Wanderweg T1 (Gelb)')}
-        ${ck('hikeT2', ov.trails && ov.hikeT2 !== false, '<i class="ln dash" style="background:#E0362C"></i>', 'Bergwanderweg T2–T3 (Rot-Weiss)')}
-        ${ck('hikeT4', ov.trails && ov.hikeT4 !== false, '<i class="ln dash" style="background:#2563EB"></i>', 'Alpinwanderweg T4–T6 (Blau-Weiss)')}
+        ${ck('hikeT2', ov.trails && ov.hikeT2 !== false, '<i class="ln dash" style="--lc:#E0362C"></i>', 'Bergwanderweg T2–T3 (Rot gestrichelt)')}
+        ${ck('hikeT4', ov.trails && ov.hikeT4 !== false, '<i class="ln dot" style="--lc:#2563EB"></i>', 'Alpinwanderweg T4–T6 (Blau gepunktet)')}
         ${ck('oev', ov.oev !== false, '<i class="ln" style="background:#C8102E"></i>', 'ÖV-Haltestellen')}
         ${ck('water', !!AP.water?.on, '<i class="ln" style="background:#0284C7"></i>', 'Trinkwasser &amp; Brunnen')}
+        ${ck('reports', !!AP.reports?.on, '<i class="ln" style="background:#EA580C"></i>', 'Weg-Meldungen (Community)')}
       </div></div>`;
     }
     if (AP.avalanche?.mapOn) h += AP.avalanche.legendHtml();
@@ -1515,6 +1517,7 @@
       inp.onchange = () => {
         const k = inp.dataset.legOv, on = inp.checked;
         if (k === 'water') { AP.water?.toggle?.(on); return; }
+        if (k === 'reports') { AP.reports?.toggle?.(on); return; }
         if (k === 'wtrails' || k === 'snowshoe' || k === 'skitours') {
           M.overlays[k] = on;
           if (on) M.overlays.trails = true;

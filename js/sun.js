@@ -1,6 +1,8 @@
 /* Sonnenstands- & Schatten-Slider für ALLE Kartenarten (Luftbild, Landeskarte, Modern & 3D):
-   Legt eine eigene kontrastreiche 3D-Schatten-Ebene (Mapterhorn DEM) über die Karte – genau so klar sichtbar
-   wie Nebel & Wolken – und dreht Licht & Schatten flüssig bei 60 fps mit dem Uhrzeit-Regler. */
+   Realistischer alpiner Schattenwurf aus dem Höhenmodell (Mapterhorn DEM):
+   - Besonnte Hänge & flache Täler bleiben 100 % klar und natürlich (kein Orange-Schleier!).
+   - Abgewandte Bergflanken und Schattentäler erhalten einen realistischen, kühlen Bergschatten.
+   - Bei Dämmerung und Nacht legt sich automatisch eine sanfte Nacht-Abdunklung über die Karte. */
 (function () {
   'use strict';
   const AP = window.AP;
@@ -39,7 +41,6 @@
     return base;
   }
 
-  // Eigene Schatten-Ebene über der Grundkarte anlegen (funktioniert auf Luftbild, Landeskarte UND Modern!)
   function ensureLayer() {
     const map = AP.map?.gl;
     if (!map || AP.map.noGL) return false;
@@ -53,14 +54,6 @@
       });
     }
     const beforeId = map.getLayer('tours-casing') ? 'tours-casing' : undefined;
-    if (!map.getLayer('sun-night')) {
-      map.addLayer({
-        id: 'sun-night',
-        type: 'background',
-        layout: { visibility: 'none' },
-        paint: { 'background-color': '#07142A', 'background-opacity': 0 }
-      }, beforeId);
-    }
     if (!map.getLayer('sun-shade')) {
       map.addLayer({
         id: 'sun-shade',
@@ -70,11 +63,21 @@
         paint: {
           'hillshade-illumination-anchor': 'map',
           'hillshade-illumination-direction': 180,
-          'hillshade-exaggeration': 0.94,
-          'hillshade-shadow-color': '#061533',
-          'hillshade-highlight-color': '#FFE28A',
-          'hillshade-accent-color': '#0C254A'
+          'hillshade-exaggeration': 0.96,
+          // Besonnte Flächen bleiben 100 % transparent -> echte Karte bleibt gestochen scharf,
+          // nur abgewandte Schattenhänge erhalten kühlen, realistischen Bergschatten!
+          'hillshade-highlight-color': 'rgba(255, 255, 255, 0)',
+          'hillshade-shadow-color': 'rgba(6, 18, 48, 0.90)',
+          'hillshade-accent-color': 'rgba(12, 30, 68, 0.24)'
         }
+      }, beforeId);
+    }
+    if (!map.getLayer('sun-night')) {
+      map.addLayer({
+        id: 'sun-night',
+        type: 'background',
+        layout: { visibility: S.on ? 'visible' : 'none' },
+        paint: { 'background-color': '#06132B', 'background-opacity': 0 }
       }, beforeId);
     }
     return true;
@@ -88,26 +91,33 @@
     const dt = currentDate();
     const { az, alt } = S.pos(dt, c[1], c[0]);
     const daySun = AP.dayplan?.sun ? AP.dayplan.sun(dt, c[1], c[0]) : null;
-    const daylight = alt > -4;
+    const isPhoto = AP.map.base === 'photo';
 
     try {
       map.setLayoutProperty('sun-shade', 'visibility', 'visible');
+      map.setLayoutProperty('sun-night', 'visibility', 'visible');
       map.setPaintProperty('sun-shade', 'hillshade-illumination-direction', Math.round(az));
-      // Bei tiefem Sonnenstand extrem starker Schattenkontrast, mittags ausgewogen
-      const exag = alt <= 0 ? 1.0 : Math.max(0.68, Math.min(0.98, 1.0 - (alt / 90) * 0.32));
+
+      // Bei tiefem Sonnenstand (Morgen/Abend) lange, tiefe Schatten; mittags klar definierte Nordhänge
+      const exag = alt <= 0 ? 1.0 : Math.max(0.82, Math.min(1.0, 1.0 - (alt / 90) * 0.18));
+      const shadowAlpha = alt <= 0 ? 0.92 : alt < 12 ? (isPhoto ? 0.92 : 0.88) : (isPhoto ? 0.88 : 0.82);
+      const accentAlpha = alt <= 0 ? 0.35 : alt < 12 ? 0.28 : 0.20;
+      const nightOpacity = alt >= 4 ? 0 : alt <= -8 ? 0.52 : +(((4 - alt) / 12) * 0.52).toFixed(3);
+
       map.setPaintProperty('sun-shade', 'hillshade-exaggeration', exag);
-      map.setPaintProperty('sun-shade', 'hillshade-shadow-color', alt < 4 ? '#040D24' : '#081B3E');
-      map.setPaintProperty('sun-shade', 'hillshade-highlight-color', alt <= 0 ? '#1E3A5F' : alt < 14 ? '#FFCC66' : '#FFF3B0');
-      map.setPaintProperty('sun-shade', 'hillshade-accent-color', alt <= 0 ? '#07142A' : '#0E2D56');
+      map.setPaintProperty('sun-shade', 'hillshade-highlight-color', 'rgba(255, 255, 255, 0)');
+      map.setPaintProperty('sun-shade', 'hillshade-shadow-color', `rgba(5, 16, 44, ${shadowAlpha})`);
+      map.setPaintProperty('sun-shade', 'hillshade-accent-color', `rgba(10, 26, 62, ${accentAlpha})`);
+      map.setPaintProperty('sun-night', 'background-opacity', nightOpacity);
     } catch {}
 
-    // Zusätzliche 3D-Lichtquelle ausrichten
+    // Zusätzliche 3D-Lichtquelle für 3D-Gebäude und Terrain
     try {
       const polar = Math.max(12, Math.min(86, 90 - Math.max(2, alt)));
       map.setLight({
         anchor: 'map',
-        color: alt < 10 && daylight ? '#FFDCA8' : alt <= 0 ? '#475569' : '#FFFFFF',
-        intensity: alt <= -2 ? 0.12 : alt < 10 ? 0.42 : 0.65,
+        color: alt <= 0 ? '#64748B' : '#FFFFFF',
+        intensity: alt <= -2 ? 0.15 : alt < 10 ? 0.42 : 0.62,
         position: [1.5, Math.round(az), Math.round(polar)]
       });
     } catch {}
@@ -121,7 +131,7 @@
       const ss = daySun?.set ? AP.fmtTime(daySun.set) : '';
       if (infoEl) infoEl.textContent = `${sunState}${sr && ss ? ` · Aufgang ${sr} · Untergang ${ss}` : ''}`;
       if (dirEl) dirEl.innerHTML = alt > 0
-        ? `<span class="sun-chip light">Sonnig: ${dir8(az)}-Hänge</span><span class="sun-chip dark">Schatten: ${opp8(az)}-Hänge</span>`
+        ? `<span class="sun-chip light">Sonnig: ${dir8(az)}-Hänge (klar)</span><span class="sun-chip dark">Schatten: ${opp8(az)}-Hänge (dunkel)</span>`
         : `<span class="sun-chip dark">Keine direkte Sonne</span>`;
     }
   }
@@ -130,6 +140,7 @@
     const map = AP.map?.gl;
     if (!map || AP.map.noGL) return;
     try { if (map.getLayer('sun-shade')) map.setLayoutProperty('sun-shade', 'visibility', 'none'); } catch {}
+    try { if (map.getLayer('sun-night')) map.setLayoutProperty('sun-night', 'visibility', 'none'); } catch {}
     try { map.setLight({ anchor: 'viewport', color: '#FFFFFF', intensity: 0.4, position: [1.15, 210, 30] }); } catch {}
   }
 
@@ -148,8 +159,11 @@
     bar.innerHTML = `
       <div class="row" style="justify-content:space-between;gap:8px;margin-bottom:6px">
         <div class="row" style="gap:6px;align-items:center">${AP.ic('sun', 16)}<b id="sunTime" class="num">${fmtHm(S.mins)} Uhr</b></div>
-        <div class="row" style="gap:6px">
-          <button type="button" class="btn sm ghost" id="sunPlay" style="min-height:30px;padding:0 10px;font-size:12px">Film</button>
+        <div class="row" style="gap:5px">
+          <button type="button" class="btn sm ghost" data-sp="480" style="min-height:28px;padding:0 7px;font-size:11.5px">08:00</button>
+          <button type="button" class="btn sm ghost" data-sp="750" style="min-height:28px;padding:0 7px;font-size:11.5px">12:30</button>
+          <button type="button" class="btn sm ghost" data-sp="1050" style="min-height:28px;padding:0 7px;font-size:11.5px">17:30</button>
+          <button type="button" class="btn sm ghost" id="sunPlay" style="min-height:28px;padding:0 9px;font-size:11.5px">Film</button>
           <button type="button" class="icon-btn sm" id="sunClose" aria-label="Sonnen-Slider schliessen">${AP.ic('close', 16)}</button>
         </div>
       </div>
@@ -158,6 +172,7 @@
       <div id="sunInfo" class="muted" style="font-size:12px;margin-top:5px"></div>`;
     document.body.appendChild(bar);
     AP.$('#sunRange', bar).oninput = (e) => { stopPlay(); S.mins = +e.target.value; apply(); };
+    AP.$$('[data-sp]', bar).forEach((b) => (b.onclick = () => { stopPlay(); S.mins = +b.dataset.sp; apply(); }));
     AP.$('#sunPlay', bar).onclick = () => {
       if (playId) return stopPlay();
       AP.$('#sunPlay', bar).textContent = 'Stopp';
