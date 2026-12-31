@@ -1,8 +1,8 @@
 /* AlpenPfad Schweiz 2.0 */
 /* Schrift: direkt hier statt über eine fremde Stildatei, sonst wartet der erste Aufbau bei schlechtem Netz darauf.
    Bis sie da ist (oder ohne Netz beim allerersten Mal), gilt die Schrift des Geräts. */
-@font-face { font-family: 'Plus Jakarta Sans'; font-style: normal; font-weight: 500 800; font-display: swap; src: url(https://fonts.gstatic.com/s/plusjakartasans/v12/LDIoaomQNQcsA88c7O9yZ4KMCoOg4Ko20yw.woff2) format('woff2'); unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD; }
-@font-face { font-family: 'Plus Jakarta Sans'; font-style: normal; font-weight: 500 800; font-display: swap; src: url(https://fonts.gstatic.com/s/plusjakartasans/v12/LDIoaomQNQcsA88c7O9yZ4KMCoOg4Ko40yyygA.woff2) format('woff2'); unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C4, U+2113, U+2C60-2C7F, U+A720-A7FF; }
+@font-face { font-family: 'Plus Jakarta Sans'; font-style: normal; font-weight: 500 800; font-display: swap; src: url(../fonts/plus-jakarta-sans-latin.woff2) format('woff2'); unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD; }
+@font-face { font-family: 'Plus Jakarta Sans'; font-style: normal; font-weight: 500 800; font-display: swap; src: url(../fonts/plus-jakarta-sans-latin-ext.woff2) format('woff2'); unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C4, U+2113, U+2C60-2C7F, U+A720-A7FF; }
 :root {
   --bg: #F4F6F5;
   --card: #FFFFFF;
@@ -11,7 +11,7 @@
   --ink-3: #5E6B65;
   --line: #E3E8E5;
   --chip: #EEF2F0;
-  --accent: #1F8A55;
+  --accent: #197A4A;
   --accent-ink: #FFFFFF;
   --accent-soft: #E3F4EA;
   --warn: #C2410C;
@@ -38,6 +38,7 @@ input, textarea, select { font-size: 16px; }
 button { font: inherit; color: inherit; cursor: pointer; border: none; background: none; padding: 0; -webkit-tap-highlight-color: transparent; }
 input, select { font: inherit; color: inherit; }
 a { color: var(--accent); }
+:is(a, button, summary, input, select, textarea, [tabindex]):focus-visible { outline: 2.5px solid var(--accent); outline-offset: 2px; border-radius: 6px; }
 .hidden { display: none !important; }
 svg.ic { width: 20px; height: 20px; flex: none; stroke: currentColor; fill: none; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 
@@ -4334,7 +4335,7 @@ body.season-winter .intro.setup .su-card {
 /* 4.20: Manuelle Abfahrtszeit direkt antippbar */
 .dp-time-lbl{display:flex;flex-direction:column;align-items:center;cursor:pointer;padding:2px 8px;border-radius:10px;transition:background .15s}
 .dp-time-lbl:hover,.dp-time-lbl:focus-within{background:rgba(15,76,58,.08)}
-.dp-time-in{border:0;background:transparent;font:800 18px/1.15 inherit;color:var(--ink);text-align:center;width:82px;cursor:pointer;padding:0}
+.dp-time-in{border:0;background:transparent;font-family:inherit;font-weight:800;font-size:18px;line-height:1.15;color:var(--ink);text-align:center;width:82px;cursor:pointer;padding:0}
 .dp-time-lbl span{font-size:11.5px;color:var(--muted)}
 
 /* 4.21: Interaktive Karten-Legende mit Einzelschaltern */
@@ -4356,7 +4357,7 @@ body.season-winter .intro.setup .su-card {
 .prof-rec b{color:var(--ink)}
 .prof-tabs{display:grid;grid-template-columns:repeat(4,1fr);gap:4px;margin:0 0 12px;background:#F1F5F3;padding:4px;border-radius:14px;border:1px solid var(--line)}
 .prof-tabs-5{grid-template-columns:repeat(5,1fr)}
-.prof-tab{border:0;background:transparent;border-radius:10px;padding:7px 2px;font:700 11px/1.2 inherit;color:var(--ink-2);display:flex;flex-direction:column;align-items:center;gap:4px;cursor:pointer;transition:background .15s,color .15s;white-space:nowrap}
+.prof-tab{border:0;background:transparent;border-radius:10px;padding:7px 2px;font-family:inherit;font-weight:700;font-size:11px;line-height:1.2;color:var(--ink-2);display:flex;flex-direction:column;align-items:center;gap:4px;cursor:pointer;transition:background .15s,color .15s;white-space:nowrap}
 .prof-tab.on{background:#fff;color:var(--brand);box-shadow:0 2px 6px rgba(15,23,42,.08)}
 .prof-sec-head{display:flex;justify-content:space-between;align-items:center;gap:8px;margin:0 0 10px}
 .prof-rank{background:#E6F2EE;color:#0F4C3A;border-color:#B7DEC9}
@@ -4417,7 +4418,7 @@ body.season-winter .intro.setup .su-card {
 .hero-bdg{display:inline-flex;align-items:center;gap:4px;font-size:11px;font-weight:650;padding:3px 8px;border-radius:999px;background:rgba(255,255,255,.11);border:1px solid rgba(255,255,255,.16);color:#E8F4EE}
 .hero-bdg.rank{background:rgba(52,211,153,.2);border-color:rgba(52,211,153,.42);color:#A7F3D0}
 .hero-social-row{display:flex;gap:6px;flex-wrap:wrap;margin-top:10px}
-.hero-soc-pill{display:inline-flex;align-items:center;gap:5px;padding:6px 10px;border-radius:999px;border:1px solid rgba(255,255,255,.2);background:rgba(255,255,255,.1);color:#fff;font:650 11.8px/1 inherit;cursor:pointer}
+.hero-soc-pill{display:inline-flex;align-items:center;gap:5px;padding:6px 10px;border-radius:999px;border:1px solid rgba(255,255,255,.2);background:rgba(255,255,255,.1);color:#fff;font-family:inherit;font-weight:650;font-size:11.8px;line-height:1;cursor:pointer}
 .hero-soc-pill.ok{background:rgba(16,185,129,.22);border-color:rgba(52,211,153,.45);color:#A7F3D0}
 .hero-stats .ps-box{background:rgba(255,255,255,.09);border-color:rgba(255,255,255,.14)}
 .hero-stats .ps-box b{color:#fff}
@@ -4449,3 +4450,54 @@ body.season-winter .intro.setup .su-card {
 .lang-btn small{display:block;font-size:10.5px;color:var(--muted);margin-top:1px}
 .lang-btn.on{border-color:#0F4C3A;background:#ECFDF5;color:#0F4C3A}
 .lang-btn.on small{color:#047857}
+
+/* 4.70: Aufgeräumte Profil-Übersicht */
+.prof-compact{padding:12px 14px;margin-bottom:10px}
+.ov-quick-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-bottom:10px}
+.ov-qcard{display:flex;flex-direction:column;align-items:center;text-align:center;gap:4px;padding:11px 6px;border-radius:14px;border:1px solid var(--line);background:#fff;color:var(--ink);cursor:pointer;transition:transform .12s,border-color .15s}
+.ov-qcard:active{transform:scale(.97)}
+.ov-qic{width:34px;height:34px;border-radius:10px;background:#ECFDF5;color:#0F4C3A;display:grid;place-items:center}
+.ov-qcard b{font-size:12.5px;line-height:1.2}
+.ov-qcard small{font-size:10.8px;color:var(--muted)}
+.ov-card{margin-bottom:10px}
+.ov-kv-grid{display:grid;grid-template-columns:repeat(2,1fr);gap:8px;margin-top:10px}
+.ov-kv{background:#F7FAF8;border:1px solid var(--line);border-radius:11px;padding:8px 10px}
+.ov-kv small{display:block;font-size:11px;color:var(--muted)}
+.ov-kv b{display:block;font-size:13.5px;color:var(--ink);margin-top:2px}
+.ov-meta-pills{display:flex;gap:5px;flex-wrap:wrap;margin-top:10px;align-items:center}
+.lang-btn{min-height:44px}
+
+/* 4.70: Startort über der Liste auf dem Handy ganz lesbar */
+.rb-edit svg{display:none}
+@media (max-width:480px){.rb-edit{padding:6px;line-height:0}.rb-edit svg{display:block}.rb-et{display:none}}
+.lb-form{display:flex;flex-direction:column;gap:8px}
+.lb-form textarea,#kKey{width:100%;min-height:76px;resize:vertical;font:inherit;line-height:1.4}
+.lb-two{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.lb-dur{gap:6px;align-items:center}.lb-dur input{min-width:0;width:100%;flex:1}
+.lb-hint{margin:0 0 10px;font-size:13px}
+.lb-err{margin:10px 0 0;color:#B42318;font-weight:650;font-size:13.5px}
+.lb-add{gap:8px;margin-bottom:10px;flex-wrap:wrap}.lb-add .btn{flex:1 1 150px}
+.lb-years{margin-bottom:10px}.lb-years .chip{min-height:44px;min-width:60px;justify-content:center}
+.lb-sum{margin:0 0 10px;font-size:13px}
+.lb-tags{display:flex;gap:6px;flex-wrap:wrap;margin-top:6px}.lb-tags .tag{font-size:11.5px}
+.lb-note{margin:8px 0 0;font-size:13.5px;line-height:1.45;white-space:pre-line;overflow-wrap:anywhere}
+.lb-bars{gap:4px}.lb-bars small{font-size:10.5px}
+.lb-kinds{display:flex;flex-direction:column;gap:8px;margin-top:8px;font-size:13px}
+.lb-kinds>div{display:flex;justify-content:space-between;gap:10px;align-items:baseline}.lb-kinds>div>:last-child{text-align:right;flex:none}
+.lb-kinds small{display:block;font-size:12px}
+.k-key{padding:12px;border-radius:12px;background:var(--soft);font-weight:700;font-size:15.5px;line-height:1.6;letter-spacing:.03em;overflow-wrap:anywhere;user-select:all}
+.k-h{margin:18px 0 6px;font-size:15px}
+.k-del{color:#B42318!important}
+.col-acts .btn,.col-acts .icon-btn,.soc-row .btn,.soc-row .icon-btn,.soc-feed-card .btn,.soc-box .btn,.hero-soc-pill{min-height:44px}
+.col-acts .icon-btn,.soc-row .icon-btn{min-width:44px}
+.lnk{border:0;background:none;padding:0;color:inherit;font:inherit;font-weight:750;text-decoration:underline;min-height:28px;cursor:pointer}
+.col-ph{width:88px;height:88px}.col-ph-x{width:32px;height:32px}
+.prof-tab{min-height:48px}
+.lb-form .chips{flex-wrap:wrap;overflow:visible}
+.lb-form textarea,#kKey{padding-top:10px;padding-bottom:10px}
+.lb-dur input{padding-left:4px;padding-right:4px;text-align:center;appearance:textfield;-moz-appearance:textfield}
+.lb-dur input::-webkit-inner-spin-button{display:none}
+.prof-tab span{max-width:100%;overflow:hidden;text-overflow:ellipsis}
+.rh-count b{white-space:normal;overflow:visible}
+.late-bar button{min-height:44px}
+@media (max-width:560px){#wvKeptBox{flex-wrap:wrap}#wvKeptBox>.grow{flex:1 0 100%}#wvKeptBox>.grow b{white-space:normal;overflow:visible}#wvKeptBox .chip,#wvKeptBox .icon-btn{min-height:44px}#wvKeptBox .icon-btn{min-width:44px;margin-left:auto}}

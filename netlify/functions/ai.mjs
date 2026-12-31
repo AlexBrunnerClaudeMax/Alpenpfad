@@ -13,14 +13,43 @@ const PRICE = { in: 0.1, out: 0.5, write: 0.125, read: 0.01 };
 const SEARCH = 0.01; // USD pro Websuche
 // 1 USD sind 180 Netlify-Credits: 0.60 USD im Monat = 108 von 300 Credits
 const MONTH_USD = +(process.env.KI_MONAT_USD || 0.6), DAY_USD = +(process.env.KI_TAG_USD || 0.12), DAY_CALLS = 150;
+// Fair-Use-Schutzlimit für eingeloggte Pro-Nutzer (inkl. Lifetime), damit KI-Kosten planbar bleiben
+const PRO_MONTH_CALLS = +(process.env.KI_PRO_MONAT_CALLS || 150);
 const MAX_BODY = 400_000;
 
-const ALLOWED = [/^https:\/\/[a-z0-9-]+\.github\.io$/, /^https:\/\/([a-z0-9-]+--)?alpenpfad-schweiz\.netlify\.app$/, /^https?:\/\/localhost(:\d+)?$/, /^capacitor:\/\/localhost$/, /^https:\/\/appassets\.androidplatform\.net$/, /^http:\/\/127\.0\.0\.1(:\d+)?$/, /^https?:\/\/(192\.168|10\.\d{1,3})\.\d{1,3}\.\d{1,3}(:\d+)?$/, /^null$/];
+const ALLOWED = [/^https:\/\/alexbrunnerclaudemax\.github\.io$/, /^https:\/\/([a-z0-9-]+--)?alpenpfad-schweiz\.netlify\.app$/, /^https?:\/\/localhost(:\d+)?$/, /^capacitor:\/\/localhost$/, /^https:\/\/appassets\.androidplatform\.net$/, /^http:\/\/127\.0\.0\.1(:\d+)?$/, /^https?:\/\/(192\.168|10\.\d{1,3})\.\d{1,3}\.\d{1,3}(:\d+)?$/];
 const cors = (req) => {
   const o = req.headers.get('origin') || '';
-  const h = { 'access-control-allow-methods': 'GET, POST, OPTIONS', 'access-control-allow-headers': 'content-type', 'access-control-max-age': '86400', vary: 'Origin' };
+  const h = { 'access-control-allow-methods': 'GET, POST, OPTIONS', 'access-control-allow-headers': 'content-type, authorization', 'access-control-max-age': '86400', vary: 'Origin' };
   if (o && ALLOWED.some((r) => r.test(o))) h['access-control-allow-origin'] = o;
   return h;
+};
+
+// Prüft optionales Supabase-Login (Bearer-Token), sobald SUPABASE_URL + SUPABASE_ANON_KEY gesetzt sind
+const verifyUser = async (req) => {
+  const auth = req.headers.get('authorization') || '';
+  const url = process.env.SUPABASE_URL, key = process.env.SUPABASE_ANON_KEY;
+  if (!auth.startsWith('Bearer ') || !url || !key) return null;
+  try {
+    const r = await fetch(url.replace(/\/+$/, '') + '/auth/v1/user', { headers: { authorization: auth, apikey: key } });
+    if (!r.ok) return null;
+    const u = await r.json();
+    return u?.id ? { id: u.id, pro: !!(u.app_metadata?.pro || u.user_metadata?.pro_plan) } : null;
+  } catch { return null; }
+};
+
+// Veraltete Tages-Keys (> 2 Tage alt) in Netlify Blobs aufräumen (Datenminimierung)
+const pruneOldDays = async (store, today) => {
+  try {
+    const cut = new Date(Date.now() - 2 * 864e5).toISOString().slice(0, 10);
+    const list = await store.list({ prefix: 'd-' });
+    for (const b of (list?.blobs || [])) {
+      const k = b.key || '';
+      if (/^d-\d{4}-\d{2}-\d{2}$/.test(k) && k.slice(2) < cut && k !== 'd-' + today) {
+        await store.delete(k).catch(() => {});
+      }
+    }
+  } catch {}
 };
 
 const usd = (u = {}) => {
@@ -60,15 +89,24 @@ export default async (req, ctx) => {
 
   // Budget prüfen. Ist der Zähler nicht lesbar, wird nichts ausgegeben.
   const store = book(), D = day(), M = D.slice(0, 7), id = await who(ctx?.ip || '');
+  const user = await verifyUser(req);
   // Vor der Antwort einen Betrag reservieren und danach berichtigen: so zählt auch, was mittendrin abbricht
   const hold = usd({ cache_creation_input_tokens: Math.ceil(raw.length / 3) + 7000, output_tokens: 3000 });
   let d;
   try {
     const m = (await store.get('m-' + M, { type: 'json' })) || {};
     if ((m.usd || 0) >= MONTH_USD) return json(429, { error: 'budget', text: 'Das KI-Budget für diesen Monat ist aufgebraucht.' });
+    if (user?.id) {
+      const uk = `u-${M}-${user.id.slice(0, 24)}`;
+      const u = (await store.get(uk, { type: 'json' })) || {};
+      if ((u.n || 0) >= PRO_MONTH_CALLS) return json(429, { error: 'fairuse', text: `Dein monatliches Fair-Use-Kontingent (${PRO_MONTH_CALLS} Anfragen) ist erreicht. Nächsten Monat geht es weiter.` });
+      await add(store, uk, (x) => ({ n: (x.n || 0) + 1 }));
+    }
     const t = (await store.get('d-' + D, { type: 'json' })) || {};
+    const isNewDay = !t.n;
     if ((t.usd || 0) >= DAY_USD || (t.ip?.[id] || 0) >= DAY_CALLS) return json(429, { error: 'budget', text: 'Das KI-Budget für heute ist aufgebraucht. Morgen geht es weiter.' });
     d = await add(store, 'd-' + D, (x) => ({ usd: (x.usd || 0) + hold, n: (x.n || 0) + 1, ip: { ...(x.ip || {}), [id]: (x.ip?.[id] || 0) + 1 } })) && await add(store, 'm-' + M, (x) => ({ usd: (x.usd || 0) + hold }));
+    if (isNewDay) pruneOldDays(store, D);
   } catch (e) { console.error('Budget', e?.message); }
   if (!d) return json(503, { error: 'budget', text: 'Die KI ist gerade nicht erreichbar.' });
   const settle = (cost) => Promise.all(['m-' + M, 'd-' + D].map((k) => add(store, k, (x) => ({ ...x, usd: +Math.max(0, (x.usd || 0) + cost - hold).toFixed(6) })))).catch((e) => console.error('Budget', e?.message));

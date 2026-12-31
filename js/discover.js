@@ -226,7 +226,7 @@
   const charOk = (t) => !Array.isArray(st.chars) || !st.chars.length || st.chars.every((c) => charHas(t, c));
   const MAX_RIDE = [['any', 'Egal'], ['30', 'bis 30 min'], ['45', 'bis 45 min'], ['60', 'bis 1 h'], ['90', 'bis 1.5 h'], ['120', 'bis 2 h'], ['180', 'bis 3 h'], ['300', 'bis 5 h']];
   const RIDE_RAD = { 30: 30, 45: 50, 60: 50, 90: 80, 120: 150, 180: 200, 300: 999 };
-  const BUDGET = [['any', 'Egal'], ['cheap', 'Günstig (bis CHF 20 Hin & zurück)'], ['mid', 'Bis CHF 40 Hin & zurück'], ['ga', 'Mit GA gratis']];
+  const BUDGET = [['any', 'Egal'], ['cheap', '≤ CHF 20'], ['mid', '≤ CHF 40'], ['high', '≤ CHF 75'], ['max', '≤ CHF 120'], ['xl', '≤ CHF 200'], ['ga', 'Mit GA gratis']];
   const MODE_FLT = [['any', 'ÖV & Auto'], ['oev', 'Nur ÖV'], ['auto', 'Nur Auto']];
   const estCostChf = (t) => {
     const o = AP.home();
@@ -258,6 +258,9 @@
     if (b === 'ga') return X.oevOk(t) && !hasLift;
     if (b === 'cheap') return estCostChf(t) <= 24 && !hasLift;
     if (b === 'mid') return estCostChf(t) <= 46;
+    if (b === 'high') return estCostChf(t) <= 85;
+    if (b === 'max') return estCostChf(t) <= 135;
+    if (b === 'xl') return estCostChf(t) <= 220;
     return true;
   };
   const syncRadiusFromRide = (lim) => {
@@ -299,11 +302,17 @@
     save();
   };
   const TEMPO = [[0.8, 'Zügig'], [1, 'Normal'], [1.25, 'Gemütlich']];
-  // Zeitbudget von Tür zu Tür: Hinfahrt, Tour mit Pausen, Rückfahrt (geschätzt, ab Startort)
-  const TOT = [['any', 'Egal'], ['240', 'bis 4 h'], ['360', 'bis 6 h'], ['480', 'bis 8 h'], ['600', 'bis 10 h']];
+  // Zeitbudget von Tür zu Tür: Hinfahrt, Tour mit Pausen, Rückfahrt – oder 2 bis 3+ Tage für Hüttentouren & Mehrtagestouren
+  const TOT = [['any', 'Egal'], ['240', 'bis 4 h'], ['360', 'bis 6 h'], ['480', 'bis 8 h'], ['600', 'bis 10 h'], ['720', 'bis 12 h'], ['2d', '2 Tage (Hütte)'], ['3d', '3+ Tage (Mehrtages)']];
   X.whole = (t) => (AP.home() ? 2 * X.rideMin(t) + AP.dayplan.walk(t) : null);
-  const totOk = (t) => { if (!st.tot || st.tot === 'any') return true; const w = X.whole(t); return w == null || w <= +st.tot; };
-  const totTxt = () => (st.tot && st.tot !== 'any' ? TOT.find((x) => x[0] === st.tot)?.[1] + ' insgesamt' : '');
+  const totOk = (t) => {
+    if (!st.tot || st.tot === 'any') return true;
+    if (st.tot === '2d') return !!(t.l === 'ht' || t.z?.h || t.z?.eh || (t.days || 0) >= 2 || AP.data.time(t) >= 340 || (t.km || 0) >= 17 || (t.up || 0) >= 1050);
+    if (st.tot === '3d') return !!(t.scope === 'National' || (t.days || 0) >= 3 || AP.data.time(t) >= 460 || (t.km || 0) >= 23 || (t.up || 0) >= 1350);
+    const w = X.whole(t);
+    return w == null || w <= +st.tot;
+  };
+  const totTxt = () => (st.tot && st.tot !== 'any' ? TOT.find((x) => x[0] === st.tot)?.[1] + (/d$/.test(st.tot) ? '' : ' insgesamt') : '');
   // Ein langer Fussweg bis zum Start oder zurück zählt zur Gehzeit
   const legsBy = (t, car) => { const m = AP.data.inn(t, car) + AP.data.out(t, car); return m >= AP.data.LONG ? m : 0; };
   // «Beides»: Fällt der Fussweg mit dem Auto weg, zählt er nicht
@@ -515,7 +524,7 @@
     if (!rows.length) return '';
     return `<div class="t-ov t-way" data-conn="${i}">${rows.filter((x) => !x.includes('tw-r lift')).join('')}${rows.filter((x) => x.includes('tw-r lift')).join('')}</div>`;
   }
-  // Das Urteil für einen Tag, mit den wichtigsten Gründen. Liste und «Meine» zeigen es gleich wie die Tour-Seite.
+  // Das Urteil für einen Tag, mit den wichtigsten Gründen. Liste und «Profil» zeigen es gleich wie die Tour-Seite.
   X.verdictHtml = (t, iso) => {
     const p = CK.parts(t, iso), v0 = J.sum(p), old = CK.kept(t, iso, v0), v = old || v0, why = old ? old.why : CK.reason(v, p.wx), load = v.wait && v.head === 'wird geprüft', n = J.off(t) ? 0 : CK.avaN(t, iso);
     if (old) return `<div class="t-verdict ${old.l}">${AP.ic(old.l === 'g' ? 'check' : 'alert', 17)}<span><b>${old.head}</b>${why ? ` <i>${AP.esc(why)}</i>` : ''}<small class="tv-sec">${AP.offTxt()}. Stand ${AP.agoDay(old.at)}, ${AP.fmtTime(old.at)} Uhr.</small></span></div>`;
@@ -649,7 +658,7 @@
     const lbl = (txt, num) => `<div class="setup-lbl ${num === 1 ? 'first' : ''}">${num ? `<i class="st-num num">${num}</i>` : ''}<span>${txt}</span></div>`;
     // Freiwillige Wünsche in Worten: man sieht auch zugeklappt, was gilt
     const WISH_TR = [['any', 'Egal'], ['nolift', 'Ohne Bergbahn'], ['cable', 'Mit Bergbahn'], ['boat', 'Mit Schiff'], ['train', 'Mit Bahn'], ['bus', 'Mit Bus']];
-    const BUDGET_WISH = [['any', 'Egal'], ['ga', 'Gratis mit GA'], ['cheap', 'Günstig (≤ 20.–)'], ['mid', 'Bis CHF 40']];
+    const BUDGET_WISH = [['any', 'Egal'], ['ga', 'Gratis mit GA'], ['cheap', '≤ CHF 20'], ['mid', '≤ CHF 40'], ['high', '≤ CHF 75'], ['max', '≤ CHF 120'], ['xl', '≤ CHF 200']];
     const wishes = () => {
       const L = (list, v) => list.find((x) => x[0] === v)?.[1];
       const trPicked = (st.tr || []).filter((k) => k !== 'oev').map((k) => L(WISH_TR, k)).filter(Boolean);
@@ -735,7 +744,7 @@
         <div class="flt-km-row" id="wishTrPills" role="group" aria-label="ÖV, Bergbahn und Schiff">${WISH_TR.map(([v, l]) => { const cur = (st.tr || []).filter((k) => k !== 'oev'); const on = v === 'any' ? !cur.length : cur.includes(v); return `<button type="button" class="km-pill ${on ? 'on' : ''}" data-v="${v}" aria-pressed="${on}">${l}</button>`; }).join('')}</div>
         <p class="muted lvl-hint">Wähle z. B. «Ohne Bergbahn» für Touren ohne Seilbahn-Zusatzkosten, oder gezielt mit Bergbahn oder Schiff.</p>
         <div class="setup-lbl sub">Kosten (Anreise &amp; Bergbahn)</div>${pill('budgetPills', BUDGET_WISH, st.budget || 'any')}<p class="muted lvl-hint">Geschätzt für Hin- und Rückfahrt inkl. allfälliger Bergbahn gemäss deinem ÖV-Abo.</p>
-        <div class="setup-lbl sub">So viel Zeit habe ich</div>${pill('totChips', TOT, st.tot || 'any')}<p class="muted lvl-hint">Von zu Hause bis wieder zu Hause, mit Hin- und Rückfahrt und Pausen.</p>
+        <div class="setup-lbl sub">So viel Zeit habe ich</div>${pill('totChips', TOT, st.tot || 'any')}<p class="muted lvl-hint">Von zu Hause bis wieder zu Hause (inkl. Anreise &amp; Pausen) – oder wähle 2 bis 3+ Tage für Hütten- und Mehrtagestouren.</p>
         <div class="setup-lbl sub">Dein Können</div>${pill('lvlPills', AP.dayplan.LEVEL, AP.dayplan.lvl())}<p class="muted lvl-hint">${AP.settings.levelSet ? 'Passende Touren stehen zuerst, es fällt keine weg.' : 'Einfache Touren auf gesicherten Wegen stehen zuerst.'}</p>
         <div class="setup-lbl sub">Gehzeit</div>${pill('durChips', DUR, st.dur)}
         <div class="setup-lbl sub">Länge</div>${pill('kmChips', KM_FLT, st.km || 'any')}
@@ -1665,7 +1674,7 @@
         <button type="button" class="rb-main" id="editSetup" aria-label="Plan ändern: ${AP.esc(h.name)}, ${AP.esc(sumTxt)}">
           <span class="rb-ic">${AP.ic('compass', 19)}</span>
           <span class="grow"><b>${AP.esc(h.name)}</b><small class="fit">${sumTxt.split(' · ').map((x, i) => `<span>${i ? ' · ' : ''}${AP.esc(x)}</span>`).join('')}</small></span>
-          <span class="rb-edit">Plan ändern</span>
+          <span class="rb-edit" title="Plan ändern"><span class="rb-et">Plan ändern</span>${AP.ic('edit', 16)}</span>
         </button>
         ${rg ? '' : home ? `<div class="rb-rad" role="group" aria-label="Umkreis">${radTo(-1)}<span><small>Umkreis</small><b class="num">${st.radius >= 999 ? 'ganze CH' : st.radius + ' km'}</b></span>${radTo(1)}</div>`
           : `<button type="button" class="rb-home" id="resHome" aria-label="Startort wählen">${AP.ic('home', 17)}<span>Startort</span></button>`}
@@ -2029,7 +2038,8 @@
     if (!list) return;
     const good = X.all.filter((r) => !isBad(r)).length, bad = X.all.length - good, day = AP.trip.when(AP.isoDate(X.date()));
     const nShownTotal = showBad ? X.all.length : good;
-    const nTxt = () => (nShownTotal === 1 ? '1 Route gefunden' : `${AP.fmtNum(nShownTotal)} Routen gefunden`);
+    // Der Knopf zählt alle passenden Routen, die Liste zeigt die am gewählten Tag machbaren: beide Zahlen nennen
+    const nTxt = () => (nShownTotal < X.all.length ? `${AP.fmtNum(nShownTotal)} von ${AP.fmtNum(X.all.length)} Routen` : nShownTotal === 1 ? '1 Route gefunden' : `${AP.fmtNum(nShownTotal)} Routen gefunden`);
     const nFlt = X.activeFilterCount();
     const dfpCnt = AP.$('#dfpLiveCount', el);
     if (dfpCnt) dfpCnt.textContent = nTxt();

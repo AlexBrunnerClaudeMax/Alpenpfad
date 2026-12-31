@@ -54,13 +54,13 @@
       slope: ['alert', 'Steile Hänge', 'Über 30 Grad', () => !!V.slope, over('slope', 'Steile Hänge siehst du, wenn du näher zoomst.', 8)],
       wrz: ['shield', 'Wildruhe\u00adzonen', 'Schutz für Wildtiere', () => V.wrz === true, over('wrz', 'Für Wildruhezonen näher zoomen.', 9)],
       pistes: ['ski', 'Pistenplan', 'Im Skigebiet', () => V.pistes === true, over('pistes', 'Pisten siehst du, wenn du in ein Skigebiet zoomst.', 12.2)],
-      cams: ['camera', 'Webcams', `${AP.webcams.list?.length || 419} Kameras`, () => !!AP.webcams.on, (v) => AP.webcams.toggle(v)],
+      cams: ['camera', 'Webcams', `${AP.webcams.list?.length || 414} Kameras`, () => !!AP.webcams.on, (v) => AP.webcams.toggle(v)],
       pins: ['sun', 'Wetter\u00adsymbole', 'Bei den grossen Orten', () => AP.weather.pinPref(), (v) => AP.weather.pins(AP.weather.pinPref(v))],
       regs: ['map', 'Gebiete', 'In Wetterfarben', () => AP.store.get('wxReg', true), (v) => { AP.store.set('wxReg', v); AP.wxview.regions(); }]
     };
   };
   MO.setLayer = async (k, v) => { const L = layers()[k]; if (L && L[3]() !== v) await L[4](v); };
-  const PRO_LAYERS = new Set(['radar', 'clouds', 'fog', 'snow', 'slope', 'wrz']);
+  const PRO_LAYERS = new Set(['radar', 'clouds', 'fog', 'snow']);
   MO.layerTiles = (keys) => { const L = layers(); return `<div class="ml-grid">${keys.map((k) => { const [ic, n, s, on] = L[k]; const pb = PRO_LAYERS.has(k) && AP.pro ? AP.pro.badge(k) : ''; return `<label class="ml-card"><input type="checkbox" data-ly="${k}" ${on() ? 'checked' : ''}><span class="ml-ic">${AP.ic(ic, 19)}</span><span class="ml-txt"><b>${n}${pb}</b><small>${s}</small></span></label>`; }).join('')}</div>`; };
   // «Mehr Ebenen», zugeklappt: groups = [[Titel, [Ebenen]]]. Der Untertitel sagt, was davon eingeschaltet ist.
   const foldTxt = (groups) => { const L = layers(), on = groups.flatMap(([, l]) => l).filter((k) => L[k][3]()).map((k) => L[k][1].replace('\u00ad', '')); return on.length ? 'Ein: ' + on.join(', ') : groups.map(([t]) => t).join(', '); };
@@ -204,7 +204,7 @@
     showTours();
   };
 
-  /* Einstellungen und Hilfe (unten auf «Meine») */
+  /* Einstellungen und Hilfe (unten auf «Profil») */
   MO.settingsHtml = () => {
     const winter = AP.settings.season === 'winter';
     const ai = AP.ai?.stateTxt?.() || '';
@@ -213,31 +213,36 @@
     const row = (id, ic, t, s) => `<button class="list-item" id="${id}"><div class="li-ic">${AP.ic(ic)}</div><div class="grow"><b>${t}</b><small>${s}</small></div>${AP.ic('next', 18)}</button>`;
     const isNative = !!window.Capacitor?.isNativePlatform?.();
     const proSt = AP.pro?.status?.() || { active: false, label: 'Gratis' };
+    const authUser = AP.auth?.user?.();
     return `
-        ${row('mPro', 'spark', proSt.active ? `All in Alps Pro (${proSt.label})` : 'All in Alps Pro', proSt.active ? 'Alle Pro-Funktionen aktiv · verwalten' : '3D, Profi-Wetter, Schneegrenze, KI & Uhr-GPX · 7 Tage gratis')}
+        ${row('mPro', 'spark', proSt.active ? `All in Alps Pro (${proSt.label})` : 'All in Alps Pro', proSt.active ? 'Alle Pro-Funktionen aktiv · verwalten' : 'Offline-Karten, 3D, Profi-Wetter, KI · 7 Tage gratis')}
+        ${row('mAuth', 'user', authUser ? `Konto: ${AP.esc(authUser.email || 'Angemeldet')}` : 'Konto & Cloud-Sync (freiwillig)', authUser ? 'Pro-Status & Merkliste synchronisiert · verwalten' : 'Mit E-Mail, Google oder Apple anmelden – App geht auch ohne')}
         ${AP.i18n ? AP.i18n.pickerHtml() : ''}
         ${row('mOrigin', 'home', 'Startort', AP.esc(AP.home()?.name || 'nicht gewählt'))}
         ${row('mSetup', 'walk', 'Können und Anreise', AP.esc(AP.setup.brief()))}
         ${isNative ? '' : row('mInstall', 'dl', MO.deferred ? 'App jetzt installieren' : 'App aufs Handy', MO.deferred ? 'Ein Klick, dann ist die App auf dem Gerät' : `QR-Code, Android-APK ${AP.VERSION} oder iPhone`)}
         ${!isNative && MO.deferred ? row('mPhone', 'dl', 'App aufs Handy', `QR-Code, Android-APK ${AP.VERSION} oder iPhone`) : ''}
-        ${row('mBack', 'share', 'Sichern und übertragen', 'Merkliste und Routen aufs andere Gerät')}
+        ${row('mBack', 'share', 'Sichern und übertragen', 'Merkliste, Routen, Profil und Logbuch als Datei')}
       <details class="set-sub"><summary>Weitere Einstellungen<i class="ws-ch">${AP.ic('next', 16)}</i></summary>
         ${row('mAi', 'spark', 'Berg-KI', ai)}
         ${row('mPhotos', 'camera', 'Fotos und Street View', ph)}
         ${sw('mSharp', AP.map.sharp?.(), 'Hohe Kartenschärfe', 'Auch auf schwächeren Geräten, braucht mehr Akku')}
         ${sw('mWake', AP.mytour?.wakeOn?.(), 'Display wachhalten', 'Bildschirm bleibt an, solange du unterwegs bist')}
+        ${row('mWipe', 'trash', 'Alle Daten auf diesem Gerät löschen', 'Entfernt Merkliste, Routen, Profil, Logbuch, Verlauf und Offline-Karten')}
       </details>
-      <details class="set-sub"><summary>Impressum, Datenschutz, Haftung<i class="ws-ch">${AP.ic('next', 16)}</i></summary>
+      <details class="set-sub" open><summary>Impressum, Datenschutz, AGB &amp; Haftung<i class="ws-ch">${AP.ic('next', 16)}</i></summary>
         <button class="list-item" data-legal="impressum"><div class="grow"><b>Impressum</b></div>${AP.ic('next', 18)}</button>
         <button class="list-item" data-legal="privacy"><div class="grow"><b>Datenschutz</b></div>${AP.ic('next', 18)}</button>
+        <button class="list-item" data-legal="agb"><div class="grow"><b>AGB &amp; Pro-Bedingungen</b></div>${AP.ic('next', 18)}</button>
         <button class="list-item" data-legal="disclaimer"><div class="grow"><b>Haftung und Eigenverantwortung</b></div>${AP.ic('next', 18)}</button>
-        <button class="list-item" data-legal="sources"><div class="grow"><b>Datenquellen</b></div>${AP.ic('next', 18)}</button>
+        <button class="list-item" data-legal="sources"><div class="grow"><b>Datenquellen &amp; Open-Source-Lizenzen</b></div>${AP.ic('next', 18)}</button>
       </details>
-      <p class="muted" id="mVerTap" style="text-align:center;margin:14px 0 2px;font-size:12.5px;user-select:none;cursor:pointer">All in Alps v${AP.VERSION}</p>`;
+      <p class="muted" id="mVerTap" style="text-align:center;margin:14px 0 2px;font-size:12.5px">All in Alps v${AP.VERSION}</p>`;
   };
   MO.bindSettings = (el, again) => {
     const on = (id, fn) => { const b = AP.$('#' + id, el); if (b) b.onclick = fn; };
     on('mPro', () => AP.pro?.open?.(null, again));
+    on('mAuth', () => AP.auth?.open?.(again));
     AP.i18n?.bindPicker?.(el, again);
     on('mSetup', () => AP.setup.open('me'));
     on('mOrigin', () => AP.discover.pickOrigin(again));
@@ -248,18 +253,29 @@
     const sh = AP.$('#mSharp', el); if (sh) sh.onchange = (e) => { AP.map.setSharp(e.target.checked); AP.toast(e.target.checked ? 'Karte in voller Schärfe' : 'Karte passt die Schärfe automatisch an'); };
     const wk = AP.$('#mWake', el); if (wk) wk.onchange = (e) => AP.mytour.setWake(e.target.checked);
     on('mBack', () => AP.help.backup());
+    on('mWipe', () => MO.wipeAll());
     on('mHelp', () => AP.help.open());
-    const vt = AP.$('#mVerTap', el);
-    if (vt) {
-      let taps = 0, tapT = 0;
-      vt.onclick = () => {
-        clearTimeout(tapT); taps++;
-        tapT = setTimeout(() => { taps = 0; }, 1800);
-        if (taps >= 5) { taps = 0; AP.pro?.setDev?.(!AP.pro.status().dev); again?.(); }
-      };
-    }
     AP.$$('[data-legal]', el).forEach((b) => (b.onclick = () => MO.legal(b.dataset.legal)));
   };
+  MO.wipeAll = () => AP.modal(`
+    <div class="row" style="justify-content:space-between;margin-bottom:8px"><h2 style="margin:0">Alle Daten löschen?</h2><button class="icon-btn" data-close aria-label="Schliessen">${AP.ic('close')}</button></div>
+    <p class="muted" style="margin:0 0 14px">Damit werden alle lokal gespeicherten Daten auf diesem Gerät unwiderruflich entfernt: Merkliste, eigene Routen, Profil, Touren-Logbuch, KI-Verlauf, eigene Schlüssel, Einstellungen und Offline-Karten.</p>
+    <div class="row" style="gap:8px"><button type="button" class="btn ghost grow" data-close>Abbrechen</button><button type="button" class="btn danger grow" id="wipeConfirm">Jetzt alles löschen</button></div>`, (c, close) => {
+    AP.$('#wipeConfirm', c).onclick = async () => {
+      try {
+        for (const k of Object.keys(localStorage)) if (k.startsWith('ap2_')) localStorage.removeItem(k);
+        sessionStorage.clear();
+        if (window.caches) {
+          const ks = await caches.keys();
+          await Promise.all(ks.filter((k) => /^ap2-(offline|img|geo|last|tiles|style)/.test(k)).map((k) => caches.delete(k)));
+        }
+        if (window.indexedDB?.deleteDatabase) indexedDB.deleteDatabase('ap2-logbook');
+      } catch {}
+      close();
+      AP.toast('Alle lokalen Daten gelöscht');
+      setTimeout(() => location.reload(), 450);
+    };
+  });
   MO.render = (el) => AP.mytour.render(el);
 
   /* Kurze Einführung, zu finden in der Hilfe */
@@ -273,11 +289,12 @@
       ['spark', 'Fragen statt suchen', 'Tippe oben rechts auf den violetten Knopf und schreib, worauf du Lust hast. Die Berg-KI schlägt dir passende Touren vor.', '#sbAi']
     ];
     let i = 0;
+    const prevFocus = document.activeElement;
     const ov = document.createElement('div');
     ov.className = 'intro';
     const draw = () => {
       const [ic, t, x] = S[i];
-      ov.innerHTML = `<div class="intro-card" role="dialog" aria-label="Einführung">
+      ov.innerHTML = `<div class="intro-card" role="dialog" aria-modal="true" aria-label="Einführung">
         <div class="intro-ic">${AP.ic(ic, 40)}</div>
         <h2>${t}</h2><p>${x}</p>
         <div class="intro-dots">${S.map((_, k) => `<i class="${k === i ? 'on' : ''}"></i>`).join('')}</div>
@@ -287,10 +304,22 @@
       AP.$('#inSkip', ov).onclick = () => { if (i === S.length - 1) { i--; draw(); } else done(); };
       AP.$$('.intro-hl').forEach((b) => b.classList.remove('intro-hl'));
       AP.$$(S[i][3]).forEach((b) => b.classList.add('intro-hl'));
+      AP.$('#inNext', ov)?.focus();
     };
-    const done = (fromPop) => { AP.store.set('intro38', 1); ov.remove(); document.removeEventListener('keydown', key); AP.$$('.intro-hl').forEach((b) => b.classList.remove('intro-hl')); if (fromPop !== true) AP.layerDone(done); };
+    const done = (fromPop) => { AP.store.set('intro38', 1); ov.remove(); document.removeEventListener('keydown', key); AP.$$('.intro-hl').forEach((b) => b.classList.remove('intro-hl')); if (fromPop !== true) AP.layerDone(done); prevFocus?.focus?.(); };
     ov.addEventListener('intro:close', () => done());
-    const key = (e) => { if (e.key === 'Escape') done(); else if (e.key === 'ArrowRight' && i < S.length - 1) { i++; draw(); } else if (e.key === 'ArrowLeft' && i) { i--; draw(); } };
+    const key = (e) => {
+      if (e.key === 'Escape') done();
+      else if (e.key === 'ArrowRight' && i < S.length - 1) { i++; draw(); }
+      else if (e.key === 'ArrowLeft' && i) { i--; draw(); }
+      else if (e.key === 'Tab') {
+        const fs = AP.$$('button, [href], input, select, textarea, [tabindex]:not([tabindex="-1"])', ov);
+        if (fs.length) {
+          if (e.shiftKey && document.activeElement === fs[0]) { e.preventDefault(); fs[fs.length - 1].focus(); }
+          else if (!e.shiftKey && document.activeElement === fs[fs.length - 1]) { e.preventDefault(); fs[0].focus(); }
+        }
+      }
+    };
     document.addEventListener('keydown', key);
     let sx = 0;
     ov.addEventListener('pointerdown', (e) => (sx = e.clientX));
@@ -360,10 +389,11 @@
 
   MO.legal = (k) => {
     const B = {
-      impressum: ['Impressum', `<div class="card"><b>Verantwortlich</b><p class="muted" style="line-height:1.7">Alex Brunner<br>Breitistrasse 60, 8421 Dättlikon, Schweiz<br>E-Mail: <a href="mailto:alex.brunner464@gmail.com">alex.brunner464@gmail.com</a><br>Telefon: <a href="tel:+41774597708">+41 77 459 77 08</a></p></div>`],
-      privacy: ['Datenschutz', `<div class="card"><p class="muted">All in Alps speichert Startort, gewählte Tour und Packliste nur lokal auf deinem Gerät. Es gibt kein Konto, kein Tracking und keine Werbung. Dein GPS-Standort verlässt das Gerät nicht, ausser du teilst ihn im Notruf-Fenster selbst.</p><p class="muted">Beim Laden von Karten, Routen, Wetter und Fahrplan wird deine IP-Adresse technisch bedingt an die Datenanbieter übermittelt (swisstopo/geo.admin.ch, BAFU, Mapterhorn, Open-Meteo, transport.opendata.ch, SLF, RainViewer, OpenSnowMap, Roundshot bei Webcams, BRouter.de beim Route planen, bei Fotos Wikipedia, Wikimedia Commons und Panoramax, mit eigenem Schlüssel auch Google und Mapillary). Für die ÖV-Suche wird der gewählte Startort übermittelt, beim Route planen die gesetzten Punkte an BRouter.de.</p><p class="muted"><b>Planungs-KI:</b> Deine Fragen und die von der App gefundenen Touren, Wetter- und Fahrplandaten gehen an den gewählten KI-Dienst: ohne Schlüssel über Netlify an Anthropic (Claude), mit eigenem Schlüssel direkt an Anthropic oder Google. Dazu gehen Tag, Startort, ungefährer Standort, falls er bekannt ist, und deine gemerkten Touren mit, damit die Antwort passt. Der Verlauf bleibt nur auf deinem Gerät, «Neu» löscht ihn. Gib dort keine sensiblen Daten ein.</p><p class="muted"><b>Offline-Karten und Tracking:</b> Offline gespeicherte Karten, die aufgezeichnete Spur und der letzte Standort für den Notruf liegen nur auf deinem Gerät und lassen sich unter «Meine» löschen.</p><p class="muted">Kontakt und Auskunft: Alex Brunner, Breitistrasse 60, 8421 Dättlikon, <a href="mailto:alex.brunner464@gmail.com">alex.brunner464@gmail.com</a>. Daten löschen: Browserdaten dieser Seite löschen.</p></div>`],
+      impressum: ['Impressum', `<div class="card"><b>Verantwortlich</b><p class="muted" style="line-height:1.7">Alex Brunner<br>Breitistrasse 60, 8421 Dättlikon, Schweiz<br>E-Mail: <a href="mailto:allinalps.ch@gmail.com">allinalps.ch@gmail.com</a></p></div>`],
+      privacy: ['Datenschutz', `<div class="card"><p class="muted">All in Alps speichert Startort, gewählte Tour, Packliste, Merkliste, Profil und Logbuch (mit Fotos und GPS-Spuren) nur lokal auf deinem Gerät. Es gibt kein Tracking, keine Werbung, keine Marketing-Cookies und keine externen Google Fonts (Schriften sind lokal eingebunden). Ein Konto ist freiwillig, die App läuft ganz ohne. Dein GPS-Standort verlässt das Gerät nicht, ausser du teilst ihn im Notruf-Fenster selbst.</p><p class="muted"><b>Externe Datenanbieter:</b> Beim Laden von Karten, Routen, Wetter, Fahrplan, Webcams und Downloads wird deine IP-Adresse technisch bedingt übermittelt an: swisstopo/geo.admin.ch, BAFU, MeteoSchweiz, Mapterhorn, Open-Meteo, MET Norway (api.met.no), transport.opendata.ch, SLF, RainViewer, OpenSnowMap, Roundshot, BRouter.de, OSRM (routing.openstreetmap.de), Overpass API (overpass-api.de), Wikipedia, Wikimedia Commons, Wikidata (query.wikidata.org), Panoramax, Netlify und GitHub Pages (APK-Download); mit eigenem Schlüssel auch Google und Mapillary.</p><p class="muted"><b>Freiwilliges Konto &amp; Cloud-Sync:</b> Meldest du dich freiwillig über Supabase (E-Mail-Code, Google oder Apple) für Pro-Sync an, werden E-Mail, Pro-Status und synchronisierte Touren dort gespeichert. Beim optionalen Freunde-Konto (Netlify) werden Name, Benutzername, Code und verschlüsselte Sicherung gespeichert; GPS-Spuren, Startpunkt und Fotos werden nie an Freunde übertragen.</p><p class="muted"><b>All in Alps Pro:</b> Der Gratis-Test wird lokal vermerkt; spätere Käufe wickeln Google Play / Apple App Store ab, die App erhält keine Zahlungsdaten.</p><p class="muted"><b>Planungs-KI &amp; Missbrauchsschutz:</b> Deine Fragen und passende Touren-, Wetter- und Fahrplandaten gehen an Anthropic (Claude) über Netlify (oder mit eigenem Schlüssel direkt an Anthropic/Google). Für das Tages-/Monatslimit speichert Netlify Blobs einen täglich wechselnden, nicht rückführbaren SHA-256-Hash deiner IP-Adresse; ältere Tageseinträge werden automatisch gelöscht. Gib keine sensiblen Daten im Chat ein.</p><p class="muted"><b>Export &amp; Löschen:</b> Unter «Profil» kannst du alle Daten als Datei sichern oder unter «Weitere Einstellungen → Alle Daten auf diesem Gerät löschen» vollständig entfernen.</p><p class="muted">Kontakt und Auskunft (nDSG / DSGVO): Alex Brunner, Breitistrasse 60, 8421 Dättlikon, <a href="mailto:allinalps.ch@gmail.com">allinalps.ch@gmail.com</a>.</p></div>`],
+      agb: ['AGB & Pro-Bedingungen', `<div class="card"><p class="muted"><b>Gratis &amp; Pro:</b> Sicherheitsrelevante Grundfunktionen (SLF-Lawinenbulletin, Tageswetter, Rega-Notfall-Koordinaten) bleiben immer gratis. All in Alps Pro ist als Jahresabo (CHF 29.90/Jahr, 7 Tage gratis testen), Monatsabo (CHF 4.90/Monat) oder Pro Lifetime (CHF 79.– einmalig) verfügbar.</p><p class="muted"><b>Kündigung &amp; Abrechnung:</b> Käufe und Kündigungen laufen über den jeweiligen Store (Google Play / Apple App Store). ÖV- und Bergbahn-Preise sind unverbindliche Schätzungen.</p><p class="muted"><b>Berg-KI Fair-Use:</b> Gratis bis 3 Fragen/Woche; in All in Alps Pro (inkl. Pro Lifetime) gilt zum Schutz vor Missbrauch ein Fair-Use-Limit von 150 Anfragen pro Monat.</p><p class="muted"><b>Eigenverantwortung:</b> Alle Angaben sind unverbindliche Planungshilfen. Es gilt schweizerisches Recht. <a href="./agb.html" target="_blank" rel="noopener">Vollständige AGB öffnen</a></p></div>`],
       disclaimer: ['Haftung', `<div class="card"><p class="muted">Routen, Gehzeiten, Wetter, Fahrplan und Lawineninfos sind Planungshilfen. Sie ersetzen nicht die eigene Beurteilung vor Ort, offizielle Sperrungen, das SLF-Lawinenbulletin, Erfahrung und gute Ausrüstung. Keine Gewähr für Vollständigkeit und Aktualität.</p><p><b>Im Notfall: Rega 1414 oder 112.</b></p></div>`],
-      sources: ['Datenquellen', `<div class="card"><p class="muted" style="line-height:1.7">Wanderrouten, Winterwander- und Schneeschuhwege, Sperrungen: SchweizMobil / ASTRA über geo.admin.ch<br>Karten, Höhenprofil, Haltestellen: swisstopo, BAV (geo.admin.ch)<br>3D-Gelände: Mapterhorn<br>Fahrplan: transport.opendata.ch<br>Wildruhezonen: BAFU und Kantone (geo.admin.ch)<br>Steile Hänge: swisstopo<br>Skipisten: OpenSnowMap (ODbL)<br>Webcams: Roundshot<br>Routenplaner: BRouter.de mit OpenStreetMap-Daten (ODbL)<br>Wetter: Open-Meteo (CC BY 4.0), MeteoSchweiz-Modell ICON-CH<br>Schneehöhen: MeteoSchweiz (geo.admin.ch)<br>Regenradar: RainViewer<br>Lawinenbulletin: WSL-Institut SLF (CC BY 4.0)<br>Ortsbilder: Wikipedia (CC BY-SA)<br>Planungs-KI: Anthropic (Claude) über Netlify oder eigener Schlüssel (Anthropic / Google)<br>Hütten und Gipfel: Wikidata (CC0)<br>Fotos, 360°-Panoramen, Drohnenbilder: Wikimedia Commons (freie Lizenzen, Urheber steht beim Bild)<br>Strassenbilder: Panoramax (CC BY-SA), Mapillary (CC BY-SA, nur mit eigenem Schlüssel)<br>Google Street View: Google Maps Embed API (nur mit eigenem Schlüssel, sonst Link zu Google Maps)<br>Kartenbibliothek: MapLibre GL JS</p></div>`]
+      sources: ['Datenquellen & Lizenzen', `<div class="card"><p class="muted" style="line-height:1.7">Wanderrouten, Winterwander- und Schneeschuhwege, Sperrungen: SchweizMobil / ASTRA (geo.admin.ch) &amp; OpenStreetMap (ODbL)<br>Karten, Höhenprofil, Haltestellen, Steile Hänge: swisstopo, BAV (geo.admin.ch)<br>3D-Gelände: Mapterhorn<br>Fahrplan: transport.opendata.ch<br>Wildruhezonen: BAFU und Kantone (geo.admin.ch)<br>Skipisten: OpenSnowMap (ODbL)<br>Webcams: Roundshot<br>Routenplaner &amp; POIs: BRouter.de, OSRM (routing.openstreetmap.de) &amp; Overpass API mit OpenStreetMap-Daten (ODbL)<br>Wetter: Open-Meteo (CC BY 4.0, MeteoSchweiz ICON-CH) &amp; MET Norway (api.met.no)<br>Schneehöhen: MeteoSchweiz (geo.admin.ch)<br>Regenradar: RainViewer<br>Lawinenbulletin: WSL-Institut SLF (CC BY 4.0)<br>Ortsbilder &amp; Gipfel: Wikipedia (CC BY-SA), Wikidata (CC0)<br>Fotos, 360°-Panoramen: Wikimedia Commons (Urheber beim Bild), Panoramax (CC BY-SA), Mapillary (CC BY-SA, BYOK)<br>Planungs-KI: Anthropic (Claude) über Netlify oder eigener Schlüssel (Anthropic / Google)<br><b>Open-Source-Lizenzen:</b> Plus Jakarta Sans (SIL OFL 1.1), MapLibre GL JS (BSD-3-Clause), qrcode.js (MIT), @anthropic-ai/sdk (MIT), Capacitor Plugins (MIT). <a href="./LICENSES.txt" target="_blank" rel="noopener">LICENSES.txt</a></p></div>`]
     }[k];
     AP.modal(`<div class="row" style="justify-content:space-between;margin-bottom:8px"><h2 style="margin:0">${B[0]}</h2><button class="icon-btn" data-close aria-label="Schliessen">${AP.ic('close')}</button></div>${B[1]}`);
   };

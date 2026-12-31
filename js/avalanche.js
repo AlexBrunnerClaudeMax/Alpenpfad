@@ -223,7 +223,7 @@
   };
   // Klick auf eine Region der Karte: Einzelheiten
   A.detail = async (_p, ll) => {
-    const close = AP.modal(`<div class="row" style="gap:8px"><h2 class="grow" style="margin:0">Lawinenbulletin</h2><button class="icon-btn" data-close>${AP.ic('close')}</button></div><div id="avaDet"><div class="skeleton" style="height:140px"></div></div>`);
+    const close = AP.modal(`<div class="row" style="gap:8px"><h2 class="grow" style="margin:0">Lawinenbulletin</h2><button class="icon-btn" data-close aria-label="Schliessen">${AP.ic('close')}</button></div><div id="avaDet"><div class="skeleton" style="height:140px"></div></div>`);
     try {
       const res = await A.at(ll);
       const box = AP.$('#avaDet'); if (!box) return;

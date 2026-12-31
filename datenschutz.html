@@ -1,0 +1,63 @@
+<!DOCTYPE html>
+<html lang="de-CH">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="theme-color" content="#0C1713" />
+  <title>Datenschutz – All in Alps</title>
+  <link rel="icon" type="image/png" href="./icons/icon-192.png" />
+  <style>
+    :root { --bg: #0C1713; --card: #15251E; --border: rgba(148, 190, 170, 0.2); --accent: #34D399; --text: #F2F8F5; --muted: #B6C9BF; }
+    * { box-sizing: border-box; }
+    body { margin: 0; min-height: 100dvh; font-family: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif; background: radial-gradient(120% 55% at 50% 0%, #1B4332 0%, var(--bg) 68%); color: var(--text); padding: 24px 16px 48px; display: flex; justify-content: center; line-height: 1.6; }
+    main { width: 100%; max-width: 720px; background: var(--card); border: 1px solid var(--border); border-radius: 24px; padding: 28px 24px; box-shadow: 0 20px 50px rgba(0, 0, 0, 0.5); align-self: flex-start; }
+    h1 { margin: 0 0 6px; font-size: 24px; }
+    h2 { margin: 22px 0 8px; font-size: 16px; color: var(--accent); }
+    p, li { color: var(--muted); font-size: 14.5px; }
+    p { margin: 0 0 12px; }
+    ul { margin: 0 0 12px; padding-left: 20px; }
+    li { margin-bottom: 6px; }
+    a { color: var(--accent); }
+    :is(a, button):focus-visible { outline: 2.5px solid var(--accent); outline-offset: 2px; border-radius: 4px; }
+    nav { display: flex; flex-wrap: wrap; gap: 14px; margin-top: 26px; padding-top: 16px; border-top: 1px solid var(--border); font-size: 13.5px; }
+  </style>
+</head>
+<body>
+  <main>
+    <h1>Datenschutzerklärung</h1>
+    <p>Stand: 31.12.2026 · Gilt für die Web-App, die Android-/iOS-App und die Download-Seiten von <strong>All in Alps</strong> (gemäss Schweizer Datenschutzgesetz nDSG sowie EU-DSGVO, soweit anwendbar).</p>
+
+    <h2>1. Verantwortliche Stelle</h2>
+    <p>Alex Brunner, Breitistrasse 60, 8421 Dättlikon, Schweiz · E-Mail: <a href="mailto:allinalps.ch@gmail.com">allinalps.ch@gmail.com</a></p>
+
+    <h2>2. Grundsatz: Local-First, kein Tracking, keine Werbung</h2>
+    <p>All in Alps verwendet <strong>keine Werbe- oder Analyse-Tracker</strong>, keine Marketing-Cookies und lädt keine Schriftarten von Google (Schriften sind lokal eingebunden). Startort, Merkliste, eigene Routen, Packliste, lokales Profil (Name, Bio, Profilbild), Touren-Logbuch mit Fotos, aufgezeichnete GPS-Spuren und Offline-Karten bleiben standardmässig ausschliesslich auf deinem Gerät. Dein GPS-Standort verlässt dein Gerät nicht, ausser du teilst ihn im Notruf-Fenster aktiv selbst.</p>
+
+    <h2>3. Optionales Konto &amp; Cloud-Synchronisation (Supabase)</h2>
+    <p>Die Nutzung der App ist ohne Konto möglich. Wenn du dich freiwillig für <strong>All in Alps Pro</strong> oder die Geräte-Synchronisation anmeldest, werden deine Anmeldedaten (E-Mail-Adresse bzw. OAuth-Kennung), dein Pro-Status sowie die von dir synchronisierten Daten (Merkliste, eigene Routen, Einstellungen) verschlüsselt über <strong>Supabase</strong> (Authentifizierung &amp; Datenbank) gespeichert. Du kannst dich jederzeit abmelden und die Löschung deines Kontos verlangen.</p>
+
+    <h2>4. Berg-KI (Planungs-KI) &amp; Missbrauchsschutz</h2>
+    <p>Wenn du die Berg-KI nutzt, werden deine Frage sowie die dazu passenden Tour-, Wetter- und Fahrplandaten (inkl. Tag, Startort, ungefährem Standort falls bekannt und Merkliste) an den gewählten KI-Dienst übermittelt: standardmässig über unsere Netlify-Funktion an <strong>Anthropic (Claude)</strong> oder – bei eigenem Schlüssel – direkt an Anthropic bzw. Google. Bitte gib keine sensiblen persönlichen Daten in den Chat ein. Zum Schutz vor Missbrauch und für das Tages-/Monatsbudget speichert die Netlify-Funktion in <strong>Netlify Blobs</strong> einen täglich wechselnden, nicht rückführbaren SHA-256-Hash deiner IP-Adresse; ältere Tageseinträge werden automatisch gelöscht.</p>
+
+    <h2>5. Technisch notwendige externe Datenanbieter</h2>
+    <p>Beim Laden von Karten, Wetter, Fahrplänen, Webcams und Downloads wird deine IP-Adresse technisch bedingt an die jeweiligen Anbieter übermittelt:</p>
+    <ul>
+      <li><strong>Karten, Höhen, Sperrungen &amp; Geodaten:</strong> swisstopo / geo.admin.ch, BAFU, MeteoSchweiz, Mapterhorn (3D-Gelände), OpenSnowMap</li>
+      <li><strong>Wetter, Schnee &amp; Lawinen:</strong> Open-Meteo, MET Norway (api.met.no), RainViewer, WSL-Institut SLF</li>
+      <li><strong>ÖV &amp; Routing:</strong> transport.opendata.ch, BRouter.de, OSRM (routing.openstreetmap.de), Overpass API (overpass-api.de)</li>
+      <li><strong>Fotos, Wissen &amp; Webcams:</strong> Wikipedia, Wikimedia Commons, Wikidata (query.wikidata.org), Panoramax, Roundshot (bei eigenem Schlüssel auch Mapillary / Google Maps)</li>
+      <li><strong>Hosting &amp; APK-Download:</strong> Netlify (Web-App &amp; KI-Funktion), GitHub Pages (APK-Bereitstellung)</li>
+    </ul>
+
+    <h2>6. Daten exportieren &amp; alle Daten löschen</h2>
+    <p>In der App unter <strong>Profil → Sichern und übertragen</strong> kannst du deine gespeicherten Daten jederzeit als JSON-Datei exportieren. Unter <strong>Profil → Weitere Einstellungen → Alle Daten auf diesem Gerät löschen</strong> entfernst du sämtliche lokalen Daten und Offline-Caches mit einem Klick. Für Auskunft, Berichtigung oder Löschung eines optionalen Kontos schreibe an <a href="mailto:allinalps.ch@gmail.com">allinalps.ch@gmail.com</a>.</p>
+
+    <nav aria-label="Rechtliche Links">
+      <a href="./index.html">Zur App</a>
+      <a href="./impressum.html">Impressum</a>
+      <a href="./agb.html">AGB &amp; Pro</a>
+      <a href="./LICENSES.txt">Open-Source-Lizenzen</a>
+    </nav>
+  </main>
+</body>
+</html>

@@ -108,6 +108,20 @@
     // Profil, Sammlung, Erfolge, Freunde, Einstellungen
     'Unterwegs': ['En route', 'In giro', 'Active'],
     'Sammlung': ['Collection', 'Raccolta', 'Collection'],
+    'Notruf': ['Urgence', 'Emergenza', 'Emergency'],
+    'Logbuch': ['Carnet', 'Diario', 'Logbook'],
+    'Konto (freiwillig)': ['Compte (facultatif)', 'Account (facoltativo)', 'Account (optional)'],
+    'Konto und Sicherung': ['Compte et sauvegarde', 'Account e backup', 'Account & backup'],
+    'Konto erstellen': ['Créer un compte', 'Crea account', 'Create account'],
+    'Ich habe schon ein Konto': ['J’ai déjà un compte', 'Ho già un account', 'I already have an account'],
+    'Tour eintragen': ['Ajouter une rando', 'Aggiungi gita', 'Add a tour'],
+    'Als gemacht eintragen': ['Marquer comme faite', 'Segna come fatta', 'Mark as done'],
+    'Freunden zeigen': ['Montrer aux amis', 'Mostra agli amici', 'Show to friends'],
+    'Geteilt': ['Partagé', 'Condivisa', 'Shared'],
+    'Einladen': ['Inviter', 'Invita', 'Invite'],
+    'Annehmen': ['Accepter', 'Accetta', 'Accept'],
+    'Ziel ändern': ['Modifier l’objectif', 'Cambia obiettivo', 'Change goal'],
+    'Jetzt sichern': ['Sauvegarder', 'Salva ora', 'Back up now'],
     'Erfolge': ['Succès', 'Traguardi', 'Stats'],
     'Freunde': ['Amis', 'Amici', 'Friends'],
     'App': ['App', 'App', 'App'],
@@ -179,16 +193,17 @@
     const hit = DICT[clean];
     if (hit) return raw.replace(trimmed, hit[idx]);
     // Teilmuster wie "Touren-Sammlung (3)" oder "Abzeichen (2 / 8)"
-    const m1 = /^(Touren-Sammlung|Freunde|Abzeichen|Sammlung|Erfolge|Unterwegs|Gemerkt)\s*(\([^)]+\))$/.exec(clean);
+    const m1 = /^(Freunde|Abzeichen|Logbuch|Erfolge|Unterwegs|Gemerkt)\s*(\([^)]+\))$/.exec(clean);
     if (m1 && DICT[m1[1]]) return raw.replace(trimmed, `${DICT[m1[1]][idx]} ${m1[2]}`);
     return raw;
   };
 
   function translateNode(node) {
     if (node.nodeType === 3) {
-      if (!origText.has(node)) origText.set(node, node.nodeValue);
-      const base = origText.get(node);
+      // Hat die App den Text seither selbst geändert, gilt der neue Text als Vorlage
+      const o = origText.get(node), base = o && o.shown === node.nodeValue ? o.base : node.nodeValue;
       const next = cur === 'de' ? base : I.t(base, cur);
+      origText.set(node, { base, shown: next });
       if (node.nodeValue !== next) node.nodeValue = next;
       return;
     }
@@ -222,7 +237,9 @@
     AP.toast?.(`${I.t('Sprache')}: ${info?.name || lang}`);
   };
 
-  I.pickerHtml = () => `<div class="lang-box"><div class="row" style="justify-content:space-between;align-items:center;margin-bottom:6px"><b>${I.t('Sprache')}</b><small class="muted">${I.LANGS.find((l) => l.id === cur)?.name || ''}</small></div><div class="lang-grid">${I.LANGS.map((l) => `<button type="button" class="lang-btn ${cur === l.id ? 'on' : ''}" data-setlang="${l.id}"><b>${l.code}</b><small>${l.name.replace(' (CH)', '')}</small></button>`).join('')}</div></div>`;
+  // Ehrlich sagen, dass erst die Bedienung übersetzt ist
+  const NOTE = { fr: 'Pour l’instant, seuls les boutons et titres principaux sont traduits. Les avertissements et les textes des randonnées sont en allemand.', it: 'Per ora sono tradotti solo i pulsanti e i titoli principali. Gli avvisi e i testi delle gite sono in tedesco.', en: 'Only the main buttons and headings are translated so far. Warnings and tour texts are in German.' };
+  I.pickerHtml = () => `<div class="lang-box"><div class="row" style="justify-content:space-between;align-items:center;margin-bottom:6px"><b>${I.t('Sprache')}</b><small class="muted">${I.LANGS.find((l) => l.id === cur)?.name || ''}</small></div><div class="lang-grid">${I.LANGS.map((l) => `<button type="button" class="lang-btn ${cur === l.id ? 'on' : ''}" data-setlang="${l.id}"><b>${l.code}</b><small>${l.name.replace(' (CH)', '')}</small></button>`).join('')}</div>${NOTE[cur] ? `<p class="muted" style="margin:8px 0 0;font-size:12.5px">${NOTE[cur]}</p>` : ''}</div>`;
 
   I.bindPicker = (el, cb) => {
     AP.$$('[data-setlang]', el).forEach((b) => (b.onclick = () => {

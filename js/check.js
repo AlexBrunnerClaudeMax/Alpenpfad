@@ -1,5 +1,5 @@
 /* Tages-Check: sammelt, was über eine Tour an einem Tag bekannt ist, und macht daraus das Urteil.
-   Trefferliste, Tour-Seite, «Meine» und Berg-KI fragen hier: gleiche Daten, gleiche Regeln (js/judge.js), gleiche Antwort. */
+   Trefferliste, Tour-Seite, «Profil» und Berg-KI fragen hier: gleiche Daten, gleiche Regeln (js/judge.js), gleiche Antwort. */
 (function () {
   'use strict';
   const AP = window.AP, J = AP.judge;

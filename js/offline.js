@@ -186,7 +186,7 @@
       if (ctl.signal.aborted) { el.innerHTML = `<div class="card muted">Abgebrochen, es wurde nichts gespeichert.</div>`; return null; }
       return { ...res, more };
     } catch (e) {
-      el.innerHTML = `<div class="notice warn">${AP.ic('alert')}<span>${e.big ? 'Das ist zu gross zum Speichern. Bitte einen kleineren Ausschnitt wählen.' : e.space ? `Zu wenig Speicher auf dem Gerät${e.need ? ` (braucht etwa ${mb(e.need)}, frei ${mb(Math.max(0, e.free))})` : ''}. Unter «Meine» alte Offline-Pakete löschen oder einen kleineren Ausschnitt wählen.` : 'Offline speichern hat nicht geklappt. Bitte mit Internet nochmals versuchen.'}</span></div>`;
+      el.innerHTML = `<div class="notice warn">${AP.ic('alert')}<span>${e.big ? 'Das ist zu gross zum Speichern. Bitte einen kleineren Ausschnitt wählen.' : e.space ? `Zu wenig Speicher auf dem Gerät${e.need ? ` (braucht etwa ${mb(e.need)}, frei ${mb(Math.max(0, e.free))})` : ''}. Unter «Profil» alte Offline-Pakete löschen oder einen kleineren Ausschnitt wählen.` : 'Offline speichern hat nicht geklappt. Bitte mit Internet nochmals versuchen.'}</span></div>`;
       return null;
     } finally { job = null; }
   }
@@ -229,7 +229,7 @@
     await savePack(entry, { v: 1, t: tc, coords, prof: res.more.prof || null, wx: res.more.wx ? { ...res.more.wx, date, at: Date.now() } : null, ava: res.more.ava || null, cl: t._cl && !t._cl.failed ? t._cl : null, urls, at: Date.now() });
     // nur nennen, was wirklich gespeichert ist
     const got = [res.more.wx && 'Wetter', res.more.ava && 'Lawinen'].filter(Boolean).join(' und ');
-    el.innerHTML = `<div class="notice ok">${AP.ic('check')}<span><b>Offline gespeichert</b> (${mb(res.bytes)}).${res.fail ? ' Ein kleiner Teil der Karte fehlt noch, unter «Meine» kannst du ihn nachladen.' : ''} ${res.more.prof ? 'Karte, Linie und Profil' : 'Karte und Linie'} gehen jetzt auch ohne Netz.${got ? ` ${got}: Stand ${AP.fmtTime(new Date())} Uhr.` : ' Das Wetter war gerade nicht abrufbar.'}</span></div>`;
+    el.innerHTML = `<div class="notice ok">${AP.ic('check')}<span><b>Offline gespeichert</b> (${mb(res.bytes)}).${res.fail ? ' Ein kleiner Teil der Karte fehlt noch, unter «Profil» kannst du ihn nachladen.' : ''} ${res.more.prof ? 'Karte, Linie und Profil' : 'Karte und Linie'} gehen jetzt auch ohne Netz.${got ? ` ${got}: Stand ${AP.fmtTime(new Date())} Uhr.` : ' Das Wetter war gerade nicht abrufbar.'}</span></div>`;
     const b = AP.$('#tOff span'); if (b) b.textContent = 'Gespeichert';
     AP.toast('Tour offline gespeichert');
   };
@@ -340,9 +340,9 @@
     } finally { job = null; AP.emit('offline', null); }
   };
 
-  // ---------- Übersicht unter «Meine» ----------
+  // ---------- Übersicht unter «Profil» ----------
   O.listHtml = () => (AP.swFail ? `<div class="notice warn" style="margin-bottom:10px">${AP.ic('alert')}<span><b>Offline-Start nicht möglich.</b> Der Browser erlaubt das Speichern der App nicht (zum Beispiel im privaten Modus). Ohne Netz öffnet sie sich dann vielleicht nicht.</span></div>` : '') + listInner();
-  // Eine Zeile für «Meine»: wie viele Pakete, wie gross
+  // Eine Zeile für «Profil»: wie viele Pakete, wie gross
   O.sumTxt = () => { const l = idx(); return AP.swFail ? 'Auf diesem Gerät nicht möglich' : l.length ? `${l.length} ${l.length === 1 ? 'Paket' : 'Pakete'}, ${mb(l.reduce((a, e) => a + (e.bytes || 0), 0))}` : 'Noch nichts für unterwegs ohne Netz'; };
   const listInner = () => {
     const list = idx();

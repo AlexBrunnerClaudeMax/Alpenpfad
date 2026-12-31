@@ -5,7 +5,7 @@
   // 3.59: Capacitor-App (https://localhost) zählt auch als App: dort gibt es keinen Service Worker
   AP.isNative = !!(window.Capacitor && typeof window.Capacitor.isNativePlatform === 'function' && window.Capacitor.isNativePlatform());
   AP.isApk = AP.isNative || location.host === 'appassets.androidplatform.net';
-  AP.VERSION = '4.5.1';
+  AP.VERSION = '4.7.0';
 
   /* Fehlt eine Datei der App (Update ohne Netz abgebrochen, Netz weg mitten im Laden), sagt die App das, statt halb zu laufen:
      Ohne js/judge.js zum Beispiel stünde bei keiner Tour ein Urteil. Mit Netz lädt sie zuerst einmal von allein neu. */
@@ -119,7 +119,7 @@
   };
   const OWN = { fav: 'Die Merkliste', own: 'Die eigene Route', plan: 'Dein Plan', trkDone: 'Die Aufzeichnung', origin: 'Der Startort', level: 'Dein Können' };
   let lostAt = 0;
-  const lost = (what) => { if (Date.now() - lostAt < 20e3) return; lostAt = Date.now(); setTimeout(() => AP.toast(`${what} konnte nicht gespeichert werden. Der Speicher ist voll oder gesperrt. Lösche unter «Meine» offline gespeicherte Touren oder schalte den privaten Modus aus.`, 9000), 500); };
+  const lost = (what) => { if (Date.now() - lostAt < 20e3) return; lostAt = Date.now(); setTimeout(() => AP.toast(`${what} konnte nicht gespeichert werden. Der Speicher ist voll oder gesperrt. Lösche unter «Profil» offline gespeicherte Touren oder schalte den privaten Modus aus.`, 9000), 500); };
 
   // ---------- Netzwerk mit Cache ----------
   const mem = new Map(), pend = new Map();

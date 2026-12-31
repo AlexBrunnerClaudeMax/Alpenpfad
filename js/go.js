@@ -9,7 +9,7 @@
   // Womit man zu dieser Tour fährt: Beim Wählen gemerkt, sonst gilt die letzte Wahl
   MT.mode = (p = MT.get()) => (p?.mode && AP.discover?.mode?.() === 'any' ? p.mode : AP.tour.usual());
   MT.modeFrom = (t, date, v) => { const p = MT.get(); if (p?.key === t.key && p.date === date && p.mode !== v) { p.mode = v; AP.store.set('plan', p); } };
-  // Ist der Tag vorbei und die Tour gelaufen, ist sie erledigt: «Meine» zeigt dann den Track und Platz für die nächste
+  // Ist der Tag vorbei und die Tour gelaufen, ist sie erledigt: «Profil» zeigt dann den Track und Platz für die nächste
   MT.over = (p) => { const d = AP.store.get('trkDone', null); return !!p?.date && !MT.active && p.date < AP.isoDate(new Date()) && d?.key === p.key && d.pts?.length > 1 && AP.isoDate(new Date(d.start)) >= p.date; };
   MT.next = () => { const p = MT.get(); return p && !MT.over(p) ? p : null; };
   MT.dot = () => AP.$('#myTourDot').classList.toggle('hidden', !MT.next());
@@ -19,7 +19,7 @@
     const old = MT.get();
     // Läuft gerade eine andere Tour, nicht still deren Aufzeichnung verlieren
     if (MT.active && MT.t?.key !== t.key) {
-      return AP.modal(`<h2 style="margin:0 0 8px">Du bist noch unterwegs</h2><p class="muted">Die Aufzeichnung von «${AP.esc(MT.t?.name || 'deiner Tour')}» läuft. Für eine neue Tour wird sie beendet, deine Spur bleibt unter «Meine» gespeichert.</p><div class="row" style="gap:8px;margin-top:14px"><button class="btn grow" data-close>Weiter unterwegs</button><button class="btn primary grow" id="chYes">Beenden und wählen</button></div>`, (c, close) => { AP.$('#chYes', c).onclick = () => { close(); MT.stop(); MT.choose(t, date); }; });
+      return AP.modal(`<h2 style="margin:0 0 8px">Du bist noch unterwegs</h2><p class="muted">Die Aufzeichnung von «${AP.esc(MT.t?.name || 'deiner Tour')}» läuft. Für eine neue Tour wird sie beendet, deine Spur bleibt unter «Profil» gespeichert.</p><div class="row" style="gap:8px;margin-top:14px"><button class="btn grow" data-close>Weiter unterwegs</button><button class="btn primary grow" id="chYes">Beenden und wählen</button></div>`, (c, close) => { AP.$('#chYes', c).onclick = () => { close(); MT.stop(); MT.choose(t, date); }; });
     }
     const plan = { key: t.key, name: t.name, date, items: AP.pack.build({ ...t, date: date ? new Date(date + 'T12:00') : undefined }, AP.tour.cur?.wx), packed: [], at: Date.now() };
     // Gleiche Tour nochmals gewählt (z. B. anderer Tag): eigene Gegenstände und Häkchen nach Namen behalten, nicht nach Position
@@ -50,7 +50,7 @@
     const x = car ? o && p.carAt && AP.dayplan.byCar(t, o, p.date, p.carAt, AP.discover.estCar(o, t)) : tr && { leave: new Date(tr.out.dep), start: +new Date(tr.out.arr) + (tr.wIn || 0) * 60e3 };
     return !!x && x.leave <= Date.now() && Date.now() < +x.start + 60 * 60e3 && !near(o?.ll, 800);
   };
-  // Schon gewählte Abfahrt für «Meine»: Die Tour-Seite nimmt sie auch, statt eine neue vorzuschlagen
+  // Schon gewählte Abfahrt für «Profil»: Die Tour-Seite nimmt sie auch, statt eine neue vorzuschlagen
   MT.kept = (t, date) => {
     const p = MT.get(), o = AP.home(); if (p?.key !== t.key || p.date !== date) return {};
     const dep = p.trip?.date === date && (!o || p.trip.home === o.name) ? p.trip.out.dep : null;
@@ -108,7 +108,6 @@
   };
 
   // ---------- 4.00: Touren-Sammlung (Logbuch mit Fotos, Story-Bild & Strava/Uhr-Export) ----------
-  const HIST_KEY = 'trkHistory';
   MT.trackClimb = (pts) => {
     let up = 0, ref = null;
     for (const p of pts || []) {
@@ -120,57 +119,13 @@
     }
     return Math.round(up);
   };
-  MT.history = () => {
-    let list = AP.store.get(HIST_KEY, null);
-    if (!Array.isArray(list)) {
-      list = [];
-      const old = AP.store.get('trkDone', null);
-      if (old?.pts?.length > 1) {
-        const km = MT.trackKm(old.pts);
-        const t0 = old.pts[0][3] || old.start || Date.now();
-        const t1 = old.pts[old.pts.length - 1][3] || t0;
-        list.push({
-          id: 'h_' + String(t0),
-          key: old.key || null,
-          name: old.name || 'Aufgezeichnete Tour',
-          start: t0,
-          end: t1,
-          km: +km.toFixed(2),
-          up: MT.trackClimb(old.pts),
-          min: Math.max(1, Math.round((t1 - t0) / 60e3)),
-          pts: old.pts,
-          photos: []
-        });
-        AP.store.set(HIST_KEY, list);
-      }
-    }
-    return list;
-  };
-  const saveHistory = (list) => AP.store.set(HIST_KEY, list.slice(0, 40));
-  const addToHistory = (rec) => {
-    if (!rec?.pts || rec.pts.length < 2) return null;
-    const km = MT.trackKm(rec.pts);
-    const t0 = rec.pts[0][3] || rec.start || Date.now();
-    const t1 = rec.pts[rec.pts.length - 1][3] || Date.now();
-    const item = {
-      id: 'h_' + Date.now().toString(36),
-      key: rec.key || null,
-      name: rec.name || 'Freie Tour',
-      start: t0,
-      end: t1,
-      km: +km.toFixed(2),
-      up: MT.trackClimb(rec.pts),
-      min: Math.max(1, Math.round((t1 - t0) / 60e3)),
-      pts: rec.pts,
-      photos: []
-    };
-    const list = MT.history();
-    list.unshift(item);
-    saveHistory(list);
-    return item;
-  };
+  // Das Logbuch selbst steht in js/logbuch.js
+  const LB = AP.logbook;
+  MT.history = () => LB.all();
+  setTimeout(() => LB.start(), 0);
+  AP.on('logbook', () => { if (AP.app.view === 'mytour' && MT.profTab !== 'settings' && MT.profTab !== 'friends') MT.render(AP.$('#view')); });
   // ---------- 4.40: Ausgebautes Profil (Avatar, Name, Alpen-Rang, Aktivität, Abzeichen, Regionen, Monats-Chart & GPX-Import) ----------
-  MT.profTab = 'active';
+  MT.profTab = 'stats';
   const ACT_OPTS = ['Alles', 'Wandern', 'Bergwandern', 'Schneeschuh', 'Skitour'];
   MT.profile = () => ({ name: 'Mein Alpen-Profil', bio: 'Unterwegs in den Schweizer Bergen', goal: 20, avatar: '', favAct: 'Alles', ...(AP.store.get('userProfile', {}) || {}) });
   MT.saveProfile = (p) => AP.store.set('userProfile', p);
@@ -203,14 +158,14 @@
       { ic: 'route', n: 'Kilometer-Sammler', d: '50 km unterwegs', cur: Math.round(totKm), target: 50 },
       { ic: 'compass', n: 'Langstrecke', d: 'Eine Tour über 15 km', cur: Math.round(maxKm), target: 15 },
       { ic: 'camera', n: 'Foto-Tagebuch', d: '3 Tourfotos gespeichert', cur: totPh, target: 3 },
-      { ic: 'check', n: 'Saison-Ziel', d: `${goal} Touren erreicht`, cur: h.length, target: Math.max(1, goal) }
+      { ic: 'check', n: 'Jahresziel', d: `${goal} Touren in diesem Jahr`, cur: LB.of(LB.thisYear()).length, target: Math.max(1, goal) }
     ].map((b) => ({ ...b, ok: b.cur >= b.target, pct: Math.min(100, Math.round((b.cur / Math.max(1, b.target)) * 100)) }));
   };
   MT.visitedRegions = (h) => {
     const ids = new Set();
     if (AP.where?.of && AP.where?.list?.length) {
       for (const it of h) {
-        const p0 = it.pts?.[0];
+        const p0 = it.pts?.[0] || it.s;
         if (p0?.length >= 2) { const rid = AP.where.of([p0[0], p0[1]]); if (rid) ids.add(rid); }
       }
     }
@@ -237,29 +192,17 @@
           pts.push([lon, lat, Number.isFinite(ele) ? Math.round(ele) : null, Number.isFinite(ts) ? ts : null]);
         }
         if (pts.length < 2) return AP.toast('Zu wenige GPS-Punkte in der GPX-Datei');
-        const t0 = pts.find((p) => p[3])?.[3] || Date.now();
-        const t1 = [...pts].reverse().find((p) => p[3])?.[3] || (t0 + Math.round(MT.trackKm(pts) * 15) * 60e3);
+        const t0 = pts.find((p) => p[3])?.[3], t1 = [...pts].reverse().find((p) => p[3])?.[3], timed = t0 && t1 > t0;
         const nm = (doc.querySelector('trk > name, metadata > name, rte > name')?.textContent || f.name.replace(/\.gpx$/i, '')).trim().slice(0, 60) || 'Importierte Uhr-Tour';
-        const step = Math.max(1, Math.floor(pts.length / 400));
+        const step = Math.max(1, Math.floor(pts.length / 800));
         const slim = pts.filter((_, i) => i === 0 || i === pts.length - 1 || i % step === 0);
-        const item = {
-          id: 'h_' + Date.now().toString(36),
-          key: null,
-          name: nm,
-          start: t0,
-          end: Math.max(t0 + 60e3, t1),
-          km: +MT.trackKm(pts).toFixed(2),
-          up: MT.trackClimb(pts),
-          min: Math.max(1, Math.round((Math.max(t0 + 60e3, t1) - t0) / 60e3)),
-          pts: slim,
-          photos: [],
-          src: 'GPX'
-        };
-        const list = MT.history();
-        list.unshift(item);
-        saveHistory(list);
-        AP.toast(`«${nm}» in deine Sammlung importiert`);
+        // Ohne Zeiten in der Datei wird nichts erfunden: Datum und Dauer fragt die App nach
+        const item = { id: LB.newId(), key: null, name: nm, kind: '', start: timed ? t0 : Date.now(), end: timed ? t1 : Date.now(), km: MT.trackKm(pts), up: MT.trackClimb(pts), min: timed ? Math.max(1, Math.round((t1 - t0) / 60e3)) : 0, pts: slim, photos: [], src: 'GPX', noTime: !timed };
+        const twin = timed ? LB.twin(item) : MT.history().find((x) => x.src === 'GPX' && Math.abs(x.km - item.km) < 0.02 && x.pts?.[0]?.[0] === slim[0][0] && x.pts[0][1] === slim[0][1]);
+        if (twin) return AP.toast(`Diese Tour ist schon im Logbuch: «${twin.name}»`, 5000);
+        if (!(await LB.put(item))) return AP.toast('Speichern ging nicht. Auf dem Gerät ist zu wenig Platz frei.', 5000);
         cb?.();
+        LB.edit(LB.get(item.id), null, () => cb?.());
       } catch { AP.toast('GPX-Datei konnte nicht gelesen werden'); }
     };
     inp.click();
@@ -269,11 +212,11 @@
     AP.modal(`<div class="row" style="justify-content:space-between;margin-bottom:10px"><h2 style="margin:0">Profil bearbeiten</h2><button class="icon-btn" data-close aria-label="Schliessen">${AP.ic('close')}</button></div>
       <div class="pl-name-box"><label class="pl-name-lbl" for="pfName">Name</label><input id="pfName" class="pl-name-in" maxlength="40" value="${AP.esc(p.name || '')}" placeholder="Dein Name" /></div>
       <div class="pl-name-box" style="margin-top:8px"><label class="pl-name-lbl" for="pfBio">Kurzbeschreibung</label><input id="pfBio" class="pl-name-in" maxlength="70" value="${AP.esc(p.bio || '')}" placeholder="z. B. Gerne auf Rundtouren &amp; Gipfeln" /></div>
-      <div class="pl-name-box" style="margin-top:8px"><label class="pl-name-lbl" for="pfGoal">Saison-Ziel (Anzahl Touren)</label><input id="pfGoal" class="pl-name-in" type="number" min="1" max="365" value="${+p.goal || 20}" /></div>
+      <div class="pl-name-box" style="margin-top:8px"><label class="pl-name-lbl" for="pfGoal">Jahresziel (Anzahl Touren)</label><input id="pfGoal" class="pl-name-in" type="number" min="1" max="365" value="${+p.goal || 20}" /></div>
       <div class="pl-name-box" style="margin-top:8px"><label class="pl-name-lbl">Lieblings-Aktivität</label><div class="chips" id="pfActChips" style="margin-top:4px">${ACT_OPTS.map((a) => `<button type="button" class="chip sm ${p.favAct === a ? 'on' : ''}" data-act="${a}">${a}</button>`).join('')}</div></div>
       <div class="row" style="gap:8px;margin-top:12px">
         <button type="button" class="btn grow" id="pfPhoto">${AP.ic('camera', 16)} Profilbild wählen</button>
-        ${p.avatar ? `<button type="button" class="btn ghost" id="pfPhotoDel">${AP.ic('trash', 15)}</button>` : ''}
+        ${p.avatar ? `<button type="button" class="btn ghost" id="pfPhotoDel" aria-label="Profilbild entfernen">${AP.ic('trash', 15)}</button>` : ''}
       </div>
       <button type="button" class="btn primary block" id="pfSave" style="margin-top:12px">${AP.ic('check', 17)} Speichern</button>`, (c, close) => {
       let chosenAct = p.favAct || 'Alles';
@@ -319,113 +262,119 @@
     const totKm = h.reduce((a, x) => a + (+x.km || 0), 0);
     const totUp = h.reduce((a, x) => a + (+x.up || 0), 0);
     const totMin = h.reduce((a, x) => a + (+x.min || 0), 0);
-    const maxKm = h.reduce((a, x) => Math.max(a, +x.km || 0), 0);
-    const maxUp = h.reduce((a, x) => Math.max(a, +x.up || 0), 0);
-    const goal = Math.max(1, +p.goal || 20), pct = Math.min(100, Math.round((h.length / goal) * 100));
-    const rk = MT.rankInfo(h), bdgsOk = MT.badges(h, goal).filter((b) => b.ok).length;
-    const acc = AP.social?.account?.() || { signedIn: false, handle: '@alpenfreund' };
-    const frCount = AP.social?.friends?.()?.length || 0;
-    const mhorn = (totUp / 4478).toFixed(totUp >= 4478 ? 1 : 2);
-    const aboMap = { ga: 'GA', halb: 'Halbtax', voll: 'Ohne Abo' };
-    const aboLbl = aboMap[AP.cost?.abo?.()] || 'Halbtax';
-    const homeNm = AP.home()?.name || '';
+    const rk = MT.rankInfo(h);
+    const acc = AP.social?.account?.(), frCount = AP.social?.friends?.()?.length || 0, ask = AP.social?.open?.() || 0;
     const tab = (id, ic, lbl, cnt) => `<button type="button" class="prof-tab ${MT.profTab === id ? 'on' : ''}" data-ptab="${id}">${AP.ic(ic, 15)}<span>${lbl}${cnt ? ` (${cnt})` : ''}</span></button>`;
     const proSt = AP.pro?.status?.() || { active: false, label: 'Gratis' };
-    return `<div class="prof-head prof-hero">
-      <div class="row" style="justify-content:space-between;align-items:flex-start;gap:10px">
+    return `<div class="prof-head prof-hero prof-compact">
+      <div class="row" style="justify-content:space-between;align-items:center;gap:10px">
         <div class="row" style="gap:11px;align-items:center;min-width:0">
-          <button type="button" class="prof-av ${proSt.active ? 'pro-ring' : ''}" id="pfEditAv" title="Profil bearbeiten" aria-label="Profil bearbeiten">${p.avatar ? `<img src="${p.avatar}" alt="Profilbild" />` : AP.ic('user', 24)}</button>
+          <button type="button" class="prof-av ${proSt.active ? 'pro-ring' : ''}" id="pfEditAv" title="Profil bearbeiten" aria-label="Profil bearbeiten">${p.avatar ? `<img src="${p.avatar}" alt="Profilbild" />` : AP.ic('user', 22)}</button>
           <div style="min-width:0">
-            <div class="row" style="gap:6px;align-items:center"><h1 style="margin:0;font-size:19.5px;color:#fff;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${AP.esc(p.name || 'Mein Alpen-Profil')}</h1>${proSt.active ? '<span class="pro-tag on">PRO</span>' : ''}<button type="button" class="icon-btn sm hero-ic-btn" id="pfEditBtn" title="Profil bearbeiten" aria-label="Profil bearbeiten">${AP.ic('edit', 14)}</button></div>
-            <div class="hero-sub">${AP.esc(acc.handle || '')}${p.bio ? ` · ${AP.esc(p.bio)}` : ''}</div>
-            <div class="prof-badges">
-              <span class="hero-bdg rank">${AP.ic('peak', 11)} ${AP.esc(rk.name)}</span>
-              ${homeNm ? `<span class="hero-bdg">${AP.ic('home', 11)} ${AP.esc(homeNm)}</span>` : ''}
-              <span class="hero-bdg">${AP.ic('ticket', 11)} ${aboLbl}</span>
-              <span class="hero-bdg num">v${AP.esc(AP.VERSION)}</span>
-            </div>
+            <div class="row" style="gap:6px;align-items:center"><h1 style="margin:0;font-size:18.5px;color:#fff;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${AP.esc(p.name || 'Mein Alpen-Profil')}</h1>${proSt.active ? '<span class="pro-tag on">PRO</span>' : ''}</div>
+            <div class="hero-sub">${AP.esc([acc?.handle, rk.name].filter(Boolean).join(' · '))}</div>
           </div>
         </div>
+        <div class="row" style="gap:6px;flex:none">
+          <button type="button" class="hero-soc-pill" id="pfLangPill" aria-label="Sprache">${(AP.i18n?.get?.() || 'de').toUpperCase()}</button>
+          <button type="button" class="icon-btn sm hero-ic-btn" id="pfEditBtn" title="Profil bearbeiten" aria-label="Profil bearbeiten">${AP.ic('edit', 14)}</button>
+        </div>
       </div>
-      <div class="hero-social-row">
-        <button type="button" class="hero-soc-pill" id="pfGoFriends">${AP.ic('user', 13)} <b>${frCount}</b> Freunde</button>
-        <button type="button" class="hero-soc-pill" id="pfHeatmap">${AP.ic('map', 13)} Meine Schweiz</button>
-        <button type="button" class="hero-soc-pill ${acc.signedIn ? 'ok' : ''}" id="pfLoginPill">${AP.ic('shield', 13)} ${acc.signedIn ? 'Konto aktiv' : 'Login (optional)'}</button>
-        <button type="button" class="hero-soc-pill" id="pfLangPill">${AP.ic('globe', 13)} ${(AP.i18n?.get?.() || 'de').toUpperCase()}</button>
-      </div>
-      <div class="prof-stats prof-stats-4 hero-stats num">
+      <div class="prof-stats prof-stats-4 hero-stats num" style="margin-top:10px">
         <div class="ps-box"><b>${AP.fmtNum(h.length)}</b><small>${h.length === 1 ? 'Tour' : 'Touren'}</small></div>
-        <div class="ps-box"><b>${totKm.toFixed(1)}</b><small>km</small></div>
-        <div class="ps-box"><b>${AP.fmtNum(totUp)}</b><small>↑ m</small></div>
-        <div class="ps-box"><b>${totMin >= 60 ? (totMin / 60).toFixed(1) + ' h' : totMin + ' m'}</b><small>Zeit</small></div>
+        <div class="ps-box"><b>${totKm >= 1000 ? AP.fmtNum(Math.round(totKm)) : totKm.toFixed(1)}</b><small>km</small></div>
+        <div class="ps-box"><b>${AP.fmtNum(totUp)}</b><small>Hm</small></div>
+        <div class="ps-box"><b>${totMin >= 60 ? Math.round(totMin / 60) + ' h' : totMin + ' min'}</b><small>unterwegs</small></div>
       </div>
-      <div class="hero-mhorn num">${AP.ic('peak', 13)} <span>${totUp > 0 ? `<b>${mhorn}× Matterhorn</b> erklommen (${AP.fmtNum(totUp)} / 4'478 m)` : `Saison-Ziel: <b>${h.length} / ${goal} Touren</b> (${pct} %)`}</span></div>
-      <div class="progress hero-prog" style="margin-top:5px"><i style="width:${pct}%"></i></div>
-      ${h.length ? `<div class="hero-rec num"><span>Längste: <b>${maxKm.toFixed(1)} km</b></span><span>Höchster Aufstieg: <b>↑ ${AP.fmtNum(maxUp)} m</b></span><span>Ziel: <b>${pct} %</b></span></div>` : ''}
-      <button type="button" class="prof-pro-bar ${proSt.active ? 'on' : ''}" id="pfProBtn">
-        <span class="ppb-ic">${AP.ic('spark', 16)}</span>
-        <span class="grow"><b>${proSt.active ? `All in Alps Pro aktiv · ${AP.esc(proSt.label)}` : 'All in Alps Pro · 7 Tage gratis testen'}</b><small>${proSt.active ? 'Offline-Karten, 3D-Flug, 7-Tage, ÖV-Plan & Profi-Wetter aktiv' : 'Offline-Karten, 7-Tage, ÖV-Plan, 3D-Flug & Profi-Wetter'}</small></span>
-        ${AP.ic('next', 15)}
-      </button>
     </div>
     <div class="prof-tabs prof-tabs-5" role="tablist" aria-label="Profil-Bereiche">
+      ${tab('stats', 'compass', 'Übersicht', '')}
       ${tab('active', 'walk', 'Unterwegs', MT.active ? '●' : '')}
-      ${tab('collection', 'flag', 'Sammlung', (h.length + MT.favs().length) || '')}
-      ${tab('stats', 'peak', 'Erfolge', bdgsOk || '')}
-      ${tab('friends', 'user', 'Freunde', frCount || '')}
+      ${tab('collection', 'flag', 'Logbuch', h.length || '')}
+      ${tab('friends', 'user', 'Freunde', ask ? `${ask} neu` : frCount || '')}
       ${tab('settings', 'sliders', 'App', '')}
     </div>`;
   };
   MT.statsTabHtml = () => {
-    const p = MT.profile(), h = MT.history(), goal = Math.max(1, +p.goal || 20);
-    const rk = MT.rankInfo(h), bdgs = MT.badges(h, goal), regs = MT.visitedRegions(h);
-    const now = new Date();
-    const months = Array.from({ length: 6 }, (_, i) => {
-      const d = new Date(now.getFullYear(), now.getMonth() - (5 - i), 1);
-      const ym = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
-      const lbl = d.toLocaleDateString('de-CH', { month: 'short' }).replace('.', '');
-      const items = h.filter((x) => { const dx = new Date(x.start || 0); return `${dx.getFullYear()}-${String(dx.getMonth() + 1).padStart(2, '0')}` === ym; });
-      return { lbl, n: items.length, km: items.reduce((a, x) => a + (+x.km || 0), 0) };
-    });
-    const maxKmM = Math.max(1, ...months.map((m) => m.km));
+    const p = MT.profile(), h = MT.history(), goal = Math.max(1, +p.goal || 20), y = LB.sel(), ly = LB.of(y), sum = LB.sum(ly), kinds = LB.byKind(ly);
+    const rk = MT.rankInfo(h), bdgs = MT.badges(h, goal), regs = MT.visitedRegions(ly);
+    const acc = AP.social?.account?.(), proSt = AP.pro?.status?.() || { active: false, label: 'Gratis' };
+    const aboMap = { ga: 'GA', halb: 'Halbtax', voll: 'Ohne Abo' };
+    const aboLbl = aboMap[AP.cost?.abo?.()] || 'Halbtax', homeNm = AP.home()?.name || 'Nicht gewählt';
+    const totUpAll = h.reduce((a, x) => a + (+x.up || 0), 0), mhorn = (totUpAll / 4478).toFixed(totUpAll >= 4478 ? 1 : 2);
+    // Ein Jahr: zwölf Monate. Alle Jahre: ein Balken pro Jahr
+    const bars = y ? LB.months(y) : LB.years().slice(0, 12).reverse().map((q) => ({ lbl: String(q), full: String(q), ...LB.sum(LB.of(q)) })), top = Math.max(1, ...bars.map((m) => m.km));
+    const best = (k) => ly.reduce((a, x) => ((x[k] || 0) > (a?.[k] || 0) ? x : a), null), rec = [['Längste Tour', best('km'), (x) => x.km.toFixed(1) + ' km'], ['Meister Aufstieg', best('up'), (x) => '↑ ' + AP.fmtNum(x.up) + ' m'], ['Längste Zeit', best('min'), (x) => LB.dur(x.min)]].filter((r) => r[1]);
+    const nY = LB.of(LB.thisYear()).length, gp = Math.min(100, Math.round((nY / goal) * 100));
     return `
-      <div class="card" style="margin-bottom:10px">
+      <div class="ov-quick-grid">
+        <button type="button" class="ov-qcard" id="ovRecFree"><span class="ov-qic">${AP.ic('gps', 18)}</span><b>Aufzeichnen</b><small>GPS starten</small></button>
+        <button type="button" class="ov-qcard" id="pfHeatmap"><span class="ov-qic">${AP.ic('map', 18)}</span><b>Meine Schweiz</b><small>Alle Spuren</small></button>
+        <button type="button" class="ov-qcard" id="pfLoginPill"><span class="ov-qic">${AP.ic('user', 18)}</span><b>${acc ? 'Konto aktiv' : 'Konto'}</b><small>${acc ? AP.esc(acc.handle || 'Sicherung') : 'Freiwillig'}</small></button>
+      </div>
+      ${yearChips()}
+      <div class="card ov-card">
         <div class="row" style="justify-content:space-between;align-items:center">
-          <div><b style="font-size:14.5px">Alpen-Stufe ${rk.lvl}: ${AP.esc(rk.name)}</b><div class="muted" style="font-size:12px">${rk.next ? `Nächste Stufe: ${AP.esc(rk.next)} (${rk.pct} %)` : 'Höchste Stufe erreicht!'}</div></div>
-          <span class="tag green num">${AP.fmtNum(rk.pts)} Pkt</span>
+          <div><b style="font-size:14.5px">Ziel ${LB.thisYear()} &amp; Bilanz</b><div class="muted" style="font-size:12px">${p.bio ? AP.esc(p.bio) : 'Dein Fortschritt in den Schweizer Bergen'}</div></div>
+          <span class="tag green num">${nY} / ${goal}</span>
+        </div>
+        <div class="progress" style="margin-top:8px" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${gp}" aria-label="Ziel ${LB.thisYear()}"><i style="width:${gp}%"></i></div>
+        <div class="ov-kv-grid num">
+          <div class="ov-kv"><small>Zeitraum (${y || 'Alle'})</small><b>${AP.fmtNum(sum.n)} ${sum.n === 1 ? 'Tour' : 'Touren'} · ${AP.fmtNum(Math.round(sum.km))} km</b></div>
+          <div class="ov-kv"><small>Aufstieg &amp; Zeit</small><b>↑ ${AP.fmtNum(sum.up)} m · ${AP.fmtNum(Math.round(sum.min / 60))} h</b></div>
+          <div class="ov-kv"><small>Matterhorn (4'478 m)</small><b>${mhorn}× erklommen</b></div>
+          <div class="ov-kv"><small>Startort &amp; Abo</small><b>${AP.esc(homeNm)} · ${aboLbl}</b></div>
+        </div>
+        <button type="button" class="btn sm" id="stGoal" style="margin-top:10px">Ziel &amp; Profil anpassen</button>
+      </div>
+      <div class="card ov-card">
+        <div class="row" style="justify-content:space-between;margin-bottom:8px"><b style="font-size:14px">${y ? 'Monate ' + y : 'Alle Jahre'}</b><small class="muted">Kilometer</small></div>
+        <div class="prof-bars lb-bars num" style="grid-template-columns:repeat(${bars.length},1fr)" role="img" aria-label="${AP.esc(bars.filter((m) => m.n).map((m) => `${m.full}: ${m.km.toFixed(0)} km`).join(', ') || 'Noch keine Touren')}">${bars.map((m) => `<div class="pb-col" title="${m.full}: ${m.n} ${m.n === 1 ? 'Tour' : 'Touren'}, ${m.km.toFixed(1)} km"><span class="pb-val">${m.km ? m.km.toFixed(0) : ''}</span><div class="pb-track"><i style="height:${m.km ? Math.max(6, Math.round((m.km / top) * 100)) : 0}%" class="${m.km ? 'on' : ''}"></i></div><small>${m.lbl}</small></div>`).join('')}</div>
+      </div>
+      ${kinds.length ? `<div class="card ov-card"><b style="font-size:14px">Nach Art</b><div class="lb-kinds num">${kinds.map((k) => `<div><span>${AP.esc(LB.kindName(k.k))}</span><span class="muted">${nTxt(k.n, 'Tour', 'Touren')}, ${k.km.toFixed(0)} km, ↑ ${AP.fmtNum(k.up)} m</span></div>`).join('')}</div></div>` : ''}
+      ${rec.length ? `<div class="card ov-card"><b style="font-size:14px">Bestwerte ${y || 'aller Jahre'}</b><div class="lb-kinds num">${rec.map(([l, x, f]) => `<div><span>${l}<small class="muted">${AP.esc(x.name)}</small></span><b>${f(x)}</b></div>`).join('')}</div></div>` : ''}
+      <div class="card ov-card">
+        <div class="row" style="justify-content:space-between;align-items:center">
+          <div><b style="font-size:14.5px">Stufe ${rk.lvl}: ${AP.esc(rk.name)}</b><div class="muted" style="font-size:12px">${rk.next ? `Nächste Stufe: ${AP.esc(rk.next)} (${rk.pct} %)` : 'Höchste Stufe erreicht'}</div></div>
+          <span class="tag green num">${AP.fmtNum(rk.pts)} Punkte</span>
         </div>
         <div class="progress" style="margin-top:8px"><i style="width:${rk.pct}%"></i></div>
+        <p class="muted" style="margin:8px 0 0;font-size:12px">100 Punkte pro Tour, 8 pro Kilometer und 25 pro 100 m Aufstieg. Zählt alle Jahre.</p>
       </div>
-      <div class="card" style="margin-bottom:10px">
-        <div class="row" style="justify-content:space-between;margin-bottom:8px"><b style="font-size:14px">Letzte 6 Monate</b><small class="muted">Distanz (km)</small></div>
-        <div class="prof-bars num">${months.map((m) => `<div class="pb-col"><span class="pb-val">${m.km ? m.km.toFixed(0) : ''}</span><div class="pb-track"><i style="height:${m.km ? Math.max(12, Math.round((m.km / maxKmM) * 100)) : 4}%" class="${m.km ? 'on' : ''}"></i></div><small>${m.lbl}</small></div>`).join('')}</div>
+      <div class="card ov-card">
+        <div class="row" style="justify-content:space-between;margin-bottom:8px"><b style="font-size:14px">Besuchte Wandergebiete</b>${AP.where?.list?.length ? `<small class="muted num">${regs.length} von ${AP.where.list.length}</small>` : ''}</div>
+        ${regs.length ? `<div class="prof-badges">${regs.map((r) => `<span class="prof-bdg">${AP.esc(r.n)}</span>`).join('')}</div>` : '<p class="muted" style="margin:0;font-size:12.5px">Hier erscheinen die Gebiete deiner Touren, sobald eine Tour mit Ort im Logbuch steht.</p>'}
       </div>
-      <div class="card" style="margin-bottom:10px">
-        <div class="row" style="justify-content:space-between;margin-bottom:8px"><b style="font-size:14px">Schweizer Wandergebiete</b><small class="muted num">${regs.length} / ${AP.where?.list?.length || 28}</small></div>
-        ${regs.length ? `<div class="prof-badges">${regs.map((r) => `<span class="prof-bdg">${AP.esc(r.n)}</span>`).join('')}</div>` : '<p class="muted" style="margin:0;font-size:12.5px">Sobald du eine Tour aufzeichnest oder eine GPX-Datei von deiner Uhr lädst, erscheinen hier deine entdeckten Schweizer Regionen.</p>'}
-      </div>
-      <div class="prof-sec-head"><b>Abzeichen (${bdgs.filter((b) => b.ok).length} / ${bdgs.length})</b><small class="muted">Fortschritt</small></div>
+      <div class="prof-sec-head"><b>Abzeichen (${bdgs.filter((b) => b.ok).length} von ${bdgs.length})</b><small class="muted">Alle Jahre</small></div>
       <div class="ach-grid">${bdgs.map((b) => `<div class="ach-card ${b.ok ? 'ok' : ''}">
         <div class="ach-ic">${AP.ic(b.ic, 18)}</div>
-        <div class="ach-tx"><b>${AP.esc(b.n)}</b><small>${AP.esc(b.d)}</small>
+        <div class="ach-tx"><b>${AP.esc(b.n)}</b><small>${AP.esc(b.d)}</small><small class="num">${b.ok ? 'Erreicht' : `${AP.fmtNum(b.cur)} von ${AP.fmtNum(b.target)}`}</small>
           <div class="progress" style="margin-top:5px;height:5px"><i style="width:${b.pct}%"></i></div>
         </div>
-      </div>`).join('')}</div>`;
+      </div>`).join('')}</div>
+      <button type="button" class="prof-pro-bar ${proSt.active ? 'on' : ''}" id="pfProBtn" style="margin-top:12px">
+        <span class="ppb-ic">${AP.ic('spark', 16)}</span>
+        <span class="grow"><b>${proSt.active ? `All in Alps Pro aktiv · ${AP.esc(proSt.label)}` : 'All in Alps Pro · 7 Tage gratis testen'}</b><small>${proSt.active ? 'Offline-Karten, 7 Tage, 3D-Flug & Profi-Wetter aktiv' : 'Offline-Karten, 7-Tage-Planer, 3D-Flug & Profi-Wetter'}</small></span>
+        ${AP.ic('next', 15)}
+      </button>`;
   };
   const bindProfileHead = (el) => {
     const eb = AP.$('#pfEditBtn', el), av = AP.$('#pfEditAv', el), pb = AP.$('#pfProBtn', el);
-    const hm = AP.$('#pfHeatmap', el), gf = AP.$('#pfGoFriends', el), lp = AP.$('#pfLoginPill', el), lg = AP.$('#pfLangPill', el);
+    const hm = AP.$('#pfHeatmap', el), gf = AP.$('#pfGoFriends', el), lp = AP.$('#pfLoginPill', el);
     if (eb) eb.onclick = () => MT.editProfile(() => MT.render(el));
     if (av) av.onclick = () => MT.editProfile(() => MT.render(el));
     if (pb) pb.onclick = () => AP.pro?.open?.(null, () => MT.render(el));
     if (hm) hm.onclick = () => MT.showHeatmap();
-    if (gf) gf.onclick = () => { MT.profTab = 'friends'; MT.render(el); };
-    if (lp) lp.onclick = () => AP.social?.openLogin?.(() => MT.render(el));
+    const lg = AP.$('#pfLangPill', el);
     if (lg && AP.i18n) lg.onclick = () => {
       AP.modal(`<div class="row" style="justify-content:space-between;align-items:center;margin-bottom:10px"><h2 style="margin:0">${AP.i18n.t('Sprache')}</h2><button class="icon-btn" data-close aria-label="Schliessen">${AP.ic('close')}</button></div>${AP.i18n.pickerHtml()}`, (c, close) => {
         AP.i18n.bindPicker(c, () => { close(); MT.render(el); });
       });
     };
+    const sg = AP.$('#stGoal', el); if (sg) sg.onclick = () => MT.editProfile(() => MT.render(el));
+    const ovr = AP.$('#ovRecFree', el); if (ovr) ovr.onclick = () => { MT.profTab = 'active'; MT.startFree(); };
+    if (gf) gf.onclick = () => { MT.profTab = 'friends'; MT.render(el); };
+    if (lp) lp.onclick = () => AP.social?.openLogin?.(() => MT.render(el));
     AP.$$('[data-ptab]', el).forEach((b) => (b.onclick = () => {
       AP.haptic(5);
       MT.profTab = b.dataset.ptab;
@@ -463,13 +412,10 @@
       if (!f) return;
       try {
         const dataUrl = await MT.compressPhoto(f);
-        const list = MT.history();
-        const it = list.find((x) => x.id === id);
+        const it = LB.get(id);
         if (!it) return;
-        it.photos = Array.isArray(it.photos) ? it.photos : [];
-        if (it.photos.length >= 6) it.photos.shift();
-        it.photos.push(dataUrl);
-        if (!saveHistory(list)) return AP.toast('Speicher voll – bitte ältere Fotos oder Touren löschen', 5000);
+        if ((it.photos?.length || 0) >= 6) return AP.toast('Pro Tour haben 6 Fotos Platz. Entferne zuerst eines.', 4500);
+        if (!(await LB.put({ ...it, photos: [...(it.photos || []), dataUrl] }))) return AP.toast('Speicher voll. Lösche bitte ältere Fotos oder Touren.', 5000);
         AP.toast('Foto zur Tour hinzugefügt');
         cb?.();
       } catch { AP.toast('Foto konnte nicht geladen werden'); }
@@ -532,7 +478,7 @@
       const stats = [
         [it.km.toFixed(1) + ' km', 'DISTANZ'],
         [(it.up ? AP.fmtNum(it.up) + ' m' : '–'), 'AUFSTIEG'],
-        [AP.fmtMin(it.min || 1), 'DAUER'],
+        [it.min ? AP.fmtMin(it.min) : '–', 'DAUER'],
         [kmH + ' km/h', 'SCHNITT']
       ];
       stats.forEach(([v, l], idx) => {
@@ -547,7 +493,7 @@
       });
       ctx.fillStyle = 'rgba(255,255,255,0.68)';
       ctx.font = '600 26px system-ui, -apple-system, sans-serif';
-      ctx.fillText('GPS aufgezeichnet mit All in Alps · Schweiz', 76, 1835);
+      ctx.fillText(it.pts?.length > 1 ? 'GPS aufgezeichnet mit All in Alps · Schweiz' : 'All in Alps · Schweiz', 76, 1835);
 
       const url = cv.toDataURL('image/png');
       AP.modal(`<div class="row" style="justify-content:space-between;margin-bottom:10px"><h2 style="margin:0">Story-Bild (9:16)</h2><button class="icon-btn" data-close aria-label="Schliessen">${AP.ic('close')}</button></div>
@@ -588,27 +534,36 @@
     } else drawContent();
   };
 
+  let colMax = 20;
+  // Jahr wählen: gilt für Logbuch und Erfolge
+  const yearChips = (all = true) => { const ys = LB.years(), s = LB.sel(); return ys.length > 1 || LB.of(0).length ? `<div class="chips lb-years" role="group" aria-label="Jahr">${ys.map((y) => `<button type="button" class="chip sm ${s === y ? 'on' : ''}" aria-pressed="${s === y}" data-lbyear="${y}">${y}</button>`).join('')}${all ? `<button type="button" class="chip sm ${s === 0 ? 'on' : ''}" aria-pressed="${s === 0}" data-lbyear="0">Alle</button>` : ''}</div>` : ''; };
   MT.collectionHtml = () => {
-    const list = MT.history();
-    if (!list.length) return `<p class="muted" style="margin:0">Noch keine aufgezeichnete Tour in deiner Sammlung. Starte oben eine Aufzeichnung – danach kannst du Fotos hinzufügen, ein Story-Bild erstellen und die Tour als GPX auf Strava oder deine Sportuhr laden.</p>`;
-    return list.map((it) => `
+    const y = LB.sel(), list = LB.of(y), all = LB.of(0).length, s = LB.sum(list);
+    const add = `<div class="row lb-add"><button type="button" class="btn grow" id="colAdd">${AP.ic('plus', 17)} Tour eintragen</button><button type="button" class="btn grow" id="colImpGpx">${AP.ic('dl', 17)} GPX von Uhr laden</button></div>`;
+    if (!all) return `${add}<p class="muted" style="margin:0 0 6px">Hier sammelst du deine gemachten Touren. Zeichne unterwegs mit GPS auf, trag eine Tour von Hand ein oder lade die GPX-Datei deiner Uhr. Auf jeder Tour-Seite gibt es dafür auch «Als gemacht eintragen».</p>`;
+    return `${add}${yearChips()}
+      <p class="muted num lb-sum">${list.length ? `${nTxt(s.n, 'Tour', 'Touren')}, ${s.km.toFixed(1)} km, ↑ ${AP.fmtNum(s.up)} m, ${LB.dur(s.min)}` : `${y}: noch keine Tour im Logbuch.`}</p>` + list.slice(0, colMax).map((it) => `
       <div class="col-card" data-hid="${AP.esc(it.id)}">
         <div class="row" style="justify-content:space-between;align-items:flex-start;gap:8px">
-          <div class="grow">
+          <div class="grow" style="min-width:0">
             <b class="col-name">${AP.esc(it.name || 'Tour')}</b>
-            <div class="muted num" style="font-size:12.5px;margin-top:2px">${AP.esc(new Date(it.start || Date.now()).toLocaleDateString('de-CH', { day: 'numeric', month: 'short', year: 'numeric' }))} · ${it.km.toFixed(1)} km${it.up ? ` · ↑ ${AP.fmtNum(it.up)} m` : ''} · ${AP.fmtMin(it.min || 1)}</div>
+            <div class="muted num" style="font-size:12.5px;margin-top:2px">${it.noTime ? 'Datum offen' : AP.esc(new Date(it.start).toLocaleDateString('de-CH', { day: 'numeric', month: 'short', year: 'numeric' }))} · ${it.km.toFixed(1)} km${it.up ? ` · ↑ ${AP.fmtNum(it.up)} m` : ''} · ${LB.dur(it.min)}</div>
+            <div class="lb-tags">${LB.kindName(it.kind) ? `<span class="tag">${LB.kindName(it.kind)}</span>` : ''}<span class="tag ${it.src === 'hand' ? '' : 'green'}">${LB.srcName(it)}</span></div>
           </div>
-          <span class="tag green" style="font-size:11px">GPS</span>
+          <button type="button" class="icon-btn" data-hedit="${AP.esc(it.id)}" aria-label="${AP.esc(it.name)} bearbeiten">${AP.ic('edit', 16)}</button>
         </div>
-        ${it.photos?.length ? `<div class="col-photos">${it.photos.map((src, pi) => `<div class="col-ph"><img src="${src}" alt="Tourfoto" /><button type="button" class="col-ph-x" data-hphdel="${AP.esc(it.id)}:${pi}" aria-label="Foto entfernen">${AP.ic('close', 11)}</button></div>`).join('')}</div>` : ''}
+        ${it.note ? `<p class="lb-note">${AP.esc(it.note)}</p>` : ''}
+        ${it.photos?.length ? `<div class="col-photos">${it.photos.map((src, pi) => `<div class="col-ph"><img src="${AP.esc(src)}" alt="Tourfoto ${pi + 1}" /><button type="button" class="col-ph-x" data-hphdel="${AP.esc(it.id)}:${pi}" aria-label="Foto ${pi + 1} entfernen">${AP.ic('close', 12)}</button></div>`).join('')}</div>` : ''}
         <div class="col-acts">
           <button type="button" class="btn sm" data-hphoto="${AP.esc(it.id)}">${AP.ic('camera', 14)} Foto</button>
-          <button type="button" class="btn sm primary" data-hstory="${AP.esc(it.id)}">${AP.ic('image', 14)} Story-Bild</button>
-          <button type="button" class="btn sm" data-hgpx="${AP.esc(it.id)}" title="Für Strava, Garmin, Apple Watch, Polar & Suunto">${AP.ic('watch', 14)} Strava / Uhr</button>
-          <button type="button" class="icon-btn sm" data-hmap="${AP.esc(it.id)}" title="Auf Karte zeigen" aria-label="Auf Karte zeigen">${AP.ic('map', 15)}</button>
-          <button type="button" class="icon-btn sm" data-hdel="${AP.esc(it.id)}" title="Aus Sammlung entfernen" aria-label="Aus Sammlung entfernen">${AP.ic('trash', 15)}</button>
+          <button type="button" class="btn sm" data-hshare="${AP.esc(it.id)}">${AP.ic('user', 14)} ${AP.social?.shared?.(it.id) ? 'Geteilt' : 'Freunden zeigen'}</button>
+          <button type="button" class="btn sm" data-hstory="${AP.esc(it.id)}">${AP.ic('image', 14)} Story-Bild</button>
+          ${it.pts?.length > 1 ? `<button type="button" class="btn sm" data-hgpx="${AP.esc(it.id)}" title="Für Strava, Garmin, Apple Watch, Polar und Suunto">${AP.ic('watch', 14)} Strava / Uhr</button>
+          <button type="button" class="icon-btn" data-hmap="${AP.esc(it.id)}" aria-label="${AP.esc(it.name)} auf der Karte zeigen">${AP.ic('map', 16)}</button>` : ''}
+          ${it.key ? `<button type="button" class="icon-btn" data-tour="${AP.esc(it.key)}" aria-label="${AP.esc(it.name)} öffnen">${AP.ic('compass', 16)}</button>` : ''}
+          <button type="button" class="icon-btn" data-hdel="${AP.esc(it.id)}" aria-label="${AP.esc(it.name)} aus dem Logbuch löschen">${AP.ic('trash', 16)}</button>
         </div>
-      </div>`).join('');
+      </div>`).join('') + (list.length > colMax ? `<button type="button" class="btn block" id="colMore">Weitere ${list.length - colMax} Touren zeigen</button>` : '');
   };
   const bindCollection = (el) => {
     const imp = AP.$('#colImpGpx', el);
@@ -616,8 +571,8 @@
     AP.$$('[data-hphoto]', el).forEach((b) => (b.onclick = () => MT.addPhoto(b.dataset.hphoto, () => MT.render(el))));
     AP.$$('[data-hstory]', el).forEach((b) => (b.onclick = () => AP.pro.require('story', () => MT.storyCard(b.dataset.hstory))));
     AP.$$('[data-hgpx]', el).forEach((b) => (b.onclick = () => AP.pro.require('gpx', () => {
-      const it = MT.history().find((x) => x.id === b.dataset.hgpx);
-      if (it) { MT.trackGpx(it); AP.toast('GPX gespeichert – bereit für Strava & Sportuhr'); }
+      const it = LB.get(b.dataset.hgpx);
+      if (it?.pts?.length > 1) { MT.trackGpx(it); AP.toast('GPX gespeichert – bereit für Strava & Sportuhr'); }
     })));
     AP.$$('[data-hmap]', el).forEach((b) => (b.onclick = () => {
       const it = MT.history().find((x) => x.id === b.dataset.hmap);
@@ -627,18 +582,25 @@
       if (!AP.wide()) AP.panel.set('peek');
       AP.map.fit(coords);
     }));
-    AP.$$('[data-hphdel]', el).forEach((b) => (b.onclick = () => {
-      const [id, pi] = b.dataset.hphdel.split(':');
-      const list = MT.history(), it = list.find((x) => x.id === id);
+    const ad = AP.$('#colAdd', el), mo = AP.$('#colMore', el);
+    if (ad) ad.onclick = () => LB.edit(null, { kind: AP.settings.season === 'winter' ? 'winterhike' : 'hike' }, (r) => { LB.year = new Date(r.start).getFullYear(); MT.render(el); });
+    if (mo) mo.onclick = () => { colMax += 40; MT.render(el); };
+    AP.$$('[data-lbyear]', el).forEach((b) => (b.onclick = () => { AP.haptic(5); LB.year = +b.dataset.lbyear; colMax = 20; MT.render(el); }));
+    AP.$$('[data-hedit]', el).forEach((b) => (b.onclick = () => { const it = LB.get(b.dataset.hedit); if (it) LB.edit(it, null, () => MT.render(el)); }));
+    AP.$$('[data-hshare]', el).forEach((b) => (b.onclick = () => { const it = LB.get(b.dataset.hshare); if (it) AP.social.shareTour(it, () => MT.render(el)); }));
+    AP.$$('[data-hphdel]', el).forEach((b) => (b.onclick = async () => {
+      const [id, pi] = b.dataset.hphdel.split(':'), it = LB.get(id);
       if (!it?.photos) return;
-      it.photos.splice(+pi, 1); saveHistory(list); MT.render(el);
+      const back = it.photos.slice();
+      if (!(await LB.put({ ...it, photos: it.photos.filter((_, i) => i !== +pi) }))) return AP.toast('Das Foto liess sich nicht entfernen');
+      MT.render(el);
+      AP.toast('Foto entfernt. Antippen holt es zurück.', 6000, async () => { const cur = LB.get(id); if (cur) { await LB.put({ ...cur, photos: back }); if (AP.app.view === 'mytour') MT.render(AP.$('#view')); } });
     }));
-    AP.$$('[data-hdel]', el).forEach((b) => (b.onclick = () => {
-      const id = b.dataset.hdel, list = MT.history(), idx = list.findIndex((x) => x.id === id);
-      if (idx < 0) return;
-      const [rem] = list.splice(idx, 1);
-      saveHistory(list); MT.render(el);
-      AP.toast('Tour aus Sammlung entfernt. Antippen holt sie zurück.', 6000, () => { const cur = MT.history(); cur.splice(idx, 0, rem); saveHistory(cur); if (AP.app.view === 'mytour') MT.render(AP.$('#view')); });
+    AP.$$('[data-hdel]', el).forEach((b) => (b.onclick = async () => {
+      const rem = await LB.del(b.dataset.hdel);
+      if (!rem) return AP.toast('Die Tour liess sich nicht löschen');
+      MT.render(el);
+      AP.toast('Tour gelöscht. Antippen holt sie zurück.', 6000, async () => { await LB.put(rem); if (AP.app.view === 'mytour') MT.render(AP.$('#view')); });
     }));
   };
 
@@ -657,7 +619,7 @@
   const restHtml = (favs, first) => {
     const h = MT.history().length, f = MT.favs().length, own = AP.store.get('own', []).length;
     if (MT.profTab === 'collection') {
-      return `<div class="prof-sec-head"><b>Touren-Sammlung (${h})</b><button type="button" class="chip sm" id="colImpGpx">${AP.ic('dl', 13)} GPX von Uhr laden</button></div>${MT.collectionHtml()}`
+      return MT.collectionHtml()
         + `<div style="margin-top:12px">${fold('mtFavF', 'heart', 'Merkliste', f ? nTxt(f, 'Tour', 'Touren') : 'Noch nichts gemerkt', `<div id="mtFavs">${favs}</div>`, !h)}`
         + fold('mtOwnF', 'route', 'Eigene Routen', own ? nTxt(own, 'Route', 'Routen') : 'Selber zeichnen oder GPX laden', MT.ownHtml(), false)
         + fold('mtOffF', 'dl', 'Für Funkloch gespeichert', AP.offline.sumTxt(), AP.offline.listHtml(), false) + '</div>';
@@ -775,7 +737,7 @@
     const e = await AP.offline.tourState(t);
     box.innerHTML = e ? row('check', 'Für Funkloch gespeichert', `Karte, Strecke & Profil · Stand ${new Date(e.at).toLocaleDateString('de-CH')}`, '<button type="button" class="btn sm" data-r="off">Erneuern</button>')
       : row('dl', 'Für Funkloch speichern', 'Sichert Karte, Strecke & Profil komplett ohne Netz.', '<button type="button" class="btn sm" data-r="off">Speichern</button>');
-    AP.$('[data-r="off"]', box).onclick = (ev) => AP.pro.require('offline', async () => { ev.currentTarget.disabled = true; await AP.offline.saveTour(t, AP.$('#mtOffBox', el), plan.date >= AP.isoDate(new Date()) ? plan.date : undefined); drawOff(el, t, plan); });
+    AP.$('[data-r="off"]', box).onclick = (ev) => { const b = ev.currentTarget; AP.pro.require('offline', async () => { b.disabled = true; await AP.offline.saveTour(t, AP.$('#mtOffBox', el), plan.date >= AP.isoDate(new Date()) ? plan.date : undefined); drawOff(el, t, plan); }); };
   }
   // Text zum Weitergeben: Tour, Tag, ungefähre Zeiten (nur, was bekannt ist)
   MT.tellText = (t, plan) => {
@@ -1067,16 +1029,19 @@
     releaseWake();
     AP.store.set('going', null);
     const few = was && track.length <= 1;
+    let saved = null, kept = false;
     if (few && !silent) AP.toast('Aufzeichnung beendet. Für eine Spur war es zu kurz.', 4500);
     if (was && track.length > 1) {
       const doneRec = { key: MT.t?.key, name: MT.t?.name, start: MT.startAt, pts: track };
-      AP.store.set('trkDone', doneRec);
-      addToHistory(doneRec);
+      kept = AP.store.set('trkDone', doneRec);
+      saved = await LB.addTrack(doneRec);
+      if (!saved) AP.toast(kept ? 'Das Logbuch ist voll. Antippen speichert die Spur als GPX-Datei.' : 'Speichern ging nicht. Antippen sichert die Spur als GPX-Datei.', 20000, () => MT.trackGpx(doneRec));
     }
-    AP.store.set('trk', null);
+    // Die laufende Spur erst löschen, wenn sie woanders sicher liegt
+    if (!was || few || saved || kept) AP.store.set('trk', null);
     track = []; along = null;
     AP.map.setData('track', AP.map.fc([]));
-    if (was && !silent && !few) AP.toast('Tour in deiner Sammlung gespeichert!');
+    if (saved && !silent) { LB.year = null; AP.toast('Tour im Logbuch gespeichert'); }
     if (AP.app.view === 'mytour') MT.render(AP.$('#view'));
   };
   MT.trackGpx = (d) => AP.tour.download((d.name || 'Tour') + ' gelaufen', AP.tour.gpxXml((d.name || 'Tour') + ' (gelaufen)', d.pts.map((p) => [p[0], p[1]]), d.pts.map((p) => (p[2] == null ? NaN : p[2])), d.pts.map((p) => p[3])));

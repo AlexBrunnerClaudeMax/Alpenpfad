@@ -141,7 +141,17 @@
       on('suBack', () => { i--; draw(); });
       on('suSkip', () => done());
     };
-    const key = (e) => { if (e.key === 'Escape') done(); };
+    const prevFocus = document.activeElement;
+    const key = (e) => {
+      if (e.key === 'Escape') done();
+      else if (e.key === 'Tab') {
+        const fs = AP.$$('button, [href], input, select, textarea, [tabindex]:not([tabindex="-1"])', ov);
+        if (fs.length) {
+          if (e.shiftKey && document.activeElement === fs[0]) { e.preventDefault(); fs[fs.length - 1].focus(); }
+          else if (!e.shiftKey && document.activeElement === fs[fs.length - 1]) { e.preventDefault(); fs[0].focus(); }
+        }
+      }
+    };
     let closed = false;
     // how: true = über die Zurück-Taste geschlossen, 'go' = direkt zu den Touren
     const done = (how) => {
@@ -149,6 +159,7 @@
       AP.store.set(KEY, 1); AP.store.set('intro38', 1);
       ov.remove(); document.removeEventListener('keydown', key);
       if (how !== true) AP.layerDone(done);
+      prevFocus?.focus?.();
       if (how === 'go') return setTimeout(() => AP.discover.openFilter(), 30);
       const v = AP.app.view, el = AP.$('#view');
       if (v === 'discover') AP.discover.render(el); else if (v === 'mytour') AP.mytour.render(el);

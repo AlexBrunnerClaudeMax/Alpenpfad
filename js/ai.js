@@ -120,6 +120,7 @@
         const seen = new Set(own.map((t) => t.key));
         return own.concat(AP.data.tours.filter((t) => !seen.has(t.key)));
       };
+      const snowKnown = !!i.snowfree && !!(await AP.snowcover?.prepare?.().catch(() => null));
       const filterBy = (kind, relaxText = false) => {
         let list = allSrc().filter((t) => (season === 'winter') === !!t.winter && (t.own || (t.min || AP.data.time(t) || 0) >= 45));
         if (kind && kind !== 'any') list = list.filter((t) => t.kind === kind);
@@ -142,7 +143,8 @@
         if (i.max_ascent_m) list = list.filter((t) => t.up <= i.max_ascent_m);
         if (i.min_ascent_m) list = list.filter((t) => t.up >= i.min_ascent_m);
         if (i.min_top_m) list = list.filter((t) => (t.max || 0) >= i.min_top_m);
-        if (i.snowfree) list = list.filter((t) => (t.max || 0) <= 1350);
+        // «Schneefrei» sagt die App nur, wenn die Schneemessungen das für die ganze Tour stützen (unter 5 cm)
+        if (i.snowfree) list = list.filter((t) => (snowKnown ? (AP.snow.tour(t)?.max ?? 99) < 5 : (t.max || 0) <= 1000));
         if (i.text && !relaxText) {
           const ws = String(i.text).toLowerCase().split(/\s+/).filter((w) => w.length > 1);
           if (ws.length) {
@@ -187,6 +189,7 @@
       return {
         bezug: c?.name || null, datum: iso, suchradius_km: usedKm, art: usedKind, anzahl_gefunden: out.length, anzahl_empfehlbar: safe.length,
         ...(jd.length && !safe.length ? { alle_abgeraten: true, haeufigster_grund: jd[0]?.v?.why?.[0] || 'ungünstige Bedingungen' } : {}),
+        ...(i.snowfree ? { schneefrei: snowKnown ? 'nach Messungen und Höhenmodell geschätzt, unter 5 cm Schnee' : 'NICHT geprüft: Die Schneedaten fehlen. Sag «Schnee nicht geprüft» und nenne die Touren nur «tief gelegen», nie «schneefrei».' } : {}),
         hinweis: 'Empfiehl nie eine Tour mit dem Urteil «Eher nicht». Zeige 2 bis 3 passende Touren und nenne bei «Mit Vorsicht» den Grund.',
         touren: l.map((x) => ({ ...tourBrief(x.t, far.get(x.t)), ...verdictBrief(x, iso), ...(o ? { tuer_zu_tuer_min_geschaetzt: whole(x.t) } : {}) }))
       };
@@ -556,7 +559,7 @@
     return [`Heute: ${new Date().toLocaleDateString('de-CH', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })}, ${AP.fmtTime(new Date())} Uhr. Nächste Tage: ${days}`,
       `Saison in der App: ${AP.settings.season === 'winter' ? 'Winter' : 'Sommer'}`, `Können: ${AP.dayplan.LEVEL.find((x) => x[0] === AP.dayplan.lvl())?.[1] || 'nicht angegeben, vorsichtig einstufen'} (schlag nichts vor, was klar darüber liegt, ausser es wird verlangt)`, o ? `Startort: ${o.name}` : 'Kein Startort gesetzt', `Plan in «Entdecken»: ${AP.trip.text(p)} (${p.iso})`,
       me ? `GPS-Standort bekannt: ${me[1].toFixed(2)}, ${me[0].toFixed(2)}` : '', `Billett: ${{ voll: 'ohne Abo', halb: 'Halbtax', ga: 'GA' }[AP.cost.abo()]}`, AP.settings.tempo !== 1 ? `Gehtempo: Faktor ${AP.settings.tempo} zur Normzeit` : '',
-      t ? `Gerade offen, mit «diese Tour» ist sie gemeint: ${t.name} (${t.key})` : '', mt ? `Gewählte Tour unter «Meine»: ${mt.name} (${mt.key})${my.date ? ' am ' + my.date : ''}` : '', favs.length ? `Merkliste: ${favs.join('; ')}` : ''].filter(Boolean).join('\n');
+      t ? `Gerade offen, mit «diese Tour» ist sie gemeint: ${t.name} (${t.key})` : '', mt ? `Gewählte Tour unter «Profil»: ${mt.name} (${mt.key})${my.date ? ' am ' + my.date : ''}` : '', favs.length ? `Merkliste: ${favs.join('; ')}` : ''].filter(Boolean).join('\n');
   }
 
   const NOPLACE = /^(Montag|Dienstag|Mittwoch|Donnerstag|Freitag|Samstag|Sonntag|Wochenende|Winter|Sommer|Herbst|Frühling|Morgen|Abend|Nachmittag|Vormittag|Mittag|Moment|Allgemeinen|Schnee|Regen|Nebel|Januar|Februar|März|April|Mai|Juni|Juli|August|September|Oktober|November|Dezember|Kinder|Hund|ÖV|Auto|Zug|Bahn|Bus|Postauto|Nähe|Umgebung|Gegend|Region|Kanton|Raum|Gebiet|Bergen?|Alpen|Schweiz|Sonne|Sonnenschein|Wetter|Natur|See|Tal|Ferien|Woche|Tag|Tage|Tagen|Nacht|Stunden?|Minuten|Familie|Freunden|Anfang|Ende|Mitte|Anfänger|Einsteiger|Hause|Startort|Rundtour|Tour|Wanderung|Gipfel|Hütte|Nebelmeer|Hochwinter|Hochsommer|Kinderwagen|Höhe|Süden|Norden|Osten|Westen)$/i;
@@ -650,7 +653,10 @@
   }
   async function turnServer1(onText, g) {
     let r;
-    try { r = await fetch(AI.url, { method: 'POST', signal: g.signal, headers: { 'content-type': 'application/json' }, body: JSON.stringify({ messages: history_(), context: AI._ctxTxt || context() }) }); }
+    const hdrs = { 'content-type': 'application/json' };
+    const tok = await AP.auth?.token?.().catch(() => '');
+    if (tok) hdrs.authorization = 'Bearer ' + tok;
+    try { r = await fetch(AI.url, { method: 'POST', signal: g.signal, headers: hdrs, body: JSON.stringify({ messages: history_(), context: AI._ctxTxt || context() }) }); }
     catch (e) { if (g.signal.aborted) throw e; AI.srv = null; AI._probe = null; throw new Error('Keine Verbindung zur KI. Bitte Internet prüfen.'); }
     g.got();
     if (!r.ok || !r.body) { const d = await r.json().catch(() => null); if (r.status === 503 || r.status === 404) AI.srv = false; throw new Error(r.status === 413 ? 'Unterhaltung zu lang. Bitte neu beginnen.' : d?.text || 'Die KI ist gerade nicht erreichbar.'); }
@@ -1377,7 +1383,7 @@
       const refEle = refTour?.max || (ctx.lastRoute && ctx.refEle) || (await AP.place.height(refLl).catch(() => null)) || 1000;
       const f = await AP.weather.forecast(refLl, refEle).catch(() => null);
       const d = f?.days?.find((x) => x.date === day);
-      // Die gleiche Packliste wie unter «Meine» (js/pack.js). Ohne Tour gilt sie für eine leichte Tour von drei Stunden
+      // Die gleiche Packliste wie unter «Profil» (js/pack.js). Ohne Tour gilt sie für eine leichte Tour von drei Stunden
       const plan = refTour || { winter, kind: winter ? 'winterhike' : 'hike', up: 300, dn: 300, max: refEle }, groups = {};
       AP.pack.build({ ...plan, min: refTour ? AP.data.time(refTour) : 180, date: new Date(day + 'T12:00') }).forEach((it) => (groups[it.group] ||= []).push(it.name));
       const wxHead = d ? `\nWetter ${dayLbl} auf ${AP.fmtNum(Math.round(refEle / 50) * 50)} m: **${AP.wxText(d.code)}, ${Math.round(d.tmin)}° bis ${Math.round(d.tmax)}°**${(d.gust || 0) >= 45 ? `, Böen bis ${Math.round(d.gust)} km/h` : ''}.` : '';
@@ -2042,7 +2048,7 @@
         if (!r) return AP.toast('Route nicht mehr gespeichert');
         if (rb.dataset.rshow) { AI.showRoute(r, true); return; }
         rb.disabled = true;
-        AI.saveRoute(r).then((t) => { AP.toast(`«${t.name}» bei «Meine» gespeichert`); AP.tour.open(t.key); }).catch((er) => { rb.disabled = false; AP.toast(er.message || 'Speichern ging nicht'); });
+        AI.saveRoute(r).then((t) => { AP.toast(`«${t.name}» bei «Profil» gespeichert`); AP.tour.open(t.key); }).catch((er) => { rb.disabled = false; AP.toast(er.message || 'Speichern ging nicht'); });
         return;
       }
       const c = e.target.closest('.ai-card, .ai-quick .chip'); if (!c) return;

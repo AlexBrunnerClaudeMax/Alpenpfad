@@ -440,12 +440,8 @@
     const b = AP.$('#tFlow', el); if (!b || T.cur?.t !== t) return;
     const skiBox = t.kind === 'skitour' ? `<div class="notice info" style="margin:0 0 10px">${AP.ic('ski', 18)}<span><b>Aufstieg &amp; Abfahrt:</b> ${t.down ? 'Diese Route ist eine Abfahrt ins Tal (Aufstieg separat oder per Bergbahn).' : t.loop ? 'Ski-Rundtour: Aufstieg und Abfahrt bilden eine geschlossene Runde zurück zum Start.' : t.back ? `Aufstieg bis ${t.max ? AP.fmtNum(t.max) + ' m' : 'zum Ziel'} und <b>Abfahrt entlang derselben Route wieder zurück ins Tal zum Start</b>.` : `Überschreitung (A → B): Aufstieg ab ${AP.esc(t.ss?.name || 'Start')} und Abfahrt ins Tal nach ${AP.esc((t.es && typeof t.es === 'object' ? t.es.name : '') || 'Ziel')}.`}</span></div>` : '';
     const flow = T.flowHtml(t);
-    const lockPlan = AP.pro && !AP.pro.isPro() && (T.cur?.plan || t.trip) && flow;
-    b.innerHTML = skiBox + (lockPlan
-      ? `<div class="pro-teaser"><div class="pro-blur" aria-hidden="true">${flow}</div><div class="pro-lock-ov"><span class="pro-pill">${AP.ic('spark', 12)} PRO</span><b>Kompletter ÖV-Tagesplan &amp; Preise</b><small>Tür-zu-Tür-Abfahrt, Rückfahrts-Alarm &amp; GA/Halbtax-Rechner</small><button type="button" class="btn primary sm" id="tUnlockFlow" style="margin-top:8px">Mit Pro freischalten</button></div></div>`
-      : flow);
-    const uf = AP.$('#tUnlockFlow', b);
-    if (uf) uf.onclick = () => AP.pro.open('oevplan', () => T.drawFlow(el, t));
+    // Rückfahrt, letzte Talfahrt und Umkehrzeit gehören zur Sicherheit: immer gratis
+    b.innerHTML = skiBox + flow;
     AP.$$('[data-by]', b).forEach((x) => (x.onclick = () => T._pick?.(x.dataset.by)));
     const c = AP.$('[data-cost]', b); if (c) c.onclick = () => AP.$('#tCostCard', el)?.scrollIntoView({ behavior: 'smooth', block: 'center' });
     AP.$$('[data-dep]', b).forEach((x) => (x.onclick = () => { AP.haptic(6); T._shift?.(+x.dataset.dep, x); }));
@@ -507,7 +503,7 @@
     canvas.onpointerup = (e) => { if (e.pointerType !== 'mouse') setTimeout(hide, 1600); };
   }
 
-  // Die vier wichtigsten Zahlen in einer Zeile, auf der Tour-Seite und in «Meine» gleich
+  // Die vier wichtigsten Zahlen in einer Zeile, auf der Tour-Seite und in «Profil» gleich
   T.hm = (t) => (t.noEle ? 'Aufstieg nicht bekannt' : `${AP.fmtM(t.up)} hoch${t.dn ? `, ${AP.fmtM(t.dn)} runter` : ''}`);
   T.stats = (t) => `<div class="t-stats num">${[['Gehzeit', 'clock', (t.noEle ? 'mind. ' : '') + AP.fmtMin(AP.data.time(t))], ['Strecke', 'ruler', AP.fmtKm(t.km)], t.dn > t.up * 2 + 200 ? ['Abstieg', 'down', AP.fmtM(t.dn)] : ['Aufstieg', 'up', t.noEle ? 'Aufstieg unbekannt' : AP.fmtM(t.up)], ['Schwierigkeit', 'walk', AP.data.grade(t).word.replace(/^unbekannt$/, 'Schwierigkeit unbekannt')]].map(([n, ic, x]) => `<span title="${n}">${AP.ic(ic)}${x.startsWith(n) ? '' : `<i class="sr">${n}: </i>`}${AP.esc(x)}</span>`).join('')}</div>`;
 
@@ -581,6 +577,7 @@
       ${sec('tsMore', 'dl', 'Speichern und anpassen', 'Offline, GPX, 3D, ähnliche Tour', `
         <div class="t-tools">
           <button class="btn" id="tOff">${AP.ic('dl', 18)} <span>Offline</span></button>
+          <button class="btn" id="tDone">${AP.ic('check', 18)} Als gemacht eintragen</button>
           <button class="btn" id="tGpx">${AP.ic('route', 18)} GPX-Datei</button>
           <button class="btn" id="tShowMap">${AP.ic('map', 18)} Karte</button>
           <button class="btn" id="t3d">${AP.ic('peak', 18)} 3D</button>
@@ -622,9 +619,10 @@
     AP.$('#tQuick3d', el).onclick = () => { AP.haptic(6); AP.map.flyover(C.coords || t.g); };
     AP.$('#tQuickWx', el).onclick = () => { AP.haptic(5); T.jump(el, 'tsWx'); };
     AP.$('#tQuickAi', el).onclick = () => { AP.haptic(5); AP.ai.open('', { tour: t }); };
+    AP.$('#tDone', el).onclick = () => AP.logbook.addTour(t);
     AP.$('#tGpx', el).onclick = () => AP.pro.require('gpx', () => T.gpx(t, C.coords, C.prof));
     AP.$('#tShare', el).onclick = () => AP.share(t.name + (date !== today ? ' am ' + AP.fmtDay(noon(date)) : ''), '#tour=' + encodeURIComponent(t.key) + (date !== today ? '&d=' + date : ''));
-    AP.$('#tFav', el).onclick = (e) => { const on = AP.mytour.toggleFav(t.key); const b = e.currentTarget; b.classList.toggle('on', on); b.setAttribute('aria-pressed', String(on)); b.querySelector('span').textContent = on ? 'Gemerkt' : 'Merken'; AP.toast(on ? 'In der Merkliste unter «Meine»' : 'Aus der Merkliste entfernt'); };
+    AP.$('#tFav', el).onclick = (e) => { const on = AP.mytour.toggleFav(t.key); const b = e.currentTarget; b.classList.toggle('on', on); b.setAttribute('aria-pressed', String(on)); b.querySelector('span').textContent = on ? 'Gemerkt' : 'Merken'; AP.toast(on ? 'In der Merkliste unter «Profil»' : 'Aus der Merkliste entfernt'); };
     AP.$('#tOff', el).onclick = () => AP.pro.require('offline', () => AP.offline.saveTour(t, AP.$('#tOffBox', el)));
     AP.$$('[data-tai]', el).forEach((b) => (b.onclick = () => {
       const m = b.dataset.tai;
@@ -639,7 +637,7 @@
       AP.ai.open(prompts[m] || 'Berate mich zu dieser Route', { tour: t });
     }));
     AP.offline.tourState(t).then((s) => { const b = AP.$('#tOff span', el); if (b && s) b.textContent = 'Gespeichert'; });
-    const sl = AP.$('#tSlope', el); if (sl) sl.onclick = () => AP.pro.require('slope', () => { AP.haptic(5); T.layer('slope', 'wrz'); });
+    const sl = AP.$('#tSlope', el); if (sl) sl.onclick = () => { AP.haptic(5); T.layer('slope', 'wrz'); };
     const po = AP.$('#tPickOrigin', el); if (po) po.onclick = () => AP.discover.pickOrigin(() => { if (live()) T.render(el, { key }); });
 
     // Karte sofort mit Übersichtslinie und ruhigem Smooth-Zoom fokussieren
@@ -980,7 +978,7 @@
         if (!a?.first) { AP.toast(`Um ${hhmm} keine Verbindung gefunden`); T.drawFlow(el, t); }
       };
     }
-    // Gewählte Tour unter «Meine»: Hin- und Rückfahrt dort auch ohne Netz zeigen
+    // Gewählte Tour unter «Profil»: Hin- und Rückfahrt dort auch ohne Netz zeigen
     AP.mytour.tripFrom(t, date);
     // letzte Verbindung: wie viel Reserve bleibt, und wann man spätestens loslaufen muss
     const spare = last && endT ? (new Date(last.dep) - stopT) / 60e3 : null;

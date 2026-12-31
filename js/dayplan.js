@@ -1,5 +1,5 @@
 /* Tagesplan: eine einzige Rechnung für alle Uhrzeiten einer Tour (Licht, Abfahrt, Gipfel, Umkehren, Ziel, zu Hause).
-   Entdecken, Tour-Seite, «Meine» und Unterwegs-Modus benutzen alle diese Werte, damit sie sich nie widersprechen. */
+   Entdecken, Tour-Seite, «Profil» und Unterwegs-Modus benutzen alle diese Werte, damit sie sich nie widersprechen. */
 (function () {
   'use strict';
   const AP = window.AP;

@@ -133,7 +133,7 @@
   });
   function frameHtml(w, tall) {
     const url = AP.safeUrl(w.url), th = C.thumbUrl(w), on = navigator.onLine !== false;
-    return `<div class="cam-prev ${tall ? 'tall' : ''}" id="camPrev">${url && on ? `<iframe src="${AP.esc(url)}" title="Livebild ${AP.esc(w.name)}" loading="eager" referrerpolicy="no-referrer" sandbox="allow-scripts allow-same-origin allow-popups" allow="fullscreen"></iframe>` : ''}<div class="cam-fb ${th && on ? 'has-th' : ''}" id="camFb">${th && on ? `<img src="${AP.esc(th)}" alt="" loading="eager" decoding="async" referrerpolicy="no-referrer">` : ''}<span>${!on ? 'Kein Netz. Das Livebild braucht Internet.' : '360°-Livebild wird geladen …'}</span></div></div>`;
+    return `<div class="cam-prev ${tall ? 'tall' : ''}" id="camPrev">${url && on ? `<iframe src="${AP.esc(url)}" title="Livebild ${AP.esc(w.name)}" loading="eager" referrerpolicy="no-referrer" sandbox="allow-scripts allow-same-origin allow-popups" allow="fullscreen"></iframe>` : ''}<div class="cam-fb ${th && on ? 'has-th' : ''}" id="camFb">${th && on ? `<img src="${AP.esc(th)}" alt="Webcam ${AP.esc(w.name)}" loading="eager" decoding="async" referrerpolicy="no-referrer">` : ''}<span>${!on ? 'Kein Netz. Das Livebild braucht Internet.' : '360°-Livebild wird geladen …'}</span></div></div>`;
   }
   function bindFrame(root) {
     const f = AP.$('iframe', root), fb = AP.$('#camFb', root);

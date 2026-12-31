@@ -5,7 +5,7 @@
    - Tourenkataloge kommen aus dem Speicher der Version, die grossen werden beim ersten Gebrauch gespeichert
    - Fotos (Vorschaubilder von Wikimedia): eigener Bild-Speicher mit begrenzter Anzahl, sofort zeigen und nach 7 Tagen im Hintergrund erneuern
    - 'ap2-offline' (Offline-Karten und -Touren) wird nie automatisch gelöscht, nur unter «Meine» */
-const V = 'ap2-4.5.1';
+const V = 'ap2-4.7.0';
 const SHELL = 'ap2-shell-' + V;
 const TILES = 'ap2-tiles';
 const STYLE = 'ap2-style';
@@ -18,11 +18,9 @@ const LAST = 'ap2-last';
 // Höhenprofile, Ortssuche und Wegsperrungen von swisstopo, höchstens 400 Antworten
 const GEO = 'ap2-geo';
 const ASSETS = ['./', './index.html', './css/app.css', './vendor/maplibre-gl.js', './vendor/maplibre-gl.css',
-  './js/core.js', './js/lang.js', './js/pro.js', './js/social.js', './js/trip.js', './js/icons.js', './js/data.js', './js/judge.js', './js/closed.js', './js/check.js', './js/map.js', './js/search.js', './js/place.js', './js/plan.js', './js/snowgrid.js', './js/snow.js', './js/transit.js', './js/cost.js', './js/weather.js', './js/fog.js', './js/tilework.js', './js/snowcover.js', './js/where.js', './js/wxview.js', './js/wxat.js', './js/avalanche.js', './js/ai-prompt.js', './js/ai.js', './js/street.js',
-  './js/webcams.js', './js/dayplan.js', './js/discover.js', './js/tour.js', './js/pack.js', './js/go.js', './js/more.js', './js/setup.js', './js/help.js', './js/sos.js', './js/offline.js', './js/app.js',
-  './manifest.webmanifest', './icons/icon-192.png'];
-// Schrift der App (gleiche Adressen wie in css/app.css)
-const FONTS = ['20yw', '40yyygA'].map((x) => `https://fonts.gstatic.com/s/plusjakartasans/v12/LDIoaomQNQcsA88c7O9yZ4KMCoOg4Ko${x}.woff2`);
+  './js/core.js', './js/lang.js', './js/pro.js', './js/auth.js', './js/social.js', './js/trip.js', './js/icons.js', './js/data.js', './js/judge.js', './js/closed.js', './js/check.js', './js/map.js', './js/search.js', './js/place.js', './js/plan.js', './js/snowgrid.js', './js/snow.js', './js/transit.js', './js/cost.js', './js/weather.js', './js/fog.js', './js/tilework.js', './js/snowcover.js', './js/where.js', './js/wxview.js', './js/wxat.js', './js/avalanche.js', './js/ai-prompt.js', './js/ai.js', './js/street.js',
+  './js/webcams.js', './js/dayplan.js', './js/discover.js', './js/tour.js', './js/pack.js', './js/logbuch.js', './js/go.js', './js/more.js', './js/setup.js', './js/help.js', './js/sos.js', './js/offline.js', './js/app.js',
+  './manifest.webmanifest', './icons/icon-192.png', './fonts/plus-jakarta-sans-latin.woff2', './fonts/plus-jakarta-sans-latin-ext.woff2'];
 // Kataloge: die kleinen gleich, die grossen (Skitouren, genaue Linien) beim ersten Gebrauch
 const DATA_PRE = ['./data/tours.json', './data/tours-winter.json', './data/poi.json', './data/sights.json', './data/webcams.json', './data/ski.json', './data/ch-border.json', './data/regions.json', './data/access.json', './data/stops.json'];
 
@@ -31,7 +29,6 @@ self.addEventListener('install', (e) => {
   const fresh = (u) => new Request(u, { cache: 'no-cache' }), update = !!self.registration.active;
   e.waitUntil(Promise.all([
     caches.open(SHELL).then((c) => c.addAll(ASSETS.map(fresh))),
-    caches.open(STYLE).then((c) => Promise.all(FONTS.map((u) => c.match(u).then((hit) => hit || c.add(new Request(u, { mode: 'cors', credentials: 'omit' })))))).catch(() => {}),
     // Update: Fehlt eine Datei (Netz weg), bleibt die alte Version ganz, der nächste Start versucht es wieder
     caches.open(DATA).then((c) => Promise.all(DATA_PRE.map((u) => c.add(fresh(u)).catch((err) => { if (update) throw err; }))))
   ]).then(async () => {
@@ -107,11 +104,6 @@ self.addEventListener('fetch', (e) => {
       if (r.ok) { c.put(req, r.clone()); if (Date.now() - lastTrim > 120000) { lastTrim = Date.now(); e.waitUntil(trim(TILES, 6000)); } }
       return r;
     })());
-    return;
-  }
-  // Schrift der App: einmal laden, dann immer aus dem Speicher (auch ohne Netz)
-  if (url.host === 'fonts.gstatic.com') {
-    e.respondWith(caches.open(STYLE).then(async (c) => (await c.match(req.url)) || fetch(req).then((r) => { if (r.ok) c.put(req.url, r.clone()); return r; })));
     return;
   }
   // Vorschaubilder der Fotos: sofort aus dem Bild-Speicher, ältere als 7 Tage im Hintergrund erneuern (stale-while-revalidate)

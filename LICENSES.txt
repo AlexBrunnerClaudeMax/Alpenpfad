@@ -1,0 +1,48 @@
+All in Alps – Open-Source-Lizenzen & Datenquellen
+===================================================
+
+1. Schriftarten
+---------------
+Plus Jakarta Sans
+Copyright 2020 The Plus Jakarta Sans Project Authors
+Lizenz: SIL Open Font License 1.1 (OFL-1.1)
+https://scripts.sil.org/OFL
+
+2. Open-Source-Bibliotheken
+---------------------------
+MapLibre GL JS (v4.7.1)
+Copyright (c) MapLibre contributors
+Lizenz: BSD-3-Clause
+https://github.com/maplibre/maplibre-gl-js
+
+QR Code Generator for JavaScript (vendor/qrcode.js)
+Copyright (c) 2009 Kazuhiko Arase
+Lizenz: MIT License
+
+@anthropic-ai/sdk (vendor/anthropic.js)
+Copyright (c) Anthropic, PBC
+Lizenz: MIT License
+
+Capacitor Core, Android, iOS & Plugins (@capacitor/*, @capacitor-community/*)
+Copyright (c) Ionic / Capacitor Contributors
+Lizenz: MIT License
+
+@netlify/blobs
+Copyright (c) Netlify
+Lizenz: MIT License
+
+UI-Linien-Icons (js/icons.js)
+Eigene kompakte SVG-Pfade im minimalistischen 24x24-Linien-Stil (angelehnt an Feather/Lucide, MIT/ISC).
+
+3. Geodaten, Wetter & Medien
+----------------------------
+- Karten, Höhen, Haltestellen, Steile Hänge: (c) swisstopo, BAV, BAFU (geo.admin.ch, Open Government Data)
+- Wander-, Winter- und Schneeschuhrouten, Sperrungen: SchweizMobil / ASTRA (geo.admin.ch) & OpenStreetMap (ODbL)
+- 3D-Gelände: Mapterhorn
+- Skipisten: OpenSnowMap (ODbL)
+- Wetter: Open-Meteo (CC BY 4.0, MeteoSchweiz ICON-CH), MET Norway (api.met.no), RainViewer
+- Lawinenbulletin: WSL-Institut für Schnee- und Lawinenforschung SLF (CC BY 4.0)
+- Fahrplan: transport.opendata.ch
+- Routing: BRouter.de & OSRM / OpenStreetMap (ODbL), Overpass API
+- Bilder & Wissen: Wikipedia (CC BY-SA), Wikimedia Commons (freie Lizenzen, Urheber am Bild), Wikidata (CC0), Panoramax (CC BY-SA)
+- Webcams: Roundshot

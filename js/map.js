@@ -1193,7 +1193,7 @@
     hutMarkers.forEach((m, i) => m.getElement().classList.toggle('sel', i === idx));
   };
 
-  let chTok = 0; // Eine wartende Landesübersicht verfällt, sobald die Karte woanders hin soll (sonst zeigt «Meine» die Schweiz statt der Tour)
+  let chTok = 0; // Eine wartende Landesübersicht verfällt, sobald die Karte woanders hin soll (sonst zeigt «Profil» die Schweiz statt der Tour)
   const SMOOTH_EASE = (t) => 1 - Math.pow(1 - t, 3.2);
   M.smoothMs = (ll) => {
     try {
@@ -1559,7 +1559,6 @@
   };
   M.updateSnowTrails = async () => {
     if (!map || M.noGL || AP.settings.season !== 'winter') return;
-    if (AP.pro && !AP.pro.isPro()) { M._snowTrailHasData = false; M.setData('vtrail-snow', fc([])); return; }
     if (!map.getLayer('vtrail-snow-dash') || map.getLayoutProperty('vtrail-snow-dash', 'visibility') === 'none') return;
     if (!snowTrailBound) {
       snowTrailBound = true;
