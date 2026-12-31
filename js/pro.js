@@ -23,6 +23,8 @@
     fog: { t: 'Nebelmeer-Karte', s: 'Live-Nebelobergrenze – finde die Sonne über dem Nebel' },
     snow: { t: 'Schneehöhen-Fläche', s: 'Gemessene & berechnete Schneedecke in der ganzen Schweiz' },
     ai: { t: 'Berg-KI Pro (Fair-Use)', s: `Bis 150 Touren- & Wetterberatungen/Monat (Gratis: ${FREE_AI_WEEK} Fragen/Woche)` },
+    pace: { t: 'Persönliche Gehzeit', s: 'Lernt automatisch dein echtes Tempo aus dem Logbuch' },
+    sun: { t: 'Sonnenstands- & Schatten-Slider', s: 'Zeigt live Schattenwurf und Sonnenzeiten auf der 3D-Karte' },
     story: { t: '9:16 Story-Bild', s: 'Teile deine aufgezeichnete Tour mit Route, Stats & Foto' },
     gpx: { t: 'Sportuhr & Strava GPX', s: 'GPX-Export und -Import für Garmin, Apple Watch, Polar, Suunto & Strava' }
   };

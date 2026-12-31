@@ -402,6 +402,111 @@
     };
     reader.readAsDataURL(file);
   });
+  // Kompakter EXIF-Leser (GPS-Koordinate + Aufnahmezeit aus JPEG, 0 Bibliotheken)
+  MT.readPhotoMeta = async (file) => {
+    try {
+      const buf = await file.slice(0, 131072).arrayBuffer();
+      const v = new DataView(buf);
+      if (v.byteLength < 12 || v.getUint16(0, false) !== 0xFFD8) return { ll: null, t: file.lastModified || null };
+      let off = 2;
+      while (off + 4 < v.byteLength) {
+        const mk = v.getUint16(off, false); off += 2;
+        if (mk === 0xFFE1) {
+          const len = v.getUint16(off, false);
+          if (v.getUint32(off + 2, false) === 0x45786966) {
+            const tiff = off + 8;
+            const le = v.getUint16(tiff, false) === 0x4949;
+            const u16 = (p) => v.getUint16(p, le), u32 = (p) => v.getUint32(p, le);
+            const rat = (p) => { const d = u32(p + 4); return d ? u32(p) / d : 0; };
+            const str = (p, n) => { let s = ''; for (let i = 0; i < n && p + i < v.byteLength; i++) { const c = v.getUint8(p + i); if (!c) break; s += String.fromCharCode(c); } return s; };
+            const ifd0 = tiff + u32(tiff + 4);
+            let gpsOff = 0, exifOff = 0, dtStr = '';
+            const n0 = u16(ifd0);
+            for (let i = 0; i < n0; i++) {
+              const e = ifd0 + 2 + i * 12;
+              const tag = u16(e), cnt = u32(e + 4), val = u32(e + 8);
+              if (tag === 0x8825) gpsOff = tiff + val;
+              else if (tag === 0x8769) exifOff = tiff + val;
+              else if (tag === 0x0132 && cnt >= 19) dtStr = str(tiff + val, 19);
+            }
+            if (exifOff && exifOff + 2 < v.byteLength) {
+              const ne = u16(exifOff);
+              for (let i = 0; i < ne; i++) {
+                const e = exifOff + 2 + i * 12;
+                if (u16(e) === 0x9003) dtStr = str(tiff + u32(e + 8), 19);
+              }
+            }
+            let ll = null;
+            if (gpsOff && gpsOff + 2 < v.byteLength) {
+              let latRef = 'N', lonRef = 'E', lat = null, lon = null;
+              const ng = u16(gpsOff);
+              for (let i = 0; i < ng; i++) {
+                const e = gpsOff + 2 + i * 12;
+                const tag = u16(e), val = u32(e + 8);
+                if (tag === 1) latRef = String.fromCharCode(v.getUint8(e + 8));
+                else if (tag === 3) lonRef = String.fromCharCode(v.getUint8(e + 8));
+                else if (tag === 2) { const p = tiff + val; lat = rat(p) + rat(p + 8) / 60 + rat(p + 16) / 3600; }
+                else if (tag === 4) { const p = tiff + val; lon = rat(p) + rat(p + 8) / 60 + rat(p + 16) / 3600; }
+              }
+              if (Number.isFinite(lat) && Number.isFinite(lon) && (lat || lon)) {
+                ll = [+(lonRef === 'W' ? -lon : lon).toFixed(5), +(latRef === 'S' ? -lat : lat).toFixed(5)];
+              }
+            }
+            let t = file.lastModified || null;
+            const m = /^(\d{4}):(\d{2}):(\d{2}) (\d{2}):(\d{2}):(\d{2})/.exec(dtStr);
+            if (m) t = new Date(+m[1], +m[2] - 1, +m[3], +m[4], +m[5], +m[6]).getTime();
+            return { ll, t };
+          }
+          off += len;
+        } else if ((mk & 0xFF00) !== 0xFF00) break;
+        else off += v.getUint16(off, false);
+      }
+    } catch {}
+    return { ll: null, t: file.lastModified || null };
+  };
+
+  // Passende GPS-Koordinate für ein Foto auf dem Track bestimmen (EXIF GPS -> EXIF-Zeit -> Live-GPS -> Track-Mitte)
+  function matchPhotoLoc(meta, pts) {
+    if (meta?.ll) return meta.ll;
+    if (Array.isArray(pts) && pts.length) {
+      if (meta?.t) {
+        let best = null, bestD = Infinity;
+        for (const p of pts) {
+          if (!p[3]) continue;
+          const d = Math.abs(p[3] - meta.t);
+          if (d < bestD) { bestD = d; best = p; }
+        }
+        if (best && bestD < 2 * 3600e3) return [best[0], best[1]];
+      }
+      const mid = pts[Math.floor(pts.length / 2)];
+      if (mid) return [mid[0], mid[1]];
+    }
+    return last?.ll ? [+last.ll[0].toFixed(5), +last.ll[1].toFixed(5)] : null;
+  }
+
+  let photoPins = [];
+  MT.clearPhotoPins = () => { photoPins.forEach((m) => m.remove()); photoPins = []; };
+  MT.showPhotoPins = (it) => {
+    MT.clearPhotoPins();
+    const map = AP.map?.gl;
+    if (!map || !it?.photos?.length) return;
+    const locs = Array.isArray(it.photoLocs) ? it.photoLocs : [];
+    it.photos.forEach((src, i) => {
+      const ll = locs[i] || (it.pts?.length ? [it.pts[Math.min(it.pts.length - 1, Math.round(((i + 1) / (it.photos.length + 1)) * (it.pts.length - 1)))][0], it.pts[Math.min(it.pts.length - 1, Math.round(((i + 1) / (it.photos.length + 1)) * (it.pts.length - 1)))][1]] : null);
+      if (!ll) return;
+      const el = document.createElement('button');
+      el.type = 'button';
+      el.className = 'photo-pin';
+      el.setAttribute('aria-label', `Tour-Foto ${i + 1} anzeigen`);
+      el.innerHTML = `<img src="${src}" alt="Tour-Foto ${i + 1}" />`;
+      el.onclick = (e) => {
+        e.stopPropagation();
+        AP.modal(`<div class="row" style="justify-content:space-between;margin-bottom:8px"><h2 style="margin:0">${AP.esc(it.name || 'Tour-Foto')}</h2><button class="icon-btn" data-close aria-label="Schliessen">${AP.ic('close')}</button></div><img src="${src}" alt="${AP.esc(it.name || 'Tour-Foto')}" style="width:100%;border-radius:14px;display:block;max-height:70vh;object-fit:contain;background:#000" />`);
+      };
+      photoPins.push(new maplibregl.Marker({ element: el, anchor: 'bottom' }).setLngLat(ll).addTo(map));
+    });
+  };
+
   MT.addPhoto = (id, cb) => {
     const inp = document.createElement('input');
     inp.type = 'file'; inp.accept = 'image/*';
@@ -411,12 +516,15 @@
       const f = inp.files?.[0]; inp.remove();
       if (!f) return;
       try {
-        const dataUrl = await MT.compressPhoto(f);
+        const [dataUrl, meta] = await Promise.all([MT.compressPhoto(f), MT.readPhotoMeta(f)]);
         const it = LB.get(id);
         if (!it) return;
         if ((it.photos?.length || 0) >= 6) return AP.toast('Pro Tour haben 6 Fotos Platz. Entferne zuerst eines.', 4500);
-        if (!(await LB.put({ ...it, photos: [...(it.photos || []), dataUrl] }))) return AP.toast('Speicher voll. Lösche bitte ältere Fotos oder Touren.', 5000);
-        AP.toast('Foto zur Tour hinzugefügt');
+        const loc = matchPhotoLoc(meta, it.pts);
+        const prevLocs = Array.isArray(it.photoLocs) ? it.photoLocs.slice() : new Array(it.photos?.length || 0).fill(null);
+        prevLocs.push(loc);
+        if (!(await LB.put({ ...it, photos: [...(it.photos || []), dataUrl], photoLocs: prevLocs }))) return AP.toast('Speicher voll. Lösche bitte ältere Fotos oder Touren.', 5000);
+        AP.toast(loc ? 'Foto mit GPS-Pin auf der Route gespeichert' : 'Foto zur Tour hinzugefügt');
         cb?.();
       } catch { AP.toast('Foto konnte nicht geladen werden'); }
     };
@@ -579,6 +687,7 @@
       if (!it?.pts?.length) return;
       const coords = it.pts.map((p) => [p[0], p[1]]);
       AP.map.setData('track', AP.map.fc([{ type: 'Feature', geometry: { type: 'LineString', coordinates: coords }, properties: {} }]));
+      MT.showPhotoPins(it);
       if (!AP.wide()) AP.panel.set('peek');
       AP.map.fit(coords);
     }));
@@ -592,7 +701,9 @@
       const [id, pi] = b.dataset.hphdel.split(':'), it = LB.get(id);
       if (!it?.photos) return;
       const back = it.photos.slice();
-      if (!(await LB.put({ ...it, photos: it.photos.filter((_, i) => i !== +pi) }))) return AP.toast('Das Foto liess sich nicht entfernen');
+      const backLocs = Array.isArray(it.photoLocs) ? it.photoLocs.slice() : null;
+      const nextLocs = backLocs ? backLocs.filter((_, i) => i !== +pi) : undefined;
+      if (!(await LB.put({ ...it, photos: it.photos.filter((_, i) => i !== +pi), ...(nextLocs ? { photoLocs: nextLocs } : {}) }))) return AP.toast('Das Foto liess sich nicht entfernen');
       MT.render(el);
       AP.toast('Foto entfernt. Antippen holt es zurück.', 6000, async () => { const cur = LB.get(id); if (cur) { await LB.put({ ...cur, photos: back }); if (AP.app.view === 'mytour') MT.render(AP.$('#view')); } });
     }));
@@ -912,11 +1023,26 @@
     } catch {}
   }
 
-  function updateNativeBanner(subtitle) {
+  function updateNativeBanner(subtitle, alertLvl) {
+    // 1. Android-Statusleiste (bleibt oben sichtbar, auch wenn App geschlossen / im Hintergrund)
     const nt = MT.nativeTracker();
-    if (!nt || !MT.active) return;
     const title = MT.t?.name ? `All in Alps · ${MT.t.name}` : 'All in Alps · Aufzeichnung aktiv';
-    nt.update({ title, subtitle }).catch(() => {});
+    if (nt && MT.active) nt.update({ title, subtitle }).catch(() => {});
+    // 2. Browser-/PWA-Tab-Titel
+    document.title = MT.active ? `● ${subtitle} · All in Alps` : 'All in Alps';
+    // 3. Maps-ähnliche schwebende Live-Statusleiste oben in der App (über alle Tabs sichtbar)
+    let bar = document.getElementById('liveTrackBar');
+    if (!MT.active) { if (bar) bar.remove(); return; }
+    if (!bar) {
+      bar = document.createElement('button');
+      bar.id = 'liveTrackBar';
+      bar.type = 'button';
+      bar.setAttribute('aria-label', 'Aktive Aufzeichnung öffnen');
+      bar.onclick = () => { AP.haptic?.(6); AP.app.go('mytour'); };
+      document.body.appendChild(bar);
+    }
+    bar.className = 'live-track-bar' + (alertLvl === 'danger' ? ' danger' : alertLvl === 'warn' ? ' warn' : '');
+    bar.innerHTML = `<i class="ltb-dot"></i><span class="ltb-txt">${AP.esc(subtitle)}</span><span class="ltb-go">Öffnen</span>`;
   }
 
   // ---------- Unterwegs ----------
@@ -1035,8 +1161,10 @@
       const doneRec = { key: MT.t?.key, name: MT.t?.name, start: MT.startAt, pts: track };
       kept = AP.store.set('trkDone', doneRec);
       saved = await LB.addTrack(doneRec);
+      AP.pace?.invalidate?.();
       if (!saved) AP.toast(kept ? 'Das Logbuch ist voll. Antippen speichert die Spur als GPX-Datei.' : 'Speichern ging nicht. Antippen sichert die Spur als GPX-Datei.', 20000, () => MT.trackGpx(doneRec));
     }
+    updateNativeBanner('');
     // Die laufende Spur erst löschen, wenn sie woanders sicher liegt
     if (!was || few || saved || kept) AP.store.set('trk', null);
     track = []; along = null;
@@ -1119,16 +1247,18 @@
   MT.retryGps = () => { const t = MT.t; if (!t || !MT.active) return; if (typeof MT.watch === 'number') navigator.geolocation.clearWatch(MT.watch); else if (MT.watch?.bg) MT.bgGeo()?.removeWatcher({ id: MT.watch.bg }).catch(() => {}); MT.watch = null; MT.start(t, true); };
   MT.updateLive = () => {
     const box = AP.$('#mtLive');
-    if (!box) return;
+    const t = MT.t;
     if (gpsErr === 'denied') {
-      box.innerHTML = `<div class="notice danger" role="alert" style="margin-top:10px">${AP.ic('gps')}<span><b>Der Standort ist nicht freigegeben.</b> Erlaube ihn in den Einstellungen (${AP.isNative ? 'Android: Apps, All in Alps, Berechtigungen, Standort' : 'Schloss-Symbol neben der Adresse, Standort'}). Ohne Standort kann ich deinen Weg nicht aufzeichnen.<br><button type="button" class="btn sm" id="mtGps" style="margin-top:8px">Nochmals versuchen</button></span></div>`;
-      AP.$('#mtGps', box).onclick = MT.retryGps;
+      if (box) {
+        box.innerHTML = `<div class="notice danger" role="alert" style="margin-top:10px">${AP.ic('gps')}<span><b>Der Standort ist nicht freigegeben.</b> Erlaube ihn in den Einstellungen (${AP.isNative ? 'Android: Apps, All in Alps, Berechtigungen, Standort' : 'Schloss-Symbol neben der Adresse, Standort'}). Ohne Standort kann ich deinen Weg nicht aufzeichnen.<br><button type="button" class="btn sm" id="mtGps" style="margin-top:8px">Nochmals versuchen</button></span></div>`;
+        AP.$('#mtGps', box).onclick = MT.retryGps;
+      }
       return;
     }
-    const t = MT.t;
     if (t?.free) {
       const kmNow = MT.trackKm(track), upNow = MT.trackClimb(track), minNow = Math.max(1, Math.round((Date.now() - (MT.startAt || Date.now())) / 60e3));
       updateNativeBanner(`${kmNow.toFixed(1)} km · ${AP.fmtMin(minNow)}${upNow ? ` · ↑ ${upNow} m` : ''}`);
+      if (!box) return;
       box.innerHTML = `<div class="stats num" style="grid-template-columns:repeat(4,1fr)">
         <div class="stat"><b>${kmNow.toFixed(1)}</b><small>km</small></div>
         <div class="stat"><b>${AP.fmtMin(minNow)}</b><small>Dauer</small></div>
@@ -1139,19 +1269,35 @@
     }
     const c = MT.coords || t?.g;
     if (cum && c && cum.length !== c.length && MT.t) prep(MT.t);
-    if (!last || !c || !cum) { box.innerHTML = `<div class="card muted" style="margin-top:10px">${AP.ic('gps', 18)} Warte auf GPS-Signal …${Date.now() - (MT.startAt || 0) > 25e3 ? ' Draussen mit freier Sicht zum Himmel geht es schneller.' : ''}</div>`; return; }
+    if (!last || !c || !cum) {
+      updateNativeBanner('GPS-Aufzeichnung aktiv · warte auf Signal');
+      if (box) box.innerHTML = `<div class="card muted" style="margin-top:10px">${AP.ic('gps', 18)} Warte auf GPS-Signal …${Date.now() - (MT.startAt || 0) > 25e3 ? ' Draussen mit freier Sicht zum Himmel geht es schneller.' : ''}</div>`;
+      return;
+    }
     const pr = MT.project(last.ll, c, cum, along);
     // nur weiterzählen, wenn man auf der Route ist (sonst bleibt der Fortschritt stehen)
     if (pr.d <= 80) along = pr.along;
     const total = cum[cum.length - 1] || 1, done = along ?? 0, left = Math.max(0, total - done);
     const walkedKm = MT.trackKm(track), elapsedMin = Math.max(1, Math.round((Date.now() - (MT.startAt || Date.now())) / 60e3));
-    updateNativeBanner(`${walkedKm.toFixed(1)} km · ${AP.fmtMin(elapsedMin)} · noch ${(left / 1000).toFixed(1)} km`);
     const lc = leftClimb(done);
     // Gesamt und Rest aus derselben Höhenquelle rechnen, sonst passen die Verhältnisse nicht
     const lc0 = lc ? leftClimb(0) : null;
     const lkmTotal = lc0 ? total / 1000 + lc0.up / 100 + lc0.dn / 150 : t.km + t.up / 100 + t.dn / 150;
     const lkmLeft = left / 1000 + (lc ? lc.up / 100 + lc.dn / 150 : ((t.up / 100 + t.dn / 150) * left) / total);
     const minLeft = Math.min(AP.data.time(t), lkmTotal > 0 ? (lkmLeft / lkmTotal) * AP.data.time(t) : (left / total) * AP.data.time(t));
+    // Live Letzter-Bus-Warner direkt in Statusleiste & Android-Benachrichtigung (auch bei geschlossener App)
+    const planNow = MT.get(), trNow = planNow?.trip;
+    let busTxt = '', busLvl = '';
+    if (trNow && isToday(trNow.date) && MT.mode() !== 'auto' && trNow.last?.dep) {
+      const lastDepMs = new Date(trNow.last.dep).getTime();
+      const estAtStopMs = Date.now() + (minLeft * 1.2 + (trNow.wOut || 0)) * 60e3;
+      const bufMin = Math.round((lastDepMs - estAtStopMs) / 60e3);
+      if (bufMin < 0) { busTxt = ` · KNAPP! Letzter ÖV ${AP.fmtTime(trNow.last.dep)}`; busLvl = 'danger'; }
+      else if (bufMin <= 45) { busTxt = ` · Letzter ÖV ${AP.fmtTime(trNow.last.dep)} (${bufMin} Min. Puffer)`; busLvl = 'warn'; }
+      else { busTxt = ` · Letzter ÖV ${AP.fmtTime(trNow.last.dep)}`; }
+    }
+    updateNativeBanner(`${walkedKm.toFixed(1)} km · ${AP.fmtMin(elapsedMin)} · noch ${(left / 1000).toFixed(1)} km${busTxt}`, busLvl);
+    if (!box) return;
     const rough = last.acc > BAD_ACC;
     // Noch nicht am Start (zu Hause, im Zug, vom Parkplatz her): kein Alarm, sondern der Weg zum Start
     const before = along == null && pr.d > 80;

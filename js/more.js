@@ -55,12 +55,14 @@
       wrz: ['shield', 'Wildruhe\u00adzonen', 'Schutz für Wildtiere', () => V.wrz === true, over('wrz', 'Für Wildruhezonen näher zoomen.', 9)],
       pistes: ['ski', 'Pistenplan', 'Im Skigebiet', () => V.pistes === true, over('pistes', 'Pisten siehst du, wenn du in ein Skigebiet zoomst.', 12.2)],
       cams: ['camera', 'Webcams', `${AP.webcams.list?.length || 414} Kameras`, () => !!AP.webcams.on, (v) => AP.webcams.toggle(v)],
+      water: ['drop', 'Trinkwasser', 'Brunnen & Quellen', () => !!AP.water?.on, (v) => AP.water?.toggle?.(v)],
+      sun: ['sun', 'Sonne & Schatten', '3D-Sonnenstand-Slider', () => !!AP.sun?.on, (v) => AP.sun?.toggle?.(v)],
       pins: ['sun', 'Wetter\u00adsymbole', 'Bei den grossen Orten', () => AP.weather.pinPref(), (v) => AP.weather.pins(AP.weather.pinPref(v))],
       regs: ['map', 'Gebiete', 'In Wetterfarben', () => AP.store.get('wxReg', true), (v) => { AP.store.set('wxReg', v); AP.wxview.regions(); }]
     };
   };
   MO.setLayer = async (k, v) => { const L = layers()[k]; if (L && L[3]() !== v) await L[4](v); };
-  const PRO_LAYERS = new Set(['radar', 'clouds', 'fog', 'snow']);
+  const PRO_LAYERS = new Set(['radar', 'clouds', 'fog', 'snow', 'sun']);
   MO.layerTiles = (keys) => { const L = layers(); return `<div class="ml-grid">${keys.map((k) => { const [ic, n, s, on] = L[k]; const pb = PRO_LAYERS.has(k) && AP.pro ? AP.pro.badge(k) : ''; return `<label class="ml-card"><input type="checkbox" data-ly="${k}" ${on() ? 'checked' : ''}><span class="ml-ic">${AP.ic(ic, 19)}</span><span class="ml-txt"><b>${n}${pb}</b><small>${s}</small></span></label>`; }).join('')}</div>`; };
   // «Mehr Ebenen», zugeklappt: groups = [[Titel, [Ebenen]]]. Der Untertitel sagt, was davon eingeschaltet ist.
   const foldTxt = (groups) => { const L = layers(), on = groups.flatMap(([, l]) => l).filter((k) => L[k][3]()).map((k) => L[k][1].replace('\u00ad', '')); return on.length ? 'Ein: ' + on.join(', ') : groups.map(([t]) => t).join(', '); };
@@ -92,8 +94,8 @@
   MO.mapView = async (el) => {
     const winter = AP.settings.season === 'winter', M = AP.map;
     const MAIN = winter ? ['trails', 'summerTrails', 'oev', 'slf'] : ['trails', 'oev', 'radar', 'cams'];
-    const MORE = winter ? [['Wetter', ['snow', 'radar', 'clouds', 'fog']], ['Wintersport & Gelände', ['ski', 'pistes', 'slope', 'wrz']], ['Orte', ['cams']]]
-      : [['Wetter', ['clouds', 'fog', 'snow']], ['Gelände und Schutz', ['slope', 'wrz']]];
+    const MORE = winter ? [['Wetter', ['snow', 'radar', 'clouds', 'fog', 'sun']], ['Wintersport & Gelände', ['ski', 'pistes', 'slope', 'wrz']], ['Orte & Wasser', ['cams', 'water']]]
+      : [['Wetter & Licht', ['sun', 'clouds', 'fog', 'snow']], ['Unterwegs & Schutz', ['water', 'slope', 'wrz']]];
     const bases = [['modern', 'compass', 'Modern', 'Einfach und klar'], ['photo', 'camera', 'Luftbild', 'Foto von oben'], ['map', 'map', 'Landeskarte', 'Wanderkarte']];
     const keptT = AP.app.kept?.t || null;
     el.innerHTML = `

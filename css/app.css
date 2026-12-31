@@ -39,6 +39,17 @@ button { font: inherit; color: inherit; cursor: pointer; border: none; backgroun
 input, select { font: inherit; color: inherit; }
 a { color: var(--accent); }
 :is(a, button, summary, input, select, textarea, [tabindex]):focus-visible { outline: 2.5px solid var(--accent); outline-offset: 2px; border-radius: 6px; }
+.live-track-bar { position: fixed; top: calc(64px + var(--safe-t)); left: 50%; transform: translateX(-50%); z-index: 65; display: inline-flex; align-items: center; gap: 8px; max-width: calc(100vw - 24px); padding: 7px 13px; border-radius: 999px; background: rgba(16, 122, 74, 0.94); color: #FFFFFF; font-size: 12.5px; font-weight: 700; box-shadow: 0 8px 24px rgba(0, 0, 0, 0.34); border: 1px solid rgba(255, 255, 255, 0.28); cursor: pointer; backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px); }
+.live-track-bar.warn { background: rgba(194, 65, 12, 0.95); }
+.live-track-bar.danger { background: rgba(215, 38, 30, 0.96); }
+.live-track-bar .ltb-dot { width: 8px; height: 8px; border-radius: 50%; background: #86EFAC; flex: none; box-shadow: 0 0 0 3px rgba(134, 239, 172, 0.35); }
+.live-track-bar.warn .ltb-dot, .live-track-bar.danger .ltb-dot { background: #FEF08A; }
+.live-track-bar .ltb-txt { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.live-track-bar .ltb-go { flex: none; font-size: 11px; padding: 2px 7px; border-radius: 999px; background: rgba(255, 255, 255, 0.2); }
+.sun-bar { position: fixed; left: 12px; right: 12px; bottom: calc(var(--tab-h) + var(--safe-b) + 12px); max-width: 440px; margin: 0 auto; z-index: 62; padding: 12px 14px; border-radius: 20px; background: rgba(255, 255, 255, 0.92); color: var(--ink); border: 1px solid rgba(16, 32, 26, 0.12); box-shadow: 0 12px 32px rgba(16, 32, 26, 0.24); backdrop-filter: blur(16px); -webkit-backdrop-filter: blur(16px); }
+.sun-bar input[type=range] { accent-color: var(--accent); cursor: pointer; }
+.photo-pin { width: 44px; height: 44px; padding: 2px; border-radius: 12px; background: #FFFFFF; box-shadow: 0 6px 16px rgba(0, 0, 0, 0.38); border: 2px solid var(--accent); cursor: pointer; overflow: hidden; }
+.photo-pin img { width: 100%; height: 100%; object-fit: cover; border-radius: 8px; display: block; }
 .hidden { display: none !important; }
 svg.ic { width: 20px; height: 20px; flex: none; stroke: currentColor; fill: none; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 

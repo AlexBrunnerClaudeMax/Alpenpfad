@@ -4,12 +4,16 @@
   const AP = window.AP;
   const P = (AP.pack = {});
 
-  P.build = (t, wx) => {
+  P.build = (t, wx, planOpt) => {
     const h = t.min / 60;
     const items = [];
-    const add = (group, name, why) => items.push({ group, name, why: why || '' });
+    const add = (group, name, why) => {
+      if (items.some((x) => x.name === name)) return;
+      items.push({ group, name, why: why || '' });
+    };
     const winter = t.winter;
     const tmin = wx?.verdict?.tmin;
+    const sac = String(t.sacScale || t.tech || '');
     const water = Math.max(0.5, Math.round((h * 0.45 + (winter ? 0 : 0.3)) * 2) / 2);
 
     add('Basis', `Wasser, ${String(water).replace('.', ',')} Liter`, `für ${AP.fmtMin(t.min)} Gehzeit`);
@@ -64,8 +68,22 @@
       }
       if ((t.max || 0) >= 1500 || (wx?.uv ?? 0) >= 5) add('Ausrüstung', 'Sonnencreme, Sonnenbrille und Hut', wx?.uv ? `UV-Index ${Math.round(wx.uv)}` : 'Sonne ist in der Höhe stärker');
       if (t.dn >= 700 || t.up >= 900) add('Ausrüstung', 'Wanderstöcke', `${AP.fmtNum(t.dn)} m Abstieg schonen die Knie`);
+      // T-Skala-spezifische Sicherheitsausrüstung (T3 bis T6)
+      if (/^T3\b/.test(sac)) add('Sicherheit', 'Feste Bergschuhe mit griffiger Profilsohle', 'T3-Bergwanderweg mit ausgesetzten oder steilen Stellen');
+      if (/^T[4-6]\b/.test(sac)) {
+        add('Sicherheit', 'Steinschlaghelm', `${sac}-Alpinwanderung mit Steinschlag- oder Kletterstellen`);
+        add('Notfall', 'Rettungsdecke und Biwaksack', `${sac}-Gelände – Schutz bei Wettersturz oder Wartezeit`);
+        add('Kleidung', 'Robuste Handschuhe', 'Schutz an Felsen, Ketten oder Drahtseilen');
+      }
       if (h >= 6 && !AP.data.offSeason?.(t, t.date || Date.now())) add('Ausrüstung', 'Stirnlampe', 'lange Tour, Reserve bei Verspätung');
       if (wx?.verdict?.level !== 'g') add('Ausrüstung', 'Rucksack-Regenhülle');
+    }
+    // Automatische Dämmerungs- & Sonnenuntergangs-Prüfung (exakte Sonnenzeit via dayplan.js)
+    const setH = AP.dayplan?.setHour ? AP.dayplan.setHour(planOpt?.date || t.date || Date.now()) : null;
+    const estEnd = planOpt?.end instanceof Date ? planOpt.end.getHours() + planOpt.end.getMinutes() / 60 : null;
+    if (setH != null && ((estEnd != null && estEnd >= setH - 0.75) || (!estEnd && h >= Math.max(4, setH - 12)))) {
+      const sh = Math.floor(setH), sm = String(Math.round((setH - sh) * 60)).padStart(2, '0');
+      add('Ausrüstung', 'Stirnlampe (mit geladenem Akku)', `Sonnenuntergang ca. ${sh}:${sm} Uhr – Ankunft nahe an der Dämmerung`);
     }
     add('Sicherheit', 'Jemandem sagen, welche Tour du machst');
     return items;

@@ -544,11 +544,13 @@
       <h1>${AP.esc(t.name)}</h1>
       ${sub ? `<p class="sub">${AP.esc(sub)}</p>` : ''}
       ${T.stats(t)}
+      ${AP.pace?.badgeHtml ? AP.pace.badgeHtml(t) : ''}
       ${(() => { const w = AP.data.wayInfo?.(t); return w ? `<div class="t-waybox ${w.cls}"><span class="wb-sign"><i class="wm-bar"></i></span><div class="grow"><b>${AP.esc(w.title)}</b><small>${AP.esc(w.desc)}</small></div></div>` : ''; })()}
       <div class="t-quick" role="toolbar" aria-label="Schnellzugriff zur Route">
         <button type="button" class="tq-pill" id="tQuickMap">${AP.ic('map', 15)}<span>Karte</span></button>
         <button type="button" class="tq-pill" id="tQuick3d">${AP.ic('globe', 15)}<span>3D-Blick</span></button>
         <button type="button" class="tq-pill" id="tQuickWx">${AP.ic('cloud', 15)}<span>Wetter</span></button>
+        <button type="button" class="tq-pill" id="tQuickCam">${AP.ic('camera', 15)}<span>Webcams</span></button>
         <button type="button" class="tq-pill" id="tQuickAi">${AP.ic('spark', 15)}<span>Berg-KI</span></button>
       </div>
       <div class="day-strip t-days" id="tDays" role="group" aria-label="Tag wählen"></div>
@@ -618,6 +620,7 @@
     AP.$('#tQuickMap', el).onclick = () => { AP.haptic(5); if (!AP.wide()) AP.panel.set('peek'); setTimeout(() => AP.map.fitRoute(C.coords || t.g), 220); };
     AP.$('#tQuick3d', el).onclick = () => { AP.haptic(6); AP.map.flyover(C.coords || t.g); };
     AP.$('#tQuickWx', el).onclick = () => { AP.haptic(5); T.jump(el, 'tsWx'); };
+    const qCam = AP.$('#tQuickCam', el); if (qCam) qCam.onclick = () => { AP.haptic(5); T.jump(el, 'tsPics'); };
     AP.$('#tQuickAi', el).onclick = () => { AP.haptic(5); AP.ai.open('', { tour: t }); };
     AP.$('#tDone', el).onclick = () => AP.logbook.addTour(t);
     AP.$('#tGpx', el).onclick = () => AP.pro.require('gpx', () => T.gpx(t, C.coords, C.prof));
