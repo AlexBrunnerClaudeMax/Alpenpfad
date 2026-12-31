@@ -207,23 +207,34 @@
     };
     inp.click();
   };
+  const MOTIV_OPTS = ['Gipfelglück & Aussicht', 'Fitness & Höhenmeter', 'Ruhe & Natur', 'Fotografie & Sonnenaufgänge', 'Genuss & Hütten'];
+  const PRIV_OPTS = [['private', 'Privat'], ['friends', 'Nur Freunde'], ['public', 'Öffentlich']];
   MT.editProfile = (cb) => {
     const p = MT.profile();
-    AP.modal(`<div class="row" style="justify-content:space-between;margin-bottom:10px"><h2 style="margin:0">Profil bearbeiten</h2><button class="icon-btn" data-close aria-label="Schliessen">${AP.ic('close')}</button></div>
-      <div class="pl-name-box"><label class="pl-name-lbl" for="pfName">Name</label><input id="pfName" class="pl-name-in" maxlength="40" value="${AP.esc(p.name || '')}" placeholder="Dein Name" /></div>
-      <div class="pl-name-box" style="margin-top:8px"><label class="pl-name-lbl" for="pfBio">Kurzbeschreibung</label><input id="pfBio" class="pl-name-in" maxlength="70" value="${AP.esc(p.bio || '')}" placeholder="z. B. Gerne auf Rundtouren &amp; Gipfeln" /></div>
-      <div class="pl-name-box" style="margin-top:8px"><label class="pl-name-lbl" for="pfGoal">Jahresziel (Anzahl Touren)</label><input id="pfGoal" class="pl-name-in" type="number" min="1" max="365" value="${+p.goal || 20}" /></div>
+    AP.modal(`<div class="row" style="justify-content:space-between;margin-bottom:10px"><h2 style="margin:0">Profil &amp; Ziele bearbeiten</h2><button class="icon-btn" data-close aria-label="Schliessen">${AP.ic('close')}</button></div>
+      <div class="pl-name-box"><label class="pl-name-lbl" for="pfName">Wer bin ich? (Name)</label><input id="pfName" class="pl-name-in" maxlength="40" value="${AP.esc(p.name || '')}" placeholder="Dein Name" /></div>
+      <div class="pl-name-box" style="margin-top:8px"><label class="pl-name-lbl" for="pfBio">Motto / Kurzbeschreibung</label><input id="pfBio" class="pl-name-in" maxlength="90" value="${AP.esc(p.bio || '')}" placeholder="z. B. Am liebsten früh morgens auf Schweizer Gipfeln" /></div>
+      <div class="pl-name-box" style="margin-top:8px"><label class="pl-name-lbl">Was motiviert mich?</label><div class="chips" id="pfMotChips" style="margin-top:4px">${MOTIV_OPTS.map((m) => `<button type="button" class="chip sm ${p.motiv === m ? 'on' : ''}" data-mot="${m}">${m}</button>`).join('')}</div></div>
       <div class="pl-name-box" style="margin-top:8px"><label class="pl-name-lbl">Lieblings-Aktivität</label><div class="chips" id="pfActChips" style="margin-top:4px">${ACT_OPTS.map((a) => `<button type="button" class="chip sm ${p.favAct === a ? 'on' : ''}" data-act="${a}">${a}</button>`).join('')}</div></div>
+      <div class="label" style="margin-top:12px">Meine Jahresziele</div>
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px">
+        <div class="pl-name-box"><label class="pl-name-lbl" for="pfGoal">Touren</label><input id="pfGoal" class="pl-name-in" type="number" min="1" max="365" value="${+p.goal || 20}" /></div>
+        <div class="pl-name-box"><label class="pl-name-lbl" for="pfGoalUp">Höhenmeter (m)</label><input id="pfGoalUp" class="pl-name-in" type="number" min="500" max="200000" step="500" value="${+p.goalUp || 15000}" /></div>
+        <div class="pl-name-box"><label class="pl-name-lbl" for="pfGoalKm">Distanz (km)</label><input id="pfGoalKm" class="pl-name-in" type="number" min="10" max="5000" step="10" value="${+p.goalKm || 200}" /></div>
+        <div class="pl-name-box"><label class="pl-name-lbl" for="pfGoalPk">Gipfel (GPS)</label><input id="pfGoalPk" class="pl-name-in" type="number" min="1" max="200" value="${+p.goalPk || 10}" /></div>
+      </div>
+      <div class="pl-name-box" style="margin-top:10px"><label class="pl-name-lbl">Sichtbarkeit (Privatsphäre)</label><div class="chips" id="pfPrivChips" style="margin-top:4px">${PRIV_OPTS.map(([k, l]) => `<button type="button" class="chip sm ${(p.privacy || 'friends') === k ? 'on' : ''}" data-priv="${k}">${l}</button>`).join('')}</div></div>
       <div class="row" style="gap:8px;margin-top:12px">
         <button type="button" class="btn grow" id="pfPhoto">${AP.ic('camera', 16)} Profilbild wählen</button>
         ${p.avatar ? `<button type="button" class="btn ghost" id="pfPhotoDel" aria-label="Profilbild entfernen">${AP.ic('trash', 15)}</button>` : ''}
       </div>
       <button type="button" class="btn primary block" id="pfSave" style="margin-top:12px">${AP.ic('check', 17)} Speichern</button>`, (c, close) => {
       let chosenAct = p.favAct || 'Alles';
-      AP.$$('[data-act]', c).forEach((b) => (b.onclick = () => {
-        chosenAct = b.dataset.act;
-        AP.$$('[data-act]', c).forEach((x) => x.classList.toggle('on', x.dataset.act === chosenAct));
-      }));
+      let chosenMot = p.motiv || '';
+      let chosenPriv = p.privacy || 'friends';
+      AP.$$('[data-act]', c).forEach((b) => (b.onclick = () => { chosenAct = b.dataset.act; AP.$$('[data-act]', c).forEach((x) => x.classList.toggle('on', x.dataset.act === chosenAct)); }));
+      AP.$$('[data-mot]', c).forEach((b) => (b.onclick = () => { chosenMot = chosenMot === b.dataset.mot ? '' : b.dataset.mot; AP.$$('[data-mot]', c).forEach((x) => x.classList.toggle('on', x.dataset.mot === chosenMot)); }));
+      AP.$$('[data-priv]', c).forEach((b) => (b.onclick = () => { chosenPriv = b.dataset.priv; AP.$$('[data-priv]', c).forEach((x) => x.classList.toggle('on', x.dataset.priv === chosenPriv)); }));
       AP.$('#pfPhoto', c).onclick = () => {
         const inp = document.createElement('input'); inp.type = 'file'; inp.accept = 'image/*'; inp.style.display = 'none'; document.body.appendChild(inp);
         inp.onchange = async () => {
@@ -239,10 +250,15 @@
       if (del) del.onclick = () => { p.avatar = ''; MT.saveProfile(p); close(); cb?.(); };
       AP.$('#pfSave', c).onclick = () => {
         p.name = (AP.$('#pfName', c).value || '').trim().slice(0, 40) || 'Mein Alpen-Profil';
-        p.bio = (AP.$('#pfBio', c).value || '').trim().slice(0, 70);
+        p.bio = (AP.$('#pfBio', c).value || '').trim().slice(0, 90);
+        p.motiv = chosenMot;
         p.goal = Math.max(1, Math.min(365, Math.round(+AP.$('#pfGoal', c).value || 20)));
+        p.goalUp = Math.max(500, Math.min(200000, Math.round(+AP.$('#pfGoalUp', c).value || 15000)));
+        p.goalKm = Math.max(10, Math.min(5000, Math.round(+AP.$('#pfGoalKm', c).value || 200)));
+        p.goalPk = Math.max(1, Math.min(200, Math.round(+AP.$('#pfGoalPk', c).value || 10)));
+        p.privacy = chosenPriv;
         p.favAct = chosenAct;
-        MT.saveProfile(p); AP.toast('Profil gespeichert'); close(); cb?.();
+        MT.saveProfile(p); AP.toast('Profil & Ziele gespeichert'); close(); cb?.();
       };
     });
   };
@@ -306,7 +322,32 @@
     const bars = y ? LB.months(y) : LB.years().slice(0, 12).reverse().map((q) => ({ lbl: String(q), full: String(q), ...LB.sum(LB.of(q)) })), top = Math.max(1, ...bars.map((m) => m.km));
     const best = (k) => ly.reduce((a, x) => ((x[k] || 0) > (a?.[k] || 0) ? x : a), null), rec = [['Längste Tour', best('km'), (x) => x.km.toFixed(1) + ' km'], ['Meister Aufstieg', best('up'), (x) => '↑ ' + AP.fmtNum(x.up) + ' m'], ['Längste Zeit', best('min'), (x) => LB.dur(x.min)]].filter((r) => r[1]);
     const nY = LB.of(LB.thisYear()).length, gp = Math.min(100, Math.round((nY / goal) * 100));
+    const thisY = LB.sum(LB.of(LB.thisYear()));
+    const gUp = Math.max(500, +p.goalUp || 15000), gKm = Math.max(10, +p.goalKm || 200), gPk = Math.max(1, +p.goalPk || 10);
+    const pkNow = AP.summits?.verified?.()?.length || 0;
+    const privLbl = { private: 'Privat', friends: 'Nur Freunde', public: 'Öffentlich' }[p.privacy || 'friends'] || 'Nur Freunde';
+    const gRow = (lbl, cur, target, unit) => {
+      const pct = Math.min(100, Math.round((cur / target) * 100));
+      return `<div style="margin-top:8px"><div class="row" style="justify-content:space-between;font-size:12.5px"><b>${lbl}</b><span class="num muted">${AP.fmtNum(Math.round(cur))} / ${AP.fmtNum(target)} ${unit} (${pct} %)</span></div><div class="progress" style="margin-top:4px;height:7px"><i style="width:${pct}%"></i></div></div>`;
+    };
     return `
+      <div class="card" style="margin-bottom:12px">
+        <div class="row" style="justify-content:space-between;align-items:flex-start;gap:8px">
+          <div class="grow">
+            <b style="font-size:15px">Über mich &amp; Jahresziele ${LB.thisYear()}</b>
+            ${p.bio ? `<p class="muted" style="margin:4px 0 0;font-size:13px">${AP.esc(p.bio)}</p>` : `<p class="muted" style="margin:4px 0 0;font-size:13px">Tippe auf das Stift-Symbol oben, um dein Motto, deine Motivation und Ziele einzutragen.</p>`}
+          </div>
+          <span class="tag">${privLbl}</span>
+        </div>
+        <div class="row" style="gap:6px;flex-wrap:wrap;margin-top:8px">
+          ${p.favAct && p.favAct !== 'Alles' ? `<span class="tag green">${AP.esc(p.favAct)}</span>` : ''}
+          ${p.motiv ? `<span class="tag">${AP.esc(p.motiv)}</span>` : ''}
+        </div>
+        ${gRow('Touren', nY, goal, '')}
+        ${gRow('Höhenmeter', thisY.up || 0, gUp, 'm')}
+        ${gRow('Distanz', thisY.km || 0, gKm, 'km')}
+        ${gRow('Verifizierte Gipfel', pkNow, gPk, '')}
+      </div>
       <div class="ov-quick-grid">
         <button type="button" class="ov-qcard" id="ovRecFree"><span class="ov-qic">${AP.ic('gps', 18)}</span><b>Aufzeichnen</b><small>GPS starten</small></button>
         <button type="button" class="ov-qcard" id="pfHeatmap"><span class="ov-qic">${AP.ic('map', 18)}</span><b>Meine Schweiz</b><small>Alle Spuren</small></button>

@@ -232,6 +232,7 @@
         ${row('mPhotos', 'camera', 'Fotos und Street View', ph)}
         ${sw('mSharp', AP.map.sharp?.(), 'Hohe Kartenschärfe', 'Auch auf schwächeren Geräten, braucht mehr Akku')}
         ${sw('mWake', AP.mytour?.wakeOn?.(), 'Display wachhalten', 'Bildschirm bleibt an, solange du unterwegs bist')}
+        ${row('mResetDef', 'sliders', 'Auf Standard-Einstellungen zurücksetzen', 'Wie frisch geöffnet (Filter, Ebenen & Karte zurücksetzen – Touren & Logbuch bleiben!)')}
         ${row('mWipe', 'trash', 'Alle Daten auf diesem Gerät löschen', 'Entfernt Merkliste, Routen, Profil, Logbuch, Verlauf und Offline-Karten')}
       </details>
       <details class="set-sub" open><summary>Impressum, Datenschutz, AGB &amp; Haftung<i class="ws-ch">${AP.ic('next', 16)}</i></summary>
@@ -258,10 +259,24 @@
     const sh = AP.$('#mSharp', el); if (sh) sh.onchange = (e) => { AP.map.setSharp(e.target.checked); AP.toast(e.target.checked ? 'Karte in voller Schärfe' : 'Karte passt die Schärfe automatisch an'); };
     const wk = AP.$('#mWake', el); if (wk) wk.onchange = (e) => AP.mytour.setWake(e.target.checked);
     on('mBack', () => AP.help.backup());
+    on('mResetDef', () => MO.resetDefaults());
     on('mWipe', () => MO.wipeAll());
     on('mHelp', () => AP.help.open());
     AP.$$('[data-legal]', el).forEach((b) => (b.onclick = () => MO.legal(b.dataset.legal)));
   };
+  MO.resetDefaults = () => AP.modal(`
+    <div class="row" style="justify-content:space-between;margin-bottom:8px"><h2 style="margin:0">Standard-Einstellungen?</h2><button class="icon-btn" data-close aria-label="Schliessen">${AP.ic('close')}</button></div>
+    <p class="muted" style="margin:0 0 14px">Setzt Karte, Ebenen, Filter, 3D, Sonne/Schatten, Trinkwasser, Tempo und Start-Einstellungen so zurück, als würdest du die App neu öffnen. <b>Deine Merkliste, dein Profil, dein Logbuch und deine verifizierten Gipfel bleiben erhalten.</b></p>
+    <div class="row" style="gap:8px"><button type="button" class="btn ghost grow" data-close>Abbrechen</button><button type="button" class="btn primary grow" id="defConfirm">Zurücksetzen</button></div>`, (c, close) => {
+    AP.$('#defConfirm', c).onclick = () => {
+      const resetKeys = ['disc', 'overlays6', 'base', 'sharp', 'wake', 'wxReg', 'wxPins', 'season', 'level', 'tempo', 'abo', 'travelMode', 'setupDone', 'intro38', 'bgHint'];
+      for (const k of resetKeys) AP.store.set(k, null);
+      try { AP.sun?.toggle?.(false); AP.water?.toggle?.(false); } catch {}
+      close();
+      AP.toast('Auf Standard-Einstellungen zurückgesetzt');
+      setTimeout(() => location.reload(), 400);
+    };
+  });
   MO.wipeAll = () => AP.modal(`
     <div class="row" style="justify-content:space-between;margin-bottom:8px"><h2 style="margin:0">Alle Daten löschen?</h2><button class="icon-btn" data-close aria-label="Schliessen">${AP.ic('close')}</button></div>
     <p class="muted" style="margin:0 0 14px">Damit werden alle lokal gespeicherten Daten auf diesem Gerät unwiderruflich entfernt: Merkliste, eigene Routen, Profil, Touren-Logbuch, KI-Verlauf, eigene Schlüssel, Einstellungen und Offline-Karten.</p>
