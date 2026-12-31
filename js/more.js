@@ -216,8 +216,10 @@
     const isNative = !!window.Capacitor?.isNativePlatform?.();
     const proSt = AP.pro?.status?.() || { active: false, label: 'Gratis' };
     const authUser = AP.auth?.user?.();
+    const sumCnt = AP.summits?.verified?.()?.length || 0;
     return `
         ${row('mPro', 'spark', proSt.active ? `All in Alps Pro (${proSt.label})` : 'All in Alps Pro', proSt.active ? 'Alle Pro-Funktionen aktiv · verwalten' : 'Offline-Karten, 3D, Profi-Wetter, KI · 7 Tage gratis')}
+        ${row('mSummits', 'peak', 'Gipfelbuch & Badges (GPS-verifiziert)', sumCnt ? `${sumCnt} verifizierte Gipfel · Anti-Fake Peak-Collector` : 'Gipfel automatisch per GPS sammeln · kein manuelles Abhaken')}
         ${row('mAuth', 'user', authUser ? `Konto: ${AP.esc(authUser.email || 'Angemeldet')}` : 'Konto & Cloud-Sync (freiwillig)', authUser ? 'Pro-Status & Merkliste synchronisiert · verwalten' : 'Mit E-Mail, Google oder Apple anmelden – App geht auch ohne')}
         ${AP.i18n ? AP.i18n.pickerHtml() : ''}
         ${row('mOrigin', 'home', 'Startort', AP.esc(AP.home()?.name || 'nicht gewählt'))}
@@ -244,6 +246,7 @@
   MO.bindSettings = (el, again) => {
     const on = (id, fn) => { const b = AP.$('#' + id, el); if (b) b.onclick = fn; };
     on('mPro', () => AP.pro?.open?.(null, again));
+    on('mSummits', () => AP.summits?.open?.());
     on('mAuth', () => AP.auth?.open?.(again));
     AP.i18n?.bindPicker?.(el, again);
     on('mSetup', () => AP.setup.open('me'));

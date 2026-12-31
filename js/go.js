@@ -1162,6 +1162,7 @@
       kept = AP.store.set('trkDone', doneRec);
       saved = await LB.addTrack(doneRec);
       AP.pace?.invalidate?.();
+      AP.summits?.verifyTrack?.(track);
       if (!saved) AP.toast(kept ? 'Das Logbuch ist voll. Antippen speichert die Spur als GPX-Datei.' : 'Speichern ging nicht. Antippen sichert die Spur als GPX-Datei.', 20000, () => MT.trackGpx(doneRec));
     }
     updateNativeBanner('');
