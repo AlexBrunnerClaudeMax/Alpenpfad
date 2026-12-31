@@ -210,6 +210,7 @@
     if (code === 'oev') return X.oevOk(t);
     if (code === 'boat') return tr.includes('b') || ts.includes('boat');
     if (code === 'cable') return tr.includes('c') || ts.includes('cable') || !!AP.data.lift(t) || !!AP.data.lift(t, true);
+    if (code === 'nolift') return !(tr.includes('c') || ts.includes('cable') || !!AP.data.lift(t) || !!AP.data.lift(t, true));
     if (code === 'train') return tr.includes('t') || ts.includes('train');
     if (code === 'bus') return tr.includes('u') || ts.includes('bus');
     return true;
@@ -647,7 +648,14 @@
     const matchCount = () => (isSki() ? 0 : AP.data.tours.filter((t) => wanted(t) && here(t)).length);
     const lbl = (txt, num) => `<div class="setup-lbl ${num === 1 ? 'first' : ''}">${num ? `<i class="st-num num">${num}</i>` : ''}<span>${txt}</span></div>`;
     // Freiwillige Wünsche in Worten: man sieht auch zugeklappt, was gilt
-    const wishes = () => { const L = (list, v) => list.find((x) => x[0] === v)?.[1]; return [st.km && st.km !== 'any' && L(KM_FLT, st.km), st.climb !== 'any' && L(CLIMB, st.climb) + ' Aufstieg', st.rt !== 'any' && L(RT, st.rt), st.dur !== 'any' && L(DUR, st.dur), totTxt(), winter && st.snow && st.snow !== 'any' && L(SNOW, st.snow)].filter(Boolean); };
+    const WISH_TR = [['any', 'Egal'], ['nolift', 'Ohne Bergbahn'], ['cable', 'Mit Bergbahn'], ['boat', 'Mit Schiff'], ['train', 'Mit Bahn'], ['bus', 'Mit Bus']];
+    const BUDGET_WISH = [['any', 'Egal'], ['ga', 'Gratis mit GA'], ['cheap', 'Günstig (≤ 20.–)'], ['mid', 'Bis CHF 40']];
+    const wishes = () => {
+      const L = (list, v) => list.find((x) => x[0] === v)?.[1];
+      const trPicked = (st.tr || []).filter((k) => k !== 'oev').map((k) => L(WISH_TR, k)).filter(Boolean);
+      const costLbl = st.budget && st.budget !== 'any' ? L(BUDGET_WISH, st.budget) : (st.maxChf !== '' && st.maxChf != null ? (+st.maxChf <= 0 ? 'GA gratis' : `≤ CHF ${st.maxChf}`) : '');
+      return [...trPicked, costLbl, st.km && st.km !== 'any' && L(KM_FLT, st.km), st.climb !== 'any' && L(CLIMB, st.climb) + ' Aufstieg', st.rt !== 'any' && L(RT, st.rt), st.dur !== 'any' && L(DUR, st.dur), totTxt(), winter && st.snow && st.snow !== 'any' && L(SNOW, st.snow)].filter(Boolean);
+    };
     const D = days();
     const iso = () => AP.isoDate(dayPlus(st.day || 0));
     const pill = (id, list, val) => `<div class="flt-km-row" id="${id}">${list.map(([v, l]) => `<button type="button" class="km-pill ${val === v ? 'on' : ''}" data-v="${v}">${l}</button>`).join('')}</div>`;
@@ -723,6 +731,10 @@
 
       <details class="card setup-card wish" id="wish" ${wishOpen ? 'open' : ''}>
         <summary><span class="ws-ic">${AP.ic('sliders', 17)}</span><span class="grow"><b>Weitere Wünsche <small style="font-weight:500">(freiwillig)</small></b><small id="wishSum"></small></span><i class="ws-ch">${AP.ic('next', 16)}</i></summary>
+        <div class="setup-lbl sub">ÖV, Bergbahn &amp; Schiff</div>
+        <div class="flt-km-row" id="wishTrPills" role="group" aria-label="ÖV, Bergbahn und Schiff">${WISH_TR.map(([v, l]) => { const cur = (st.tr || []).filter((k) => k !== 'oev'); const on = v === 'any' ? !cur.length : cur.includes(v); return `<button type="button" class="km-pill ${on ? 'on' : ''}" data-v="${v}" aria-pressed="${on}">${l}</button>`; }).join('')}</div>
+        <p class="muted lvl-hint">Wähle z. B. «Ohne Bergbahn» für Touren ohne Seilbahn-Zusatzkosten, oder gezielt mit Bergbahn oder Schiff.</p>
+        <div class="setup-lbl sub">Kosten (Anreise &amp; Bergbahn)</div>${pill('budgetPills', BUDGET_WISH, st.budget || 'any')}<p class="muted lvl-hint">Geschätzt für Hin- und Rückfahrt inkl. allfälliger Bergbahn gemäss deinem ÖV-Abo.</p>
         <div class="setup-lbl sub">So viel Zeit habe ich</div>${pill('totChips', TOT, st.tot || 'any')}<p class="muted lvl-hint">Von zu Hause bis wieder zu Hause, mit Hin- und Rückfahrt und Pausen.</p>
         <div class="setup-lbl sub">Dein Können</div>${pill('lvlPills', AP.dayplan.LEVEL, AP.dayplan.lvl())}<p class="muted lvl-hint">${AP.settings.levelSet ? 'Passende Touren stehen zuerst, es fällt keine weg.' : 'Einfache Touren auf gesicherten Wegen stehen zuerst.'}</p>
         <div class="setup-lbl sub">Gehzeit</div>${pill('durChips', DUR, st.dur)}
@@ -742,7 +754,7 @@
       const spEl = AP.$('#goResults span', el), c = matchCount(); if (!spEl) return;
       spEl.textContent = isSki() ? 'Skigebiete zeigen' : !AP.data.tours.length ? 'Passende Routen zeigen' : c ? `${AP.fmtNum(c)} ${c === 1 ? 'passende Route' : 'passende Routen'} zeigen` : 'Passende Routen suchen';
       const ws = AP.$('#wishSum', el), wl = wishes();
-      if (ws) { ws.textContent = wl.length ? wl.join(' · ') : 'Gehzeit, Länge, Aufstieg, Rundtour'; ws.classList.toggle('on', !!wl.length); }
+      if (ws) { ws.textContent = wl.length ? wl.join(' · ') : 'Kosten, Bergbahn & Schiff, Gehzeit, Länge, Aufstieg'; ws.classList.toggle('on', !!wl.length); }
       const pb = AP.$('#snowPref', el);
       if (pb) { pb.hidden = isSki(); AP.$$('#snowPills .km-pill', el).forEach((x) => x.classList.toggle('on', x.dataset.v === snowPref())); }
     };
@@ -763,14 +775,14 @@
     };
     let nKey = '', nMap = null;
     const tourN = () => {
-      const key = [st.kind, st.dur, st.tot, AP.home()?.name, st.km, st.climb, st.rt, st.round, st.mode, AP.settings.tempo, AP.data.tours.length, ring() ? ring().ll + ':' + st.radius : ''].join('|');
+      const key = [st.kind, st.dur, st.tot, AP.home()?.name, st.km, st.climb, st.rt, st.round, st.mode, (st.tr || []).join(','), st.budget, st.maxChf, AP.settings.tempo, AP.data.tours.length, ring() ? ring().ll + ':' + st.radius : ''].join('|');
       if (nMap && key === nKey) return nMap;
       nKey = key; return (nMap = countN());
     };
     const countN = () => {
       const n = new Map(), kOk = st.kind != null && st.kind !== 'ski';
       const rg0 = ring();
-      for (const t of AP.data.tours) { if (rg0 && AP.dist(rg0.ll, t.s) > rg0.km * 1000) continue; if (!isTour(t) || (kOk ? !(kindOk(t) && durOk(t) && kmOk(t) && (st.mode == null || modeOk(t))) : t.winter !== winter)) continue; const r = WH.ofTour(t); if (r) n.set(r, (n.get(r) || 0) + 1); }
+      for (const t of AP.data.tours) { if (rg0 && AP.dist(rg0.ll, t.s) > rg0.km * 1000) continue; if (!isTour(t) || (kOk ? !(kindOk(t) && durOk(t) && kmOk(t) && trOk(t) && budgetOk(t) && (st.mode == null || modeOk(t))) : t.winter !== winter)) continue; const r = WH.ofTour(t); if (r) n.set(r, (n.get(r) || 0) + 1); }
       return n;
     };
     const mapLayer = () => {
@@ -907,6 +919,43 @@
     }));
     const pills = (id, key) => AP.$$(`#${id} .km-pill`, el).forEach((b) => (b.onclick = () => { AP.haptic(5); st[key] = b.dataset.v; save(); AP.$$(`#${id} .km-pill`, el).forEach((x) => x.classList.toggle('on', x === b)); recount(); }));
     AP.$$('#lvlPills [data-v]', el).forEach((b) => (b.onclick = () => { AP.haptic(5); AP.settings.level = +b.dataset.v; AP.$$('#lvlPills [data-v]', el).forEach((x) => { x.classList.toggle('on', x === b); x.setAttribute('aria-pressed', String(x === b)); }); recount(); }));
+    // Freiwillige Filter: ÖV, Bergbahn & Schiff (kombinierbar, «Egal» setzt zurück, Bergbahn & Ohne Bergbahn schliessen sich aus)
+    const syncWishTr = () => {
+      const cur = (st.tr || []).filter((k) => k !== 'oev');
+      AP.$$('#wishTrPills .km-pill', el).forEach((x) => {
+        const on = x.dataset.v === 'any' ? !cur.length : cur.includes(x.dataset.v);
+        x.classList.toggle('on', on);
+        x.setAttribute('aria-pressed', String(on));
+      });
+    };
+    AP.$$('#wishTrPills .km-pill', el).forEach((b) => (b.onclick = () => {
+      AP.haptic(5);
+      const v = b.dataset.v;
+      const keepOev = (st.tr || []).includes('oev') ? ['oev'] : [];
+      if (v === 'any') {
+        st.tr = keepOev;
+      } else {
+        const cur = (st.tr || []).filter((k) => k !== 'oev');
+        let next = cur.includes(v) ? cur.filter((x) => x !== v) : [...cur, v];
+        if (v === 'nolift' && next.includes('nolift')) next = next.filter((x) => x !== 'cable');
+        if (v === 'cable' && next.includes('cable')) next = next.filter((x) => x !== 'nolift');
+        st.tr = [...keepOev, ...next];
+      }
+      save(); syncWishTr(); recount();
+    }));
+    // Freiwilliger Filter: Kosten (synchron mit ÖV-CHF-Leiste oben)
+    AP.$$('#budgetPills .km-pill', el).forEach((b) => (b.onclick = () => {
+      AP.haptic(5);
+      st.budget = b.dataset.v;
+      if (st.budget !== 'any') {
+        st.maxChf = '';
+        AP.$$('[data-su-chf]', el).forEach((x) => x.classList.toggle('on', false));
+        const ci = AP.$('#suOevChf', el); if (ci) ci.value = '';
+      }
+      save();
+      AP.$$('#budgetPills .km-pill', el).forEach((x) => x.classList.toggle('on', x === b));
+      recount();
+    }));
     pills('kmChips', 'km'); pills('durChips', 'dur'); pills('totChips', 'tot'); pills('climbPills', 'climb'); pills('rtPills', 'rt'); pills('snowPills', 'snow');
     AP.$$('#modeChips .mp-btn', el).forEach((b) => (b.onclick = () => {
       AP.haptic(5);
@@ -938,6 +987,7 @@
       st.budget = 'any';
       save();
       AP.$$('[data-su-chf]', el).forEach((x) => x.classList.toggle('on', x.dataset.suChf === String(st.maxChf ?? '')));
+      AP.$$('#budgetPills .km-pill', el).forEach((x) => x.classList.toggle('on', x.dataset.v === 'any'));
       const ci = AP.$('#suOevChf', el); if (ci) ci.value = st.maxChf ?? '';
       recount();
     }));
@@ -1294,7 +1344,7 @@
     const qChip = (key, lbl, ic, on) => `<button type="button" class="qf-chip ${on ? 'on' : ''}" data-qf="${key}" aria-pressed="${on}">${AP.ic(ic, 14)}<span>${lbl}</span></button>`;
     const sacPfx = winter ? 'WT' : 'T';
     const sacList = [['any', 'Alle'], ['T1', sacPfx + '1'], ['T2', sacPfx + '2'], ['T3', sacPfx + '3'], ['T4', sacPfx + '4'], ['T5', sacPfx + '5'], ['T6', sacPfx + '6']];
-    const trList = [['oev', 'Mit Bahn/ÖV erreichbar', 'train'], ['train', 'Bahn / Zug', 'train'], ['boat', 'Schiff', 'boat'], ['cable', 'Bergbahn / Seilbahn', 'cable'], ['bus', 'Bus', 'bus']];
+    const trList = [['oev', 'Mit Bahn/ÖV erreichbar', 'train'], ['nolift', 'Ohne Bergbahn', 'check'], ['cable', 'Bergbahn / Seilbahn', 'cable'], ['boat', 'Schiff', 'boat'], ['train', 'Bahn / Zug', 'train'], ['bus', 'Bus', 'bus']];
     const chList = [['pano', 'Panorama / Gipfel', 'sun'], ['water', 'See / Wasser', 'drop'], ['hut', 'Einkehrmöglichkeit', 'hut']];
     const pRow = (grp, list, cur) => `<div class="dfp-pills" data-dfp-grp="${grp}">${list.map(([v, l]) => `<button type="button" class="dfp-pill ${cur === v ? 'on' : ''}" data-v="${v}" aria-pressed="${cur === v}">${l}</button>`).join('')}</div>`;
     const oevOn = trSet.has('oev') || st.mode === 'oev';
@@ -1326,6 +1376,7 @@
         </div>` : '';
     // 3.90: Ruhige Feinjustierungs-Leiste in Phase 2 (nur die 5 wichtigsten Schnell-Regler + aktive Zusatzfilter statt 18 Chips!)
     const extraAct = [
+      trSet.has('nolift') && ['tr:nolift', 'Ohne Bergbahn', 'check'],
       trSet.has('boat') && ['tr:boat', 'Schiff', 'boat'],
       trSet.has('cable') && ['tr:cable', 'Bergbahn', 'cable'],
       trSet.has('train') && ['tr:train', 'Bahn', 'train'],
@@ -1439,7 +1490,10 @@
     };
     const toggleArr = (key, val) => {
       const cur = Array.isArray(st[key]) ? st[key] : [];
-      st[key] = cur.includes(val) ? cur.filter((x) => x !== val) : [...cur, val];
+      let next = cur.includes(val) ? cur.filter((x) => x !== val) : [...cur, val];
+      if (key === 'tr' && val === 'nolift' && next.includes('nolift')) next = next.filter((x) => x !== 'cable');
+      if (key === 'tr' && val === 'cable' && next.includes('cable')) next = next.filter((x) => x !== 'nolift');
+      st[key] = next;
     };
     const btnFlt = AP.$('#btnDetailFlt', el);
     if (btnFlt) btnFlt.onclick = () => {
@@ -1918,7 +1972,7 @@
 
   // Welcher einzelne Filter verhindert Treffer? Für jeden zählen, was ohne ihn übrig bleibt
   function lessFilters() {
-    const trNm = { oev: 'Mit ÖV', train: 'Bahn', boat: 'Schiff', cable: 'Bergbahn', bus: 'Bus' };
+    const trNm = { oev: 'Mit ÖV', nolift: 'Ohne Bergbahn', train: 'Bahn', boat: 'Schiff', cable: 'Bergbahn', bus: 'Bus' };
     const chNm = { pano: 'Panorama / Gipfel', water: 'See / Wasser', hut: 'Einkehr' };
     const F = [
       ...(st.tr || []).map((k) => ({ label: trNm[k] || k, set: { tr: st.tr.filter((x) => x !== k) } })),
