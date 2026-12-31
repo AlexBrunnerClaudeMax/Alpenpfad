@@ -1990,6 +1990,10 @@
       q = q.trim();
       if (AI.busy && SOS.test(q)) { AI.stop(); AP.sos.open(); return; } // Notfall wartet nie auf eine laufende Antwort
       if (!q || AI.busy) return;
+      if (!SOS.test(q) && AP.pro && !AP.pro.isPro() && !AP.pro.useAi()) {
+        AP.pro.open('ai', () => send(q));
+        return;
+      }
       AI.busy = true; AI._pend = q; follow = true;
       try { await answer(q); }
       finally {

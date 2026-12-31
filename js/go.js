@@ -318,12 +318,13 @@
     const homeNm = AP.home()?.name || '';
     const lvlLbl = (AP.dayplan?.LEVEL?.find((x) => x[0] === AP.dayplan.lvl()) || [])[1] || '';
     const tab = (id, ic, lbl, cnt) => `<button type="button" class="prof-tab ${MT.profTab === id ? 'on' : ''}" data-ptab="${id}">${AP.ic(ic, 15)}<span>${lbl}${cnt ? ` (${cnt})` : ''}</span></button>`;
+    const proSt = AP.pro?.status?.() || { active: false, label: 'Gratis' };
     return `<div class="prof-head">
       <div class="row" style="justify-content:space-between;align-items:flex-start;gap:10px">
         <div class="row" style="gap:11px;align-items:center;min-width:0">
           <button type="button" class="prof-av" id="pfEditAv" title="Profil bearbeiten" aria-label="Profil bearbeiten">${p.avatar ? `<img src="${p.avatar}" alt="Profilbild" />` : AP.ic('user', 24)}</button>
           <div style="min-width:0">
-            <div class="row" style="gap:6px;align-items:center"><h1 style="margin:0;font-size:20px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${AP.esc(p.name || 'Mein Alpen-Profil')}</h1><button type="button" class="icon-btn sm" id="pfEditBtn" title="Profil bearbeiten" aria-label="Profil bearbeiten">${AP.ic('edit', 14)}</button></div>
+            <div class="row" style="gap:6px;align-items:center"><h1 style="margin:0;font-size:20px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${AP.esc(p.name || 'Mein Alpen-Profil')}</h1>${proSt.active ? '<span class="pro-tag on">PRO</span>' : ''}<button type="button" class="icon-btn sm" id="pfEditBtn" title="Profil bearbeiten" aria-label="Profil bearbeiten">${AP.ic('edit', 14)}</button></div>
             ${p.bio ? `<small class="muted" style="display:block;margin-top:1px">${AP.esc(p.bio)}</small>` : ''}
             <div class="prof-badges">
               <span class="prof-bdg prof-rank">${AP.ic('peak', 11)} ${AP.esc(rk.name)}</span>
@@ -336,6 +337,11 @@
           </div>
         </div>
       </div>
+      <button type="button" class="prof-pro-bar ${proSt.active ? 'on' : ''}" id="pfProBtn">
+        <span class="ppb-ic">${AP.ic('spark', 16)}</span>
+        <span class="grow"><b>${proSt.active ? `All in Alps Pro aktiv · ${AP.esc(proSt.label)}` : 'All in Alps Pro · 7 Tage gratis testen'}</b><small>${proSt.active ? '3D, Profi-Wetter, Live-Schneegrenze, KI & Uhr-GPX freigeschaltet' : '3D-Karte, Profi-Wetter, Schneegrenze, Berg-KI & Sportuhr-GPX'}</small></span>
+        ${AP.ic('next', 15)}
+      </button>
       <div class="prof-stats prof-stats-4 num">
         <div class="ps-box"><b>${AP.fmtNum(h.length)}</b><small>${h.length === 1 ? 'Tour' : 'Touren'}</small></div>
         <div class="ps-box"><b>${totKm.toFixed(1)}</b><small>km</small></div>
@@ -393,15 +399,17 @@
       </div>`).join('')}</div>`;
   };
   const bindProfileHead = (el) => {
-    const eb = AP.$('#pfEditBtn', el), av = AP.$('#pfEditAv', el);
+    const eb = AP.$('#pfEditBtn', el), av = AP.$('#pfEditAv', el), pb = AP.$('#pfProBtn', el);
     if (eb) eb.onclick = () => MT.editProfile(() => MT.render(el));
     if (av) av.onclick = () => MT.editProfile(() => MT.render(el));
+    if (pb) pb.onclick = () => AP.pro?.open?.(null, () => MT.render(el));
     AP.$$('[data-ptab]', el).forEach((b) => (b.onclick = () => {
       AP.haptic(5);
       MT.profTab = b.dataset.ptab;
       MT.render(el);
     }));
   };
+  AP.on('pro', () => { if (AP.app.view === 'mytour' || AP.app.view === 'more') MT.render(AP.$('#view')); if (AP.app.view === 'map') AP.more.mapView(AP.$('#view')); AP.map?.applyOverlays?.(); });
   MT.compressPhoto = (file) => new Promise((res, rej) => {
     const reader = new FileReader();
     reader.onerror = rej;
@@ -580,13 +588,13 @@
   };
   const bindCollection = (el) => {
     const imp = AP.$('#colImpGpx', el);
-    if (imp) imp.onclick = () => MT.importGpxToCollection(() => MT.render(el));
+    if (imp) imp.onclick = () => AP.pro.require('gpx', () => MT.importGpxToCollection(() => MT.render(el)));
     AP.$$('[data-hphoto]', el).forEach((b) => (b.onclick = () => MT.addPhoto(b.dataset.hphoto, () => MT.render(el))));
-    AP.$$('[data-hstory]', el).forEach((b) => (b.onclick = () => MT.storyCard(b.dataset.hstory)));
-    AP.$$('[data-hgpx]', el).forEach((b) => (b.onclick = () => {
+    AP.$$('[data-hstory]', el).forEach((b) => (b.onclick = () => AP.pro.require('story', () => MT.storyCard(b.dataset.hstory))));
+    AP.$$('[data-hgpx]', el).forEach((b) => (b.onclick = () => AP.pro.require('gpx', () => {
       const it = MT.history().find((x) => x.id === b.dataset.hgpx);
       if (it) { MT.trackGpx(it); AP.toast('GPX gespeichert – bereit für Strava & Sportuhr'); }
-    }));
+    })));
     AP.$$('[data-hmap]', el).forEach((b) => (b.onclick = () => {
       const it = MT.history().find((x) => x.id === b.dataset.hmap);
       if (!it?.pts?.length) return;
@@ -858,7 +866,7 @@
       AP.$('#mtTell', el).onclick = () => tell(t, MT.get() || plan);
       AP.$('#mtCal', el).onclick = () => toCal(t, MT.get() || plan);
       const wg = AP.$('#mtWatchGpx', el);
-      if (wg) wg.onclick = async () => { const c = MT.coords || (await AP.tour.geometry(t).catch(() => t.g)); if (c?.length > 1) { AP.tour.download(t.name, AP.tour.gpxXml(t.name, c)); AP.toast('GPX für Sportuhr geladen'); } };
+      if (wg) wg.onclick = () => AP.pro.require('gpx', async () => { const c = MT.coords || (await AP.tour.geometry(t).catch(() => t.g)); if (c?.length > 1) { AP.tour.download(t.name, AP.tour.gpxXml(t.name, c)); AP.toast('GPX für Sportuhr geladen'); } });
     }
     const pb = AP.$('#mtPause', el);
     if (pb) pb.onclick = () => { MT.paused = !MT.paused; AP.toast(MT.paused ? 'Aufzeichnung pausiert' : 'Aufzeichnung läuft weiter'); MT.render(el); };

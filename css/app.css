@@ -4375,3 +4375,35 @@ body.season-winter .intro.setup .su-card {
 .ach-tx{min-width:0;flex:1}
 .ach-tx b{display:block;font-size:12.5px;color:var(--ink)}
 .ach-tx small{display:block;font-size:11px;color:var(--muted)}
+
+/* 4.50: All in Alps Pro (Paywall, Badges, Profil-Banner & Tester-Code) */
+.pro-tag{display:inline-flex;align-items:center;justify-content:center;font-size:9.5px;font-weight:850;letter-spacing:.04em;padding:2px 6px;border-radius:999px;margin-left:5px;vertical-align:middle;background:linear-gradient(135deg,#F59E0B,#D97706);color:#fff;box-shadow:0 1px 3px rgba(217,119,6,.3)}
+.pro-tag.on{background:linear-gradient(135deg,#10B981,#047857);box-shadow:0 1px 4px rgba(4,120,87,.25)}
+.prof-pro-bar{display:flex;align-items:center;gap:10px;width:100%;text-align:left;margin-top:10px;padding:10px 12px;border-radius:14px;border:1.5px solid #FDE68A;background:linear-gradient(135deg,#FFFBEB,#FEF3C7);color:var(--ink);cursor:pointer;transition:transform .12s}
+.prof-pro-bar:active{transform:scale(.98)}
+.prof-pro-bar.on{border-color:#A7F3D0;background:linear-gradient(135deg,#ECFDF5,#D1FAE5)}
+.prof-pro-bar .ppb-ic{width:34px;height:34px;border-radius:10px;background:linear-gradient(135deg,#F59E0B,#D97706);color:#fff;display:grid;place-items:center;flex:none}
+.prof-pro-bar.on .ppb-ic{background:linear-gradient(135deg,#10B981,#047857)}
+.prof-pro-bar b{display:block;font-size:13px;line-height:1.25}
+.prof-pro-bar small{display:block;font-size:11.5px;color:var(--ink-2);margin-top:1px}
+.pro-pill{display:inline-flex;align-items:center;gap:5px;font-size:11px;font-weight:850;letter-spacing:.06em;padding:4px 10px;border-radius:999px;background:linear-gradient(135deg,#F59E0B,#D97706);color:#fff}
+.pro-crown{width:34px;height:34px;border-radius:10px;background:linear-gradient(135deg,#10B981,#047857);color:#fff;display:grid;place-items:center}
+.pro-trust{display:flex;align-items:flex-start;gap:8px;margin:10px 0;padding:9px 11px;border-radius:12px;background:#ECFDF5;border:1px solid #A7F3D0;color:#065F46;font-size:12px;line-height:1.4}
+.pro-trust .ic{flex:none;margin-top:1px;color:#059669}
+.pro-feat-list{display:flex;flex-direction:column;gap:7px;margin:10px 0 12px}
+.pro-feat-row{display:flex;align-items:flex-start;gap:8px;padding:6px 8px;border-radius:10px}
+.pro-feat-row.hl{background:#FFFBEB;border:1px solid #FDE68A}
+.pro-feat-row .ic{flex:none;margin-top:2px;color:#059669}
+.pro-feat-row b{display:block;font-size:13px;color:var(--ink)}
+.pro-feat-row small{display:block;font-size:11.5px;color:var(--muted);line-height:1.3}
+.pro-plans{display:flex;flex-direction:column;gap:8px;margin:10px 0 12px}
+.pro-plan{position:relative;display:flex;flex-direction:column;width:100%;padding:12px 14px;border-radius:14px;border:1.5px solid var(--line);background:#fff;color:var(--ink);cursor:pointer;transition:border-color .15s,box-shadow .15s}
+.pro-plan.on{border-color:#0F4C3A;background:linear-gradient(145deg,#F0FDF4,#FFFFFF);box-shadow:0 4px 14px rgba(15,76,58,.12)}
+.pro-plan b{display:block;font-size:14.5px}
+.pro-plan small{display:block;font-size:12px;color:var(--muted);margin-top:1px}
+.pro-plan strong{font-size:16px;color:#0F4C3A}
+.pro-ptag{position:absolute;top:-9px;right:12px;font-style:normal;font-size:10.5px;font-weight:800;padding:2px 8px;border-radius:999px;background:#0F4C3A;color:#fff}
+.pro-cta{font-size:15px;padding:13px 16px}
+.pro-code-fold{margin-top:12px;padding-top:10px;border-top:1px solid var(--line);font-size:12.5px}
+.pro-code-fold summary{cursor:pointer;font-weight:700;color:var(--ink-2);text-align:center;list-style:none}
+.pro-active-card{background:linear-gradient(135deg,#ECFDF5,#FFFFFF);border-color:#A7F3D0;margin-bottom:10px}

@@ -934,6 +934,7 @@
   };
 
   M.set3d = (on) => {
+    if (on && AP.pro && !AP.pro.isPro()) { AP.pro.open('3d', () => M.set3d(true)); return; }
     M.is3d = on;
     // Viele Zusatzebenen in 3D sind auf dem Handy schwer: kurz darauf hinweisen
     if (on && M.mobile) { const n = [M.overlays.slope, M.overlays.wrz === true, M.overlays.pistes === true, M.overlays.ski === true, AP.avalanche?.mapOn, AP.snow?.on, AP.radar?.on].filter(Boolean).length; if (n >= 2) AP.toast(`3D mit ${n} Zusatzebenen kann auf dem Handy ruckeln. Tipp: nicht benötigte Ebenen ausschalten.`, 5000); }
@@ -1463,7 +1464,7 @@
         ${ck('wtrails', ov.trails && ov.wtrails !== false, '<i class="ln" style="background:#E044C2"></i>', 'Winterwege präpariert (Hellpink)')}
         ${ck('snowshoe', ov.trails && ov.snowshoe !== false, '<i class="ln" style="background:#8C0A50"></i>', 'Schneeschuhrouten (Dunkelpink/Rot)')}
         ${ck('skitours', ov.trails && ov.skitours !== false, '<i class="ln" style="background:#0033FF"></i>', 'Skitouren (Blau)')}
-        ${ck('summerTrails', ov.summerTrails === true, '<i class="ln" style="background:#EE8A12"></i>', 'Sommer-Wanderwege (mit Schneegrenze)')}
+        ${ck('summerTrails', ov.summerTrails === true, '<i class="ln" style="background:#EE8A12"></i>', `Sommer-Wanderwege${AP.pro && !AP.pro.isPro() ? ' (Schneegrenze: PRO)' : ' (mit Schneegrenze)'}`)}
       </div>${ov.summerTrails === true ? '<div class="leg-row" style="margin-top:5px"><span><i class="ln" style="background:#EE8A12"></i>Gelb</span><span><i class="ln" style="background:#E0362C"></i>Rot</span><span><i class="ln" style="background:#2563EB"></i>Blau · durchgezogen = schneefrei, gestrichelt = mit Schnee</span></div>' : ''}</div>`;
     }
     if (AP.avalanche?.mapOn) h += AP.avalanche.legendHtml();
@@ -1515,6 +1516,7 @@
   };
   M.updateSnowTrails = async () => {
     if (!map || M.noGL || AP.settings.season !== 'winter') return;
+    if (AP.pro && !AP.pro.isPro()) { M._snowTrailHasData = false; M.setData('vtrail-snow', fc([])); return; }
     if (!map.getLayer('vtrail-snow-dash') || map.getLayoutProperty('vtrail-snow-dash', 'visibility') === 'none') return;
     if (!snowTrailBound) {
       snowTrailBound = true;

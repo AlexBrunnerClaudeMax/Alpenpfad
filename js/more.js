@@ -60,7 +60,8 @@
     };
   };
   MO.setLayer = async (k, v) => { const L = layers()[k]; if (L && L[3]() !== v) await L[4](v); };
-  MO.layerTiles = (keys) => { const L = layers(); return `<div class="ml-grid">${keys.map((k) => { const [ic, n, s, on] = L[k]; return `<label class="ml-card"><input type="checkbox" data-ly="${k}" ${on() ? 'checked' : ''}><span class="ml-ic">${AP.ic(ic, 19)}</span><span class="ml-txt"><b>${n}</b><small>${s}</small></span></label>`; }).join('')}</div>`; };
+  const PRO_LAYERS = new Set(['radar', 'clouds', 'fog', 'snow']);
+  MO.layerTiles = (keys) => { const L = layers(); return `<div class="ml-grid">${keys.map((k) => { const [ic, n, s, on] = L[k]; const pb = PRO_LAYERS.has(k) && AP.pro ? AP.pro.badge(k) : ''; return `<label class="ml-card"><input type="checkbox" data-ly="${k}" ${on() ? 'checked' : ''}><span class="ml-ic">${AP.ic(ic, 19)}</span><span class="ml-txt"><b>${n}${pb}</b><small>${s}</small></span></label>`; }).join('')}</div>`; };
   // «Mehr Ebenen», zugeklappt: groups = [[Titel, [Ebenen]]]. Der Untertitel sagt, was davon eingeschaltet ist.
   const foldTxt = (groups) => { const L = layers(), on = groups.flatMap(([, l]) => l).filter((k) => L[k][3]()).map((k) => L[k][1].replace('\u00ad', '')); return on.length ? 'Ein: ' + on.join(', ') : groups.map(([t]) => t).join(', '); };
   MO.layerFold = (groups, open) => `<details class="fold" data-lyfold ${open ? 'open' : ''}>
@@ -75,6 +76,11 @@
   MO.bindLayers = (el, done) => AP.$$('[data-ly]', el).forEach((c) => (c.onchange = async () => {
     const k = c.dataset.ly, on = c.checked;
     AP.haptic(5);
+    if (on && PRO_LAYERS.has(k) && AP.pro && !AP.pro.isPro()) {
+      c.checked = false;
+      AP.pro.open(k, async () => { c.checked = true; await layers()[k][4](true); done?.(k, true); });
+      return;
+    }
     await layers()[k][4](on);
     done?.(k, on);
     // Handy: Was man einschaltet, soll man auf der Karte auch sehen
@@ -206,7 +212,9 @@
     const ph = AP.street?.gKey?.() ? 'Google Street View eingeschaltet' : 'Panoramax, Wikimedia Commons';
     const row = (id, ic, t, s) => `<button class="list-item" id="${id}"><div class="li-ic">${AP.ic(ic)}</div><div class="grow"><b>${t}</b><small>${s}</small></div>${AP.ic('next', 18)}</button>`;
     const isNative = !!window.Capacitor?.isNativePlatform?.();
+    const proSt = AP.pro?.status?.() || { active: false, label: 'Gratis' };
     return `
+        ${row('mPro', 'spark', proSt.active ? `All in Alps Pro (${proSt.label})` : 'All in Alps Pro', proSt.active ? 'Alle Pro-Funktionen aktiv · verwalten' : '3D, Profi-Wetter, Schneegrenze, KI & Uhr-GPX · 7 Tage gratis')}
         ${row('mOrigin', 'home', 'Startort', AP.esc(AP.home()?.name || 'nicht gewählt'))}
         ${row('mSetup', 'walk', 'Können und Anreise', AP.esc(AP.setup.brief()))}
         ${isNative ? '' : row('mInstall', 'dl', MO.deferred ? 'App jetzt installieren' : 'App aufs Handy', MO.deferred ? 'Ein Klick, dann ist die App auf dem Gerät' : `QR-Code, Android-APK ${AP.VERSION} oder iPhone`)}
@@ -224,10 +232,11 @@
         <button class="list-item" data-legal="disclaimer"><div class="grow"><b>Haftung und Eigenverantwortung</b></div>${AP.ic('next', 18)}</button>
         <button class="list-item" data-legal="sources"><div class="grow"><b>Datenquellen</b></div>${AP.ic('next', 18)}</button>
       </details>
-      <p class="muted" style="text-align:center;margin:14px 0 2px;font-size:12.5px">All in Alps v${AP.VERSION}</p>`;
+      <p class="muted" id="mVerTap" style="text-align:center;margin:14px 0 2px;font-size:12.5px;user-select:none;cursor:pointer">All in Alps v${AP.VERSION}</p>`;
   };
   MO.bindSettings = (el, again) => {
     const on = (id, fn) => { const b = AP.$('#' + id, el); if (b) b.onclick = fn; };
+    on('mPro', () => AP.pro?.open?.(null, again));
     on('mSetup', () => AP.setup.open('me'));
     on('mOrigin', () => AP.discover.pickOrigin(again));
     on('mAi', () => AP.ai.settings(again));
@@ -238,6 +247,15 @@
     const wk = AP.$('#mWake', el); if (wk) wk.onchange = (e) => AP.mytour.setWake(e.target.checked);
     on('mBack', () => AP.help.backup());
     on('mHelp', () => AP.help.open());
+    const vt = AP.$('#mVerTap', el);
+    if (vt) {
+      let taps = 0, tapT = 0;
+      vt.onclick = () => {
+        clearTimeout(tapT); taps++;
+        tapT = setTimeout(() => { taps = 0; }, 1800);
+        if (taps >= 5) { taps = 0; AP.pro?.setDev?.(!AP.pro.status().dev); again?.(); }
+      };
+    }
     AP.$$('[data-legal]', el).forEach((b) => (b.onclick = () => MO.legal(b.dataset.legal)));
   };
   MO.render = (el) => AP.mytour.render(el);
