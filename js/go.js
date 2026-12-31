@@ -363,7 +363,7 @@
       ${h.length ? `<div class="hero-rec num"><span>Längste: <b>${maxKm.toFixed(1)} km</b></span><span>Höchster Aufstieg: <b>↑ ${AP.fmtNum(maxUp)} m</b></span><span>Ziel: <b>${pct} %</b></span></div>` : ''}
       <button type="button" class="prof-pro-bar ${proSt.active ? 'on' : ''}" id="pfProBtn">
         <span class="ppb-ic">${AP.ic('spark', 16)}</span>
-        <span class="grow"><b>${proSt.active ? `All in Alps Pro aktiv · ${AP.esc(proSt.label)}` : 'All in Alps Pro · 7 Tage gratis testen'}</b><small>${proSt.active ? '3D-Flug, 7-Tage, ÖV-Plan, Profi-Wetter & Uhr-GPX aktiv' : '7-Tage-Planer, ÖV-Plan, 3D-Flug, Profi-Wetter & Uhr-GPX'}</small></span>
+        <span class="grow"><b>${proSt.active ? `All in Alps Pro aktiv · ${AP.esc(proSt.label)}` : 'All in Alps Pro · 7 Tage gratis testen'}</b><small>${proSt.active ? 'Offline-Karten, 3D-Flug, 7-Tage, ÖV-Plan & Profi-Wetter aktiv' : 'Offline-Karten, 7-Tage, ÖV-Plan, 3D-Flug & Profi-Wetter'}</small></span>
         ${AP.ic('next', 15)}
       </button>
     </div>
@@ -769,7 +769,7 @@
     const e = await AP.offline.tourState(t);
     box.innerHTML = e ? row('check', 'Für Funkloch gespeichert', `Karte, Strecke & Profil · Stand ${new Date(e.at).toLocaleDateString('de-CH')}`, '<button type="button" class="btn sm" data-r="off">Erneuern</button>')
       : row('dl', 'Für Funkloch speichern', 'Sichert Karte, Strecke & Profil komplett ohne Netz.', '<button type="button" class="btn sm" data-r="off">Speichern</button>');
-    AP.$('[data-r="off"]', box).onclick = async (ev) => { ev.currentTarget.disabled = true; await AP.offline.saveTour(t, AP.$('#mtOffBox', el), plan.date >= AP.isoDate(new Date()) ? plan.date : undefined); drawOff(el, t, plan); };
+    AP.$('[data-r="off"]', box).onclick = (ev) => AP.pro.require('offline', async () => { ev.currentTarget.disabled = true; await AP.offline.saveTour(t, AP.$('#mtOffBox', el), plan.date >= AP.isoDate(new Date()) ? plan.date : undefined); drawOff(el, t, plan); });
   }
   // Text zum Weitergeben: Tour, Tag, ungefähre Zeiten (nur, was bekannt ist)
   MT.tellText = (t, plan) => {

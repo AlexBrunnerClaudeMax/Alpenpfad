@@ -16,6 +16,7 @@
   P.FREE_COL_MAX = FREE_COL_MAX;
 
   P.FEATURES = {
+    offline: { t: 'Offline-Karten & Offline-Touren', s: 'Speichere ganze Gebiete & Touren für unterwegs ohne Empfang (Funkloch)' },
     week: { t: '7-Tage- & Wochenend-Planer', s: 'Plane Touren & Schönwetter für die ganze Woche (Gratis: Heute & Morgen)' },
     oevplan: { t: 'Komfort-ÖV-Tagesplan & Preise', s: 'Automatischer Tür-zu-Tür-Zeitplan mit Rückfahrts-Alarm & GA/Halbtax-Rechner' },
     flyover: { t: '3D-Routenflug & 3D-Berge', s: 'Fliege jede Tour vorab filmreif in 3D über die Schweizer Alpen ab' },
@@ -24,6 +25,8 @@
     clouds: { t: 'Wolken-Prognose', s: 'Stündliche Bewölkung für die ganze Schweiz' },
     fog: { t: 'Nebelmeer-Karte', s: 'Live-Nebelobergrenze – finde die Sonne über dem Nebel' },
     snow: { t: 'Schneehöhen-Fläche', s: 'Gemessene & berechnete Schneedecke in der ganzen Schweiz' },
+    slope: { t: 'Steile Hänge (> 30°)', s: 'Hangneigungskarte von swisstopo für Winter- und Skitouren' },
+    wrz: { t: 'Wildruhezonen', s: 'Offizielle Schutz- und Wildruhezonen (BAFU & Kantone)' },
     snowline: { t: 'Live-Schneegrenze auf Sommerwegen', s: 'Zeigt durchgezogen vs. gestrichelt, wo Sommerwege schneefrei sind' },
     ai: { t: 'Berg-KI unbegrenzt', s: `Unbegrenzte Touren- & Wetterberatung (Gratis: ${FREE_AI_WEEK} Fragen/Woche)` },
     story: { t: '9:16 Story-Bild', s: 'Teile deine aufgezeichnete Tour mit Route, Stats & Foto' },
@@ -173,8 +176,8 @@
     }
 
     let sel = 'yearly';
-    const freeTrust = 'Offline-Karten, Lawinenbulletin, Steile Hänge, Wildruhezonen & Notfall-Teilen bleiben immer gratis.';
-    const listKeys = ['week', 'oevplan', 'flyover', 'radar', 'snowline', 'ai', 'gpx'];
+    const freeTrust = 'SLF-Lawinenbulletin, Tageswetter & Rega-Notfall-Teilen (1414) bleiben immer gratis.';
+    const listKeys = ['offline', 'week', 'oevplan', 'flyover', 'radar', 'slope', 'ai'];
     if (feat && !listKeys.includes(feat) && P.FEATURES[feat]) listKeys.unshift(feat);
 
     AP.modal(`<div class="pro-modal">

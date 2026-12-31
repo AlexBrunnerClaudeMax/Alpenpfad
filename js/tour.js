@@ -625,7 +625,7 @@
     AP.$('#tGpx', el).onclick = () => AP.pro.require('gpx', () => T.gpx(t, C.coords, C.prof));
     AP.$('#tShare', el).onclick = () => AP.share(t.name + (date !== today ? ' am ' + AP.fmtDay(noon(date)) : ''), '#tour=' + encodeURIComponent(t.key) + (date !== today ? '&d=' + date : ''));
     AP.$('#tFav', el).onclick = (e) => { const on = AP.mytour.toggleFav(t.key); const b = e.currentTarget; b.classList.toggle('on', on); b.setAttribute('aria-pressed', String(on)); b.querySelector('span').textContent = on ? 'Gemerkt' : 'Merken'; AP.toast(on ? 'In der Merkliste unter «Meine»' : 'Aus der Merkliste entfernt'); };
-    AP.$('#tOff', el).onclick = () => AP.offline.saveTour(t, AP.$('#tOffBox', el));
+    AP.$('#tOff', el).onclick = () => AP.pro.require('offline', () => AP.offline.saveTour(t, AP.$('#tOffBox', el)));
     AP.$$('[data-tai]', el).forEach((b) => (b.onclick = () => {
       const m = b.dataset.tai;
       if (m === 'fragen') return AP.ai.open('', { tour: t });
@@ -639,7 +639,7 @@
       AP.ai.open(prompts[m] || 'Berate mich zu dieser Route', { tour: t });
     }));
     AP.offline.tourState(t).then((s) => { const b = AP.$('#tOff span', el); if (b && s) b.textContent = 'Gespeichert'; });
-    const sl = AP.$('#tSlope', el); if (sl) sl.onclick = () => { AP.haptic(5); T.layer('slope', 'wrz'); };
+    const sl = AP.$('#tSlope', el); if (sl) sl.onclick = () => AP.pro.require('slope', () => { AP.haptic(5); T.layer('slope', 'wrz'); });
     const po = AP.$('#tPickOrigin', el); if (po) po.onclick = () => AP.discover.pickOrigin(() => { if (live()) T.render(el, { key }); });
 
     // Karte sofort mit Übersichtslinie und ruhigem Smooth-Zoom fokussieren
