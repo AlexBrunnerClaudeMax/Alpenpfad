@@ -123,6 +123,7 @@
       </details>
       <div class="mv-quick-grid">
         <button type="button" class="mv-qtile" id="mvPlan"><span class="me-ic">${AP.ic('pen', 20)}</span><b>Route zeichnen</b><small>Eigene Tour planen</small></button>
+        <button type="button" class="mv-qtile" id="mvAr"><span class="me-ic">${AP.ic('peak', 20)}</span><b>Gipfel-AR${AP.pro ? AP.pro.badge('ar') : ''}</b><small>Kamera &amp; Kompass</small></button>
         <button type="button" class="mv-qtile" id="mvRep"><span class="me-ic">${AP.ic('flag', 20)}</span><b>Weg melden</b><small>Schnee, Brunnen, Hinweis</small></button>
         <button type="button" class="mv-qtile" id="mvOff"><span class="me-ic">${AP.ic('dl', 20)}</span><b>Offline speichern${AP.pro ? AP.pro.badge('offline') : ''}</b><small>Diesen Ausschnitt</small></button>
       </div>`;
@@ -158,6 +159,7 @@
     };
     AP.$('#mvOff', el).onclick = () => AP.pro.require('offline', () => AP.offline.saveArea());
     AP.$('#mvPlan', el).onclick = () => AP.plan.start();
+    const mvAr = AP.$('#mvAr', el); if (mvAr) mvAr.onclick = () => AP.ar?.open?.();
     const mvRep = AP.$('#mvRep', el); if (mvRep) mvRep.onclick = () => AP.reports?.openCreate?.();
     if (keptT) {
       AP.$('#mvKeptBack', el).onclick = () => AP.tour.open(keptT.key);

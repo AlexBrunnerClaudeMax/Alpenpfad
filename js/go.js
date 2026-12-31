@@ -707,7 +707,8 @@
           <button type="button" class="btn sm" data-hphoto="${AP.esc(it.id)}">${AP.ic('camera', 14)} Foto</button>
           <button type="button" class="btn sm" data-hshare="${AP.esc(it.id)}">${AP.ic('user', 14)} ${AP.social?.shared?.(it.id) ? 'Geteilt' : 'Freunden zeigen'}</button>
           <button type="button" class="btn sm" data-hstory="${AP.esc(it.id)}">${AP.ic('image', 14)} Story-Bild</button>
-          ${it.pts?.length > 1 ? `<button type="button" class="btn sm" data-hgpx="${AP.esc(it.id)}" title="Für Strava, Garmin, Apple Watch, Polar und Suunto">${AP.ic('watch', 14)} Strava / Uhr</button>
+          ${it.pts?.length > 1 ? `<button type="button" class="btn sm" data-hfly="${AP.esc(it.id)}" title="3D-Flyover mit Höhenprofil">${AP.ic('globe', 14)} 3D-Replay</button>
+          <button type="button" class="btn sm" data-hgpx="${AP.esc(it.id)}" title="Für Strava, Garmin, Apple Watch, Polar und Suunto">${AP.ic('watch', 14)} Strava / Uhr</button>
           <button type="button" class="icon-btn" data-hmap="${AP.esc(it.id)}" aria-label="${AP.esc(it.name)} auf der Karte zeigen">${AP.ic('map', 16)}</button>` : ''}
           ${it.key ? `<button type="button" class="icon-btn" data-tour="${AP.esc(it.key)}" aria-label="${AP.esc(it.name)} öffnen">${AP.ic('compass', 16)}</button>` : ''}
           <button type="button" class="icon-btn" data-hdel="${AP.esc(it.id)}" aria-label="${AP.esc(it.name)} aus dem Logbuch löschen">${AP.ic('trash', 16)}</button>
@@ -719,6 +720,11 @@
     if (imp) imp.onclick = () => AP.pro.require('gpx', () => MT.importGpxToCollection(() => MT.render(el)));
     AP.$$('[data-hphoto]', el).forEach((b) => (b.onclick = () => MT.addPhoto(b.dataset.hphoto, () => MT.render(el))));
     AP.$$('[data-hstory]', el).forEach((b) => (b.onclick = () => AP.pro.require('story', () => MT.storyCard(b.dataset.hstory))));
+    AP.$$('[data-hfly]', el).forEach((b) => (b.onclick = () => {
+      const it = LB.get(b.dataset.hfly);
+      if (!it?.pts?.length) return;
+      AP.flyover?.play({ name: it.name, coords: it.pts, km: it.km, up: it.up, trackItem: it });
+    }));
     AP.$$('[data-hgpx]', el).forEach((b) => (b.onclick = () => AP.pro.require('gpx', () => {
       const it = LB.get(b.dataset.hgpx);
       if (it?.pts?.length > 1) { MT.trackGpx(it); AP.toast('GPX gespeichert – bereit für Strava & Sportuhr'); }

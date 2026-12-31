@@ -302,19 +302,16 @@
     save();
   };
   const TEMPO = [[0.8, 'Zügig'], [1, 'Normal'], [1.25, 'Gemütlich']];
-  // Zeitbudget von Tür zu Tür: Hinfahrt, Tour mit Pausen, Rückfahrt – oder 2-Tages-Hüttentour (max. 2 Tage)
-  const TOT = [['any', 'Egal'], ['240', 'bis 4 h'], ['360', 'bis 6 h'], ['480', 'bis 8 h'], ['600', 'bis 10 h'], ['720', 'bis 12 h'], ['2d', '2 Tage (mit Hütte)']];
+  // Zeitbudget von Tür zu Tür: Hinfahrt, Tour mit Pausen, Rückfahrt
+  if (st.tot === '2d') st.tot = 'any';
+  const TOT = [['any', 'Egal'], ['240', 'bis 4 h'], ['360', 'bis 6 h'], ['480', 'bis 8 h'], ['600', 'bis 10 h'], ['720', 'bis 12 h']];
   X.whole = (t) => (AP.home() ? 2 * X.rideMin(t) + AP.dayplan.walk(t) : null);
   const totOk = (t) => {
     if (!st.tot || st.tot === 'any') return true;
-    if (st.tot === '2d') {
-      const hasHut = !!(t.l === 'ht' || t.z?.h || t.z?.eh || /hütte|cabane|capanna|chamanna|berghaus/i.test(String(t.name || t.t || '') + ' ' + String(t.desc || '')) || /h/.test(t.tg || ''));
-      return hasHut || (t.days || 0) >= 2 || AP.data.time(t) >= 320 || (t.km || 0) >= 16 || (t.up || 0) >= 1000;
-    }
     const w = X.whole(t);
     return w == null || w <= +st.tot;
   };
-  const totTxt = () => (st.tot && st.tot !== 'any' ? TOT.find((x) => x[0] === st.tot)?.[1] + (/d$/.test(st.tot) ? '' : ' insgesamt') : '');
+  const totTxt = () => (st.tot && st.tot !== 'any' ? TOT.find((x) => x[0] === st.tot)?.[1] + ' insgesamt' : '');
   // Ein langer Fussweg bis zum Start oder zurück zählt zur Gehzeit
   const legsBy = (t, car) => { const m = AP.data.inn(t, car) + AP.data.out(t, car); return m >= AP.data.LONG ? m : 0; };
   // «Beides»: Fällt der Fussweg mit dem Auto weg, zählt er nicht

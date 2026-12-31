@@ -1557,7 +1557,8 @@
   // 4.60: Filmreifer 3D-Routenflug (Flyover) entlang einer Tour
   let flyRaf = 0;
   M.stopFlyover = () => { if (flyRaf) { cancelAnimationFrame(flyRaf); flyRaf = 0; } };
-  M.flyover = (coords) => {
+  M.flyover = (coords, opts) => {
+    if (AP.flyover?.play) { AP.flyover.play({ ...(opts || {}), coords }); return; }
     if (!map || M.noGL || !coords || coords.length < 2) return;
     if (AP.pro && !AP.pro.isPro()) { AP.pro.open('flyover', () => M.flyover(coords)); return; }
     M.stopFlyover();
