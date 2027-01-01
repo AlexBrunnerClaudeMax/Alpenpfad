@@ -15,6 +15,17 @@ Copyright (c) MapLibre contributors
 Lizenz: BSD-3-Clause
 https://github.com/maplibre/maplibre-gl-js
 
+3D-Figur (data/figur.json): Körper, Haut, Augen und Frisuren aus MakeHuman
+Data Collection AB, Joel Palmius, Jonas Hauquier; Frisuren auch von Margaret Toigo und RehmanPolanski
+Lizenz: CC0 1.0 (gemeinfrei), bezogen über das Paket ara3d-data
+http://www.makehumancommunity.org
+
+Gesichtspunkte (data/gesicht.json): MediaPipe Face Mesh
+Copyright (c) The MediaPipe Authors
+Lizenz: Apache-2.0, https://www.apache.org/licenses/LICENSE-2.0
+Umgewandelt für die App (8-Bit-Werte, eigene Rechenroutine), Modelldatei bezogen über das Paket @vladmandic/human (MIT)
+https://github.com/google-ai-edge/mediapipe
+
 QR Code Generator for JavaScript (vendor/qrcode.js)
 Copyright (c) 2009 Kazuhiko Arase
 Lizenz: MIT License

@@ -78,6 +78,12 @@
     let src = cv; if (mask) { src = document.createElement('canvas'); src.width = cv.width; src.height = cv.height; const x = src.getContext('2d'); x.drawImage(cv, 0, 0); const im = x.getImageData(0, 0, cv.width, cv.height); for (let i = 0; i < mask.length; i++) if (mask[i]) im.data[i * 4 + 3] = 0; x.putImageData(im, 0, 0); }
     const o = document.createElement('canvas'); o.width = o.height = N; const x = o.getContext('2d', { willReadFrequently: true }); x.fillStyle = fill || '#888888'; x.fillRect(0, 0, N, N); x.imageSmoothingQuality = 'high'; x.setTransform(...M); x.drawImage(src, 0, 0); x.setTransform(1, 0, 0, 1, 0, 0); return o;
   };
+  /* Gesicht ab 4.16: gerade gedreht, aber nicht verzerrt, damit die Form stimmt. Augen auf festem Abstand */
+  const S2 = 640, E2 = 0.27, EY = 0.42, alt = [0.45 / 1.15, 0.59 / 2.3]; // alt = Augenabstand und Weg bis zum Mund im Bild bis 4.15
+  F.face2 = (cv, pts) => { const q = pts.map((p) => [p[0] * cv.width, p[1] * cv.height]), dx = q[1][0] - q[0][0], dy = q[1][1] - q[0][1], mx = (q[0][0] + q[1][0]) / 2, my = (q[0][1] + q[1][1]) / 2, d = Math.max(Math.hypot(dx, dy), Math.hypot(q[2][0] - mx, q[2][1] - my) * 0.9); if (d < 4) return null; const o = document.createElement('canvas'), k = (E2 * S2) / d; o.width = o.height = S2; const x = o.getContext('2d', { willReadFrequently: true }); x.fillStyle = '#9A9A9A'; x.fillRect(0, 0, S2, S2); x.imageSmoothingQuality = 'high'; x.translate(S2 / 2, EY * S2); x.rotate(-Math.atan2(dy, dx)); x.scale(k, k); x.drawImage(cv, -mx, -my); return o; };
+  // Gespeichertes Gesicht in die neue Form bringen (v 1 = bis 4.15) und für die einfache Figur zurück
+  F.faceImg = (v) => { const u = all().face; if (!u) return null; const o = load('face', u); if (!o.ok) return o.bad ? null : o; if (o.v2) return o; const c = document.createElement('canvas'); c.width = c.height = S2; const x = c.getContext('2d', { willReadFrequently: true }); x.imageSmoothingQuality = 'high'; if (v === 2) x.drawImage(o.im, 0, 0, S2, S2); else { const w = o.im.width, a = (E2 * S2) / (alt[0] * w), b = (E2 * S2) / (alt[1] * w); x.fillStyle = '#9A9A9A'; x.fillRect(0, 0, S2, S2); x.drawImage(o.im, S2 / 2 - 0.5 * w * a, EY * S2 - 0.4957 * w * b, w * a, w * b); } c._n = 'g' + ++F.n; o.v2 = c; return o; };
+  F.face1 = (c) => { const o = document.createElement('canvas'); o.width = o.height = N; const x = o.getContext('2d', { willReadFrequently: true }), a = (alt[0] * N) / (E2 * c.width), b = (alt[1] * N) / (E2 * c.width); x.drawImage(c, N / 2 - 0.5 * c.width * a, 0.4957 * N - EY * c.width * b, c.width * a, c.width * b); o._n = 'e' + c._n; return o; };
   // Farbe der Ärmel: das, was im Foto links und rechts neben dem Rumpf liegt
   F.sleeve = (o, fill) => { const d = o.getContext('2d', { willReadFrequently: true }).getImageData(0, 0, N, N).data, f = [1, 3, 5].map((i) => parseInt(fill.slice(i, i + 2), 16)), a = []; let n = 0; for (let y = N * 0.3 | 0; y < N * 0.62; y += 4) for (const X of [[0, 0.13], [0.87, 1]]) for (let x = X[0] * N | 0; x < X[1] * N; x += 4) { const i = (y * N + x) * 4; n++; if (Math.abs(d[i] - f[0]) + Math.abs(d[i + 1] - f[1]) + Math.abs(d[i + 2] - f[2]) > 6) a.push([d[i], d[i + 1], d[i + 2]]); } return a.length > n * 0.12 ? hex(med(a)) : fill; };
   // Haut aus Wangen und Stirn, Haare von oben am Kopf
@@ -123,7 +129,7 @@
   };
 
   // ---------- Das gemeinsame Bild für die Figur ----------
-  const boards = new Map(), SZ = 1024;
+  const boards = new Map();
   const load = (k, url) => { if (imgs.has(k)) return imgs.get(k); const im = new Image(), o = { im, ok: false }; o.p = new Promise((r) => { im.onload = () => { o.ok = true; r(); }; im.onerror = () => { o.bad = true; r(); }; }); im.src = url; imgs.set(k, o); return o; };
   const ink = (c) => (lum([1, 3, 5].map((i) => parseInt(c.slice(i, i + 2), 16))) > 140 ? '#1B2024' : '#FFFFFF');
   /* need = { face, top, bottom, pack: Schlüssel oder Bildfläche (Vorschau), texts: { ltop: [Text, Farbe darunter], … } }
@@ -133,10 +139,10 @@
     for (const k of ['face', 'top', 'bottom', 'pack']) { const s = need[k]; if (!s) continue; if (s.getContext) { draw.push([k, s]); tx[k] = true; sig += `|${k}:live${s._n || 0}`; continue; } const url = all()[s]; if (!url) continue; const o = load(s, url); if (o.ok) { draw.push([k, o.im]); tx[k] = true; sig += `|${k}:${s}`; } else if (!o.bad) wait.push(o.p); }
     for (const [k, v] of Object.entries(need.texts || {})) if (v?.[0]) { tx[k] = true; sig += `|${k}:${v.join('~')}`; }
     if (!Object.keys(tx).length) return { tx, wait: wait.length ? Promise.all(wait) : null };
-    let b = boards.get(sig);
+    sig += need.big ? '|gross' : ''; const SZ = need.big ? 2048 : 1024; let b = boards.get(sig);
     if (!b) {
       const cv = document.createElement('canvas'); cv.width = cv.height = SZ; const x = cv.getContext('2d'), C = AP.av3d.CELL; for (const [k, im] of draw) { const c = C[k]; x.drawImage(im, c[0] * SZ, c[1] * SZ, c[2] * SZ, c[3] * SZ); }
-      for (const [k, v] of Object.entries(need.texts || {})) if (v?.[0]) { const c = C[k], w = c[2] * SZ, h = c[3] * SZ; let px = 50; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillStyle = ink(v[1]); do { x.font = `800 ${px}px "Plus Jakarta Sans", sans-serif`; px -= 2; } while (px > 14 && x.measureText(v[0]).width > w - 16); x.fillText(v[0], c[0] * SZ + w / 2, c[1] * SZ + h / 2 + 2, w - 12); }
+      for (const [k, v] of Object.entries(need.texts || {})) if (v?.[0]) { const c = C[k], w = c[2] * SZ, h = c[3] * SZ; let px = 50 * SZ / 1024; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillStyle = ink(v[1]); do { x.font = `800 ${px}px "Plus Jakarta Sans", sans-serif`; px -= 2; } while (px > 14 && x.measureText(v[0]).width > w - 16); x.fillText(v[0], c[0] * SZ + w / 2, c[1] * SZ + h / 2 + 2, w - 12); }
       b = { cv, ver: ++F.n }; boards.set(sig, b); if (boards.size > 5) boards.delete(boards.keys().next().value);
     }
     return { tx, cv: b.cv, ver: b.ver, wait: wait.length ? Promise.all(wait) : null };

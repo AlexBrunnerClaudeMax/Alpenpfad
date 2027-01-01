@@ -72,6 +72,29 @@
   const shell = (s, low, col, o = {}) => grid((u, v) => { const az = u * 360 - 180, l = typeof low === 'function' ? low(az) : low, top = o.top || 90, el = top - (top - l) * v, k = (typeof s === 'function' ? s(az, el, v) : s) * (v > 0.97 && !o.cut ? 0.97 : 1); return hp(az, el, k); }, o.n || 48, o.m || 18, col, { wrap: 1, ref: H, shine: o.shine });
   const LOW = (az) => { const a = Math.abs(az); return a < 48 ? 41 - (a / 48) ** 2 * 7 : a < 78 ? 34 - ((a - 48) / 30) * 30 : a < 105 ? 4 - ((a - 78) / 27) * 12 : -8 - Math.sin(Math.min(1, (a - 105) / 32) * 1.5708) * 18; };
 
+  // Kopfbedeckung: passt sich H und HR an
+  function hats(a, hat) {
+    const hc = hex(a.hatC), h2 = a.hat2 ? hex(a.hat2) : mix(hc, WHITE, 0.82);
+    if (TX.lhead && hat !== 'ohne') { const cuff = hat === 'muetze', e0 = { cap: 50, hut: 48, skihelm: 52, stirnband: 27 }[hat] || 46, sc = { cap: 1.185, hut: 1.18, skihelm: 1.262, stirnband: 1.145 }[hat] || 1.26; label('lhead', (u, v) => { const w = (u - 0.5) * (cuff ? 46 : 44) + (hat === 'kletterhelm' ? 46 : 0); if (cuff) return [H[0] + (HR[0] * 1.13 + 0.016) * sin(w * R), H[1] + 0.083 - v * 0.03, H[2] - 0.002 + (HR[2] * 1.13 + 0.016) * cos(w * R)]; return hp(w, e0 - v * 11, sc); }, H); }
+    if (hat === 'muetze') { shell((az, el) => 1.15 + 0.05 * Math.max(0, sin(el * R)) + 0.006 * cos(az * R * 40), 20, (u, v, p) => { const y = (p[1] - H[1]) / HR[1]; return y > 0.66 && y < 0.82 ? h2 : y > 0.58 && y < 0.63 ? h2 : hc; }); tube(ring([H[0], H[1] + 0.066, H[2] - 0.002], HR[0] * 1.13, HR[2] * 1.13, 48, (w) => -0.012 * (1 - cos(w)) * 0.8), 1, (v) => dark(hc, 0.86 + 0.1 * (Math.round(v * 96) % 2)), { closed: 1, flat: [0.034, 0.013], up: (p) => nor([p[0], 0, p[2]]), n: 12 }); if (!a.real) ell([H[0], H[1] + HR[1] * 1.26, H[2] - 0.01], [0.05, 0.05, 0.05], h2); if (!a.real) for (let i = 0; i < 40; i++) { const y = 1 - (i / 39) * 2, q = Math.sqrt(1 - y * y), w = i * 2.4; ell([H[0] + 0.045 * q * sin(w), H[1] + HR[1] * 1.26 + 0.045 * y, H[2] - 0.01 + 0.045 * q * cos(w)], [0.015, 0.015, 0.015], mix(h2, hc, i % 3 ? 0 : 0.35), { n: 7, m: 5 }); } }
+    if (hat === 'cap' || hat === 'hut') {
+      shell((az, el) => 1.13 + 0.04 * Math.max(0, sin(el * R)) ** 2, hat === 'cap' ? (az) => (a.real ? 6 : 14) + 11 * cos(az * R) : (az) => (a.real ? 8 : 16) + 6 * cos(az * R), (u, v, p) => (hat === 'hut' && v > 0.78 ? dark(hc, 0.55) : hc), { cut: 1 });
+      if (hat === 'cap') { grid((u, v) => { const az = (u - 0.5) * 128, q = hp(az, (a.real ? 6 : 14) + 11 * cos(az * R), 1.13), k = Math.sqrt(Math.max(0, 1 - (u * 2 - 1) ** 2)); return [q[0] * (1 + 0.05 * v), q[1] - v * 0.03 * k - 0.014 * (u * 2 - 1) ** 2 * v, q[2] + v * 0.13 * k]; }, 26, 8, dark(hc, 0.84), { ref: [0, H[1] - 0.2, 0.15] }); ell(hp(0, 90, 1.17), [0.012, 0.008, 0.012], h2); ell(hp(0, 42, 1.155), TX.lhead ? [0.001, 0.001, 0.001] : [0.03, 0.022, 0.006], h2, { rot: [-0.55, 0, 0] }); }
+      else grid((u, v) => { const az = u * 360, q = hp(az, (a.real ? 8 : 16) + 6 * cos(az * R), 1.12), f = 1 + v * 0.56; return [q[0] * f, q[1] - 0.03 * v + 0.05 * v * v * sin(az * R) ** 2, H[2] + (q[2] - H[2]) * f]; }, 48, 6, hc, { wrap: 1, ref: [0, H[1] - 1, 0] });
+    }
+    if (hat === 'stirnband') { const b = (k) => grid((u, v) => hp(u * 360 - 180, 26 + k - v * (20 + k * 2) + 5 * cos((u * 360 - 180) * R), 1.125 - 0.02 * Math.abs(v - 0.5)), 48, 6, (u, v) => (!TX.lhead && v > 0.38 && v < 0.62 ? h2 : hc), { wrap: 1, ref: H }); b(0); }
+    if (hat === 'skihelm' || hat === 'kletterhelm' || hat === 'velohelm') {
+      const ski = hat === 'skihelm', velo = hat === 'velohelm', hs = velo ? 1.24 : ski ? 1.22 : 1.2;
+      shell((az, el) => hs + (velo ? 0.03 * (Math.abs(sin(az * R * 1.0 + 1.57)) - 0.5) : 0) + 0.02 * sin(el * R), ski ? (az) => { const A = Math.abs(az); const f = a.real ? 21 : 33; return A < 52 ? f : A < 72 ? f - ((A - 52) / 20) * (f + 13) : A < 118 ? -13 : -13 + ((A - 118) / 62) * 4; } : velo ? (az) => 27 - 9 * (1 - cos(az * R)) : (az) => (a.real ? 20 : 25) - 8 * (1 - cos(az * R)), (u, v, p) => {
+        const x = Math.abs(p[0] - H[0]) / HR[0], y = (p[1] - H[1]) / HR[1], z = (p[2] - H[2]) / HR[2];
+        const bump = (q, m, w) => Math.max(0, Math.min(1, (w - Math.abs(q - m)) * 40)); if (velo) return mix(hc, [0.1, 0.11, 0.13], Math.max(bump(x, 0.3, 0.075), bump(x, 0.7, 0.07), bump(x, 0, 0.05)) * bump(y, 0.95, 0.38) * bump(z, 0, 0.9));
+        if (ski) { if (v > 0.95) return INK; return mix(mix(hc, h2, y > 0 && !TX.lhead ? bump(x, 0, 0.13) : 0), [0.12, 0.13, 0.15], bump(x, 0.42, 0.06) * bump(y, 1, 0.3) * bump(z, 0.1, 0.5)); }
+        return v > 0.95 ? dark(hc, 0.5) : hc;
+      }, { shine: 0.55, n: 132, m: 44, cut: 1 });
+      if (!ski) for (const s of [-1, 1]) tube([hp(72 * s, 20, 1.14), hp(66 * s, -14, 1.07), hp(50 * s, -48, 1.03), hp(10 * s, -76, 1.03)], 1, INK, { flat: [0.007, 0.003], up: (p) => nor(sub(p, H)), n: 8 });
+      if (hat === 'kletterhelm') { ell(hp(0, 36, 1.27), [0.028, 0.021, 0.018], [0.16, 0.17, 0.19], { e: 0.6 }); ell(hp(0, 36, 1.37), [0.015, 0.015, 0.006], [1, 0.97, 0.78], { shine: 1 }); tube(Array.from({ length: 33 }, (_, i) => hp(i * 11.25 - 180, (a.real ? 26 : 31) - 7 * (1 - cos((i * 11.25 - 180) * R)) , 1.235)), 1, [0.93, 0.45, 0.1], { flat: [0.009, 0.003], up: (p) => nor(sub(p, H)) }); }
+    }
+  }
   function head(a, g, skin, hair) {
     const noseC = mix(skin, [0.86, 0.36, 0.3], 0.16), lip = mix(skin, [0.66, 0.18, 0.2], 0.55), beardy = a.beard === 'stoppel';
     const photo = !!TX.face;
@@ -122,27 +145,7 @@
       if (st === 'zopf') for (const s of [-1, 1]) { const b = hp(100 * s, -12, 1.1); for (let i = 0; i < 8; i++) ell(add(b, [s * (0.008 + 0.012 * sin(i * 0.5)) + (i % 2 ? 0.006 : -0.006), -0.032 * i, 0.012 * i]), [0.027 - i * 0.0012, 0.024, 0.026], hd(i % 2 ? 0.86 : 1), { shine: 0.2 }); ell(add(b, [s * 0.01, -0.262, 0.09]), [0.013, 0.01, 0.013], hex(a.hatC)); ell(add(b, [s * 0.01, -0.288, 0.095]), [0.014, 0.026, 0.014], hd(0.95)); }
     }
 
-    // Kopfbedeckung
-    const hc = hex(a.hatC), h2 = a.hat2 ? hex(a.hat2) : mix(hc, WHITE, 0.82);
-    if (TX.lhead && hat !== 'ohne') { const cuff = hat === 'muetze', e0 = { cap: 50, hut: 48, skihelm: 52, stirnband: 27 }[hat] || 46, sc = { cap: 1.185, hut: 1.18, skihelm: 1.262, stirnband: 1.145 }[hat] || 1.26; label('lhead', (u, v) => { const w = (u - 0.5) * (cuff ? 46 : 44) + (hat === 'kletterhelm' ? 46 : 0); if (cuff) return [H[0] + (HR[0] * 1.13 + 0.016) * sin(w * R), H[1] + 0.083 - v * 0.03, H[2] - 0.002 + (HR[2] * 1.13 + 0.016) * cos(w * R)]; return hp(w, e0 - v * 11, sc); }, H); }
-    if (hat === 'muetze') { shell((az, el) => 1.15 + 0.05 * Math.max(0, sin(el * R)) + 0.006 * cos(az * R * 40), 20, (u, v, p) => { const y = (p[1] - H[1]) / HR[1]; return y > 0.66 && y < 0.82 ? h2 : y > 0.58 && y < 0.63 ? h2 : hc; }); tube(ring([H[0], H[1] + 0.066, H[2] - 0.002], HR[0] * 1.13, HR[2] * 1.13, 48, (w) => -0.012 * (1 - cos(w)) * 0.8), 1, (v) => dark(hc, 0.86 + 0.1 * (Math.round(v * 96) % 2)), { closed: 1, flat: [0.034, 0.013], up: (p) => nor([p[0], 0, p[2]]), n: 12 }); ell([H[0], H[1] + HR[1] * 1.26, H[2] - 0.01], [0.05, 0.05, 0.05], h2); for (let i = 0; i < 40; i++) { const y = 1 - (i / 39) * 2, q = Math.sqrt(1 - y * y), w = i * 2.4; ell([H[0] + 0.045 * q * sin(w), H[1] + HR[1] * 1.26 + 0.045 * y, H[2] - 0.01 + 0.045 * q * cos(w)], [0.015, 0.015, 0.015], mix(h2, hc, i % 3 ? 0 : 0.35), { n: 7, m: 5 }); } }
-    if (hat === 'cap' || hat === 'hut') {
-      shell((az, el) => 1.13 + 0.04 * Math.max(0, sin(el * R)) ** 2, hat === 'cap' ? (az) => 14 + 11 * cos(az * R) : (az) => 16 + 6 * cos(az * R), (u, v, p) => (hat === 'hut' && v > 0.78 ? dark(hc, 0.55) : hc), { cut: 1 });
-      if (hat === 'cap') { grid((u, v) => { const az = (u - 0.5) * 128, q = hp(az, 14 + 11 * cos(az * R), 1.13), k = Math.sqrt(Math.max(0, 1 - (u * 2 - 1) ** 2)); return [q[0] * (1 + 0.05 * v), q[1] - v * 0.03 * k - 0.014 * (u * 2 - 1) ** 2 * v, q[2] + v * 0.13 * k]; }, 26, 8, dark(hc, 0.84), { ref: [0, H[1] - 0.2, 0.15] }); ell(hp(0, 90, 1.17), [0.012, 0.008, 0.012], h2); ell(hp(0, 42, 1.155), TX.lhead ? [0.001, 0.001, 0.001] : [0.03, 0.022, 0.006], h2, { rot: [-0.55, 0, 0] }); }
-      else grid((u, v) => { const az = u * 360, q = hp(az, 16 + 6 * cos(az * R), 1.12), f = 1 + v * 0.56; return [q[0] * f, q[1] - 0.03 * v + 0.05 * v * v * sin(az * R) ** 2, H[2] + (q[2] - H[2]) * f]; }, 48, 6, hc, { wrap: 1, ref: [0, H[1] - 1, 0] });
-    }
-    if (hat === 'stirnband') { const b = (k) => grid((u, v) => hp(u * 360 - 180, 26 + k - v * (20 + k * 2) + 5 * cos((u * 360 - 180) * R), 1.125 - 0.02 * Math.abs(v - 0.5)), 48, 6, (u, v) => (!TX.lhead && v > 0.38 && v < 0.62 ? h2 : hc), { wrap: 1, ref: H }); b(0); }
-    if (hat === 'skihelm' || hat === 'kletterhelm' || hat === 'velohelm') {
-      const ski = hat === 'skihelm', velo = hat === 'velohelm', hs = velo ? 1.24 : ski ? 1.22 : 1.2;
-      shell((az, el) => hs + (velo ? 0.03 * (Math.abs(sin(az * R * 1.0 + 1.57)) - 0.5) : 0) + 0.02 * sin(el * R), ski ? (az) => { const A = Math.abs(az); return A < 52 ? 33 : A < 72 ? 33 - ((A - 52) / 20) * 46 : A < 118 ? -13 : -13 + ((A - 118) / 62) * 4; } : velo ? (az) => 27 - 9 * (1 - cos(az * R)) : (az) => 25 - 8 * (1 - cos(az * R)), (u, v, p) => {
-        const x = Math.abs(p[0] - H[0]) / HR[0], y = (p[1] - H[1]) / HR[1], z = (p[2] - H[2]) / HR[2];
-        const bump = (q, m, w) => Math.max(0, Math.min(1, (w - Math.abs(q - m)) * 40)); if (velo) return mix(hc, [0.1, 0.11, 0.13], Math.max(bump(x, 0.3, 0.075), bump(x, 0.7, 0.07), bump(x, 0, 0.05)) * bump(y, 0.95, 0.38) * bump(z, 0, 0.9));
-        if (ski) { if (v > 0.95) return INK; return mix(mix(hc, h2, y > 0 && !TX.lhead ? bump(x, 0, 0.13) : 0), [0.12, 0.13, 0.15], bump(x, 0.42, 0.06) * bump(y, 1, 0.3) * bump(z, 0.1, 0.5)); }
-        return v > 0.95 ? dark(hc, 0.5) : hc;
-      }, { shine: 0.55, n: 132, m: 44, cut: 1 });
-      if (!ski) for (const s of [-1, 1]) tube([hp(72 * s, 20, 1.14), hp(66 * s, -14, 1.07), hp(50 * s, -48, 1.03), hp(10 * s, -76, 1.03)], 1, INK, { flat: [0.007, 0.003], up: (p) => nor(sub(p, H)), n: 8 });
-      if (hat === 'kletterhelm') { ell(hp(0, 36, 1.27), [0.028, 0.021, 0.018], [0.16, 0.17, 0.19], { e: 0.6 }); ell(hp(0, 36, 1.37), [0.015, 0.015, 0.006], [1, 0.97, 0.78], { shine: 1 }); tube(Array.from({ length: 33 }, (_, i) => hp(i * 11.25 - 180, 31 - 7 * (1 - cos((i * 11.25 - 180) * R)) , 1.235)), 1, [0.93, 0.45, 0.1], { flat: [0.009, 0.003], up: (p) => nor(sub(p, H)) }); }
-    }
+    hats(a, hat);
     const over = hat === 'skihelm' ? 1.25 : ['muetze', 'cap', 'hut', 'kletterhelm', 'velohelm'].includes(hat) ? 1.09 : 1.12;
 
     // Brillen
@@ -282,6 +285,9 @@
     const k = rad / 0.86; if (g.mate !== 'hund') pine(-0.68 * k, -0.24 * k, 0.95); if (g.mate !== 'schlitten') pine(0.66 * k, -0.36 * k, 0.7); stone(0.62 * k, 0.3 * k, 0.05); stone(-0.52 * k, 0.5 * k, 0.035);
     if (!snow && !rock) for (let i = 0; i < 22; i++) { const w = i * 2.4, r = rad * (0.6 + 0.3 * ((i * 0.37) % 1)), x = r * sin(w), z = r * cos(w); if (i % 3) limb([x, 0, z], [x + 0.008, 0.034, z], 0.005, 0.001, hex('#5E9440'), { n: 5, m: 4 }); else ell([x, 0.03, z], [0.011, 0.008, 0.011], [hex('#F6E05E'), WHITE, hex('#E86A92')][i % 9 / 3], { n: 7, m: 5 }); }
   }
+
+  // Bausteine für die echte Figur (js/figurzeug.js)
+  V3.kit = { begin: (tx) => { P = []; N = []; C = []; I = []; T = []; TX = tx || {}; }, mark: () => P.length, move: (s, f, g) => { for (let i = s; i < P.length; i += 3) { const p = f([P[i], P[i + 1], P[i + 2]]), n = g([N[i], N[i + 1], N[i + 2]]); for (let k = 0; k < 3; k++) { P[i + k] = p[k]; N[i + k] = n[k]; } } }, end: () => ({ p: new Float32Array(P), n: new Float32Array(N), c: new Float32Array(C), t: new Float32Array(T), i: new Uint32Array(I) }), head: (h, r) => { H = h; HR = r; }, grid, ell, limb, tube, ring, label, cell, hats, dog, sledge, snow: SNOW };
 
   // ---------- Zeichnen ----------
   const VS = 'attribute vec3 p,n;attribute vec4 c;attribute vec3 t;varying vec3 vt;uniform mat4 m;uniform vec3 eye;varying vec3 vn,vv;varying vec4 vc;varying float vy;void main(){vn=n;vc=c;vt=t;vv=eye-p;vy=p.y;gl_Position=m*vec4(p,1.);}';
