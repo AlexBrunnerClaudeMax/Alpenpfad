@@ -8,12 +8,12 @@
 
   // ---------- Speicher: { face: Bild, k12ab: Bild, … } ----------
   let pics = null; const imgs = new Map(); let ver = 0;
-  F.clean = (x) => { const o = {}; if (x && typeof x === 'object') for (const k of Object.keys(x)) if (/^(face|k[a-z0-9]{3,12})$/.test(k) && typeof x[k] === 'string' && x[k].length < 400000 && OK.test(x[k])) o[k] = x[k]; return o; };
+  F.clean = (x) => { const o = {}; if (x && typeof x === 'object') for (const k of Object.keys(x)) if (/^(face|face-a|face-b|k[a-z0-9]{3,12})$/.test(k) && typeof x[k] === 'string' && x[k].length < 400000 && OK.test(x[k])) o[k] = x[k]; return o; };
   const all = () => (pics = pics || F.clean(AP.store.get(KEY, null)));
   F.reset = () => { pics = null; imgs.clear(); ver++; };
   F.has = (k) => !!all()[k];
   F.put = (k, url) => { const o = { ...all() }; if (url) o[k] = url; else delete o[k]; if (AP.store.set(KEY, o) === false) { AP.toast('Der Speicher auf diesem Gerät ist voll.'); return false; } pics = o; imgs.delete(k); ver++; return true; };
-  F.keep = (ids) => { const o = {}; for (const k of Object.keys(all())) if (k === 'face' || ids.includes(k)) o[k] = all()[k]; if (Object.keys(o).length !== Object.keys(all()).length) { AP.store.set(KEY, o); pics = o; } };
+  F.keep = (ids) => { const o = {}; for (const k of Object.keys(all())) if (k.startsWith('face') || ids.includes(k)) o[k] = all()[k]; if (Object.keys(o).length !== Object.keys(all()).length) { AP.store.set(KEY, o); pics = o; } };
 
   // ---------- Foto lesen ----------
   F.read = (file) => new Promise((res, rej) => {
@@ -81,6 +81,14 @@
   /* Gesicht ab 4.16: gerade gedreht, aber nicht verzerrt, damit die Form stimmt. Augen auf festem Abstand */
   const S2 = 640, E2 = 0.27, EY = 0.42, alt = [0.45 / 1.15, 0.59 / 2.3]; // alt = Augenabstand und Weg bis zum Mund im Bild bis 4.15
   F.face2 = (cv, pts) => { const q = pts.map((p) => [p[0] * cv.width, p[1] * cv.height]), dx = q[1][0] - q[0][0], dy = q[1][1] - q[0][1], mx = (q[0][0] + q[1][0]) / 2, my = (q[0][1] + q[1][1]) / 2, d = Math.max(Math.hypot(dx, dy), Math.hypot(q[2][0] - mx, q[2][1] - my) * 0.9); if (d < 4) return null; const o = document.createElement('canvas'), k = (E2 * S2) / d; o.width = o.height = S2; const x = o.getContext('2d', { willReadFrequently: true }); x.fillStyle = '#9A9A9A'; x.fillRect(0, 0, S2, S2); x.imageSmoothingQuality = 'high'; x.translate(S2 / 2, EY * S2); x.rotate(-Math.atan2(dy, dx)); x.scale(k, k); x.drawImage(cv, -mx, -my); return o; };
+  // Punkte aus dem Ausschnitt von face2 zurück ins Foto rechnen
+  F.back2 = (cv, q, P) => { const p = q.map((v) => [v[0] * cv.width, v[1] * cv.height]), dx = p[1][0] - p[0][0], dy = p[1][1] - p[0][1], mx = (p[0][0] + p[1][0]) / 2, my = (p[0][1] + p[1][1]) / 2, k = Math.max(Math.hypot(dx, dy), Math.hypot(p[2][0] - mx, p[2][1] - my) * 0.9) / E2, w = Math.atan2(dy, dx); return P.map(([u, v]) => { const X = (u - 0.5) * k, Y = (v - EY) * k; return [(mx + X * Math.cos(w) - Y * Math.sin(w)) / cv.width, (my + X * Math.sin(w) + Y * Math.cos(w)) / cv.height]; }); };
+  // Von ungefähren Punkten aus genau werden. Zurück: { pts, m } oder null, wenn dort kein Gesicht ist
+  F.track = (cv, q, n = 2) => { const GS = AP.gesicht; let m = null, at = q; for (let i = 0; i < n; i++) { const o = F.face2(cv, q); m = o && GS.find(o); if (!m || m.ok < 0.5) return null; at = q; q = F.back2(cv, q, GS.pins(m.p)); } return { pts: q, m, at }; };
+  // Gesicht irgendwo im Foto finden: suchen, dann mit dem feinen Netz prüfen. Falsche Treffer fallen weg
+  F.locate = (cv) => { const s = AP.gesicht?.ready && AP.gesicht.seek(cv); if (!s) return null; for (const c of s.all) { const t = F.track(cv, c.pins, 3); if (t && t.m.ok > 0.6) return { ...t, n: s.n }; } return null; };
+  // Gespeicherte Seitenansichten: [{ cv }] oder { wait }
+  F.sides = () => { const o = [], w = []; for (const k of ['face-a', 'face-b']) { const u = all()[k]; if (!u) continue; const q = load(k, u); if (!q.ok) { if (!q.bad) w.push(q.p); continue; } if (!q.v2) { const c = document.createElement('canvas'); c.width = c.height = S2; c.getContext('2d', { willReadFrequently: true }).drawImage(q.im, 0, 0, S2, S2); c._n = 's' + ++F.n; q.v2 = c; } o.push(q.v2); } return { cvs: o, wait: w.length ? Promise.all(w) : null }; };
   // Gespeichertes Gesicht in die neue Form bringen (v 1 = bis 4.15) und für die einfache Figur zurück
   F.faceImg = (v) => { const u = all().face; if (!u) return null; const o = load('face', u); if (!o.ok) return o.bad ? null : o; if (o.v2) return o; const c = document.createElement('canvas'); c.width = c.height = S2; const x = c.getContext('2d', { willReadFrequently: true }); x.imageSmoothingQuality = 'high'; if (v === 2) x.drawImage(o.im, 0, 0, S2, S2); else { const w = o.im.width, a = (E2 * S2) / (alt[0] * w), b = (E2 * S2) / (alt[1] * w); x.fillStyle = '#9A9A9A'; x.fillRect(0, 0, S2, S2); x.drawImage(o.im, S2 / 2 - 0.5 * w * a, EY * S2 - 0.4957 * w * b, w * a, w * b); } c._n = 'g' + ++F.n; o.v2 = c; return o; };
   F.face1 = (c) => { const o = document.createElement('canvas'); o.width = o.height = N; const x = o.getContext('2d', { willReadFrequently: true }), a = (alt[0] * N) / (E2 * c.width), b = (alt[1] * N) / (E2 * c.width); x.drawImage(c, N / 2 - 0.5 * c.width * a, 0.4957 * N - EY * c.width * b, c.width * a, c.width * b); o._n = 'e' + c._n; return o; };

@@ -20,7 +20,7 @@ Data Collection AB, Joel Palmius, Jonas Hauquier; Frisuren auch von Margaret Toi
 Lizenz: CC0 1.0 (gemeinfrei), bezogen über das Paket ara3d-data
 http://www.makehumancommunity.org
 
-Gesichtspunkte (data/gesicht.json): MediaPipe Face Mesh
+Gesichtssuche und Gesichtspunkte (data/gesicht.json): MediaPipe BlazeFace und Face Mesh
 Copyright (c) The MediaPipe Authors
 Lizenz: Apache-2.0, https://www.apache.org/licenses/LICENSE-2.0
 Umgewandelt für die App (8-Bit-Werte, eigene Rechenroutine), Modelldatei bezogen über das Paket @vladmandic/human (MIT)
@@ -49,7 +49,9 @@ Eigene kompakte SVG-Pfade im minimalistischen 24x24-Linien-Stil (angelehnt an Fe
 ----------------------------
 - Karten, Höhen, Haltestellen, Steile Hänge: (c) swisstopo, BAV, BAFU (geo.admin.ch, Open Government Data)
 - Wander-, Winter- und Schneeschuhrouten, Sperrungen: SchweizMobil / ASTRA (geo.admin.ch) & OpenStreetMap (ODbL)
-- 3D-Gelände: Mapterhorn
+- 3D-Gelände und Grundrelief (data/relief.json): Mapterhorn, aus swissALTI3D (swisstopo) und Copernicus GLO-30 (ESA)
+- Gipfel (data/gipfel.json) und Luftbilder im Gipfel-Finder: (c) swisstopo
+- Missweisung des Kompasses: World Magnetic Model 2025 (NOAA/NCEI und BGS, gemeinfrei), für die Schweiz vereinfacht
 - Skipisten: OpenSnowMap (ODbL)
 - Wetter: Open-Meteo (CC BY 4.0, MeteoSchweiz ICON-CH), MET Norway (api.met.no), RainViewer
 - Lawinenbulletin: WSL-Institut für Schnee- und Lawinenforschung SLF (CC BY 4.0)

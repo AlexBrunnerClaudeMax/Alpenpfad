@@ -1030,7 +1030,7 @@
     const tok = ++tourTok;
     M.tourHoverOff?.(); M._tipId = null;
     if (!tours.length) clearHlLabel();
-    M.toursShown = tours;
+    M.toursShown = tours; AP.legende?.soon();
     setTours(tours);
     // genaue Linien nur für die wichtigsten Touren nachladen, damit auch Tausende Übersichtslinien sofort bei 60 fps bleiben
     const fineTarget = numbered.length ? numbered : tours.slice(0, 80);
@@ -1494,20 +1494,20 @@
     const ck = (k, on, lineHtml, lbl) => `<label class="leg-tog"><input type="checkbox" data-leg-ov="${k}" ${on ? 'checked' : ''}>${lineHtml}<span>${lbl}</span></label>`;
     let h = '';
     if (winter) {
-      h += `<div class="leg-box"><b>Wege · antippen zum Ein-/Ausschalten</b><div class="leg-col">
-        ${ck('wtrails', ov.trails && ov.wtrails !== false, '<i class="ln" style="background:#E044C2"></i>', 'Winterwanderwege (Hellpink)')}
-        ${ck('snowshoe', ov.trails && ov.snowshoe !== false, '<i class="ln" style="background:#8C0A50"></i>', 'Schneeschuhrouten (Dunkelpink)')}
-        ${ck('skitours', ov.trails && ov.skitours !== false, '<i class="ln" style="background:#0033FF"></i>', 'Skitouren (Blau)')}
-        ${ck('summerTrails', ov.summerTrails === true, '<i class="ln" style="background:linear-gradient(90deg,#EE8A12 0 42%,#E0362C 42% 76%,#2563EB 76% 100%)"></i>', 'Wanderwege (durchgezogen = schneefrei)')}
+      h += `<div class="leg-box"><b>Ein- und ausschalten</b><div class="leg-col">
+        ${ck('wtrails', ov.trails && ov.wtrails !== false, '<i class="ln" style="background:#E044C2"></i>', 'Winterwanderwege')}
+        ${ck('snowshoe', ov.trails && ov.snowshoe !== false, '<i class="ln" style="background:#8C0A50"></i>', 'Schneeschuhrouten')}
+        ${ck('skitours', ov.trails && ov.skitours !== false, '<i class="ln" style="background:#0033FF"></i>', 'Skitouren')}
+        ${ck('summerTrails', ov.summerTrails === true, '<i class="ln" style="background:linear-gradient(90deg,#EE8A12 0 42%,#E0362C 42% 76%,#2563EB 76% 100%)"></i>', 'Wanderwege')}
         ${ck('oev', ov.oev !== false, '<i class="ln" style="background:#C8102E"></i>', 'ÖV-Haltestellen')}
         ${ck('ski', ov.ski === true, '<i class="ln" style="background:#2563EB"></i>', 'Skigebiete')}
         ${ck('reports', !!AP.reports?.on, '<i class="ln" style="background:#EA580C"></i>', 'Wegmeldungen')}
-      </div>${ov.summerTrails === true ? '<div class="leg-row" style="margin-top:5px"><span><i class="ln" style="background:#EE8A12"></i><i class="ln" style="background:#E0362C;margin-left:2px"></i>Schneefrei</span><span><i class="ln dash" style="--lc:#E0362C"></i><i class="ln dash" style="--lc:#2563EB;margin-left:2px"></i>Mit Schnee</span></div><small style="display:block;margin-top:3px">Durchgezogen = schneefrei · Rot/Blau gestrichelt = mit Schnee bedeckt</small>' : ''}</div>`;
+      </div>${ov.summerTrails === true ? '<div class="leg-row" style="margin-top:5px"><span><i class="ln" style="background:#EE8A12"></i><i class="ln" style="background:#E0362C;margin-left:2px"></i>Schneefrei</span><span><i class="ln dash" style="--lc:#E0362C"></i><i class="ln dash" style="--lc:#2563EB;margin-left:2px"></i>Mit Schnee</span></div><small style="display:block;margin-top:3px">Ausgezogene Linie: schneefrei. Gestrichelt: mit Schnee.</small>' : ''}</div>`;
     } else {
-      h += `<div class="leg-box"><b>Wege · antippen zum Ein-/Ausschalten</b><div class="leg-col">
-        ${ck('hikeT1', ov.trails && ov.hikeT1 !== false, '<i class="ln" style="background:#EE8A12"></i>', 'Wanderweg T1 (Gelb)')}
-        ${ck('hikeT2', ov.trails && ov.hikeT2 !== false, '<i class="ln dash" style="--lc:#E0362C"></i>', 'Bergwanderweg T2–T3 (Rot gestrichelt)')}
-        ${ck('hikeT4', ov.trails && ov.hikeT4 !== false, '<i class="ln dot" style="--lc:#2563EB"></i>', 'Alpinwanderweg T4–T6 (Blau gepunktet)')}
+      h += `<div class="leg-box"><b>Ein- und ausschalten</b><div class="leg-col">
+        ${ck('hikeT1', ov.trails && ov.hikeT1 !== false, '<i class="ln" style="background:#EE8A12"></i>', 'Wanderweg T1')}
+        ${ck('hikeT2', ov.trails && ov.hikeT2 !== false, '<i class="ln dash" style="--lc:#E0362C"></i>', 'Bergwanderweg T2 bis T3')}
+        ${ck('hikeT4', ov.trails && ov.hikeT4 !== false, '<i class="ln dot" style="--lc:#2563EB"></i>', 'Alpinwanderweg T4 bis T6')}
         ${ck('oev', ov.oev !== false, '<i class="ln" style="background:#C8102E"></i>', 'ÖV-Haltestellen')}
         ${ck('water', !!AP.water?.on, '<i class="ln" style="background:#0284C7"></i>', 'Trinkwasser &amp; Brunnen')}
         ${ck('reports', !!AP.reports?.on, '<i class="ln" style="background:#EA580C"></i>', 'Wegmeldungen')}
@@ -1519,7 +1519,6 @@
     if (M.overlays.wrz === true) h += `<div class="leg-box"><b>Wildruhezonen</b><div class="leg-row"><span><i style="background:#FF9B8D"></i>rechtsverbindlich</span><span><i style="background:#FFE680"></i>empfohlen</span><span><i class="ln" style="background:#139800"></i>erlaubter Weg</span><span><i class="ln dash" style="background:#139800"></i>Weg mit Einschränkung</span></div><small>BAFU und Kantone. In rechtsverbindlichen Zonen nur die eingezeichneten Wege benutzen.</small></div>`;
     return h;
   };
-  M.ovLegHidden = AP.store.get('ovLegHidden', true) !== false;
   M.bindLegendToggles = (root) => {
     if (!root) return;
     root.querySelectorAll('[data-leg-ov]').forEach((inp) => {
@@ -1543,23 +1542,8 @@
       };
     });
   };
-  M.legends = () => {
-    let el = document.getElementById('ovLeg');
-    const html = M.legendHtml();
-    if (!html) { el?.remove(); return; }
-    if (!el) { el = document.createElement('div'); el.id = 'ovLeg'; el.className = 'map-leg ov-leg'; document.body.appendChild(el); }
-    if (M.ovLegHidden) {
-      el.classList.add('collapsed');
-      el.innerHTML = `<button type="button" class="ov-leg-pill" aria-label="Legende einblenden">${AP.ic('layers', 14)}<span>Legende</span></button>`;
-      el.querySelector('button').onclick = () => { M.ovLegHidden = false; AP.store.set('ovLegHidden', false); M.legends(); };
-      return;
-    }
-    el.classList.remove('collapsed');
-    el.innerHTML = `<div class="ml-head"><b>${AP.ic('layers', 14)} Legende</b><button type="button" aria-label="Legende ausblenden" title="Legende ausblenden">${AP.ic('close', 14)}</button></div>${html}`;
-    el.querySelector('.ml-head button').onclick = () => { M.ovLegHidden = true; AP.store.set('ovLegHidden', true); M.legends(); };
-    M.bindLegendToggles(el);
-  };
-  ['fog', 'snow', 'snow:off'].forEach((ev) => AP.on(ev, () => M.legends()));
+  // Gezeichnet wird die Legende in js/legende.js
+  M.legends = () => AP.legende?.soon();
 
   M.addHtmlMarker = (el, ll, o) => new maplibregl.Marker({ element: el, ...(o || {}) }).setLngLat(ll).addTo(map);
 

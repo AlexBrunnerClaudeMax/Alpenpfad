@@ -204,10 +204,7 @@
     legendEl.id = 'waterLegend';
     legendEl.className = 'water-legend';
     legendEl.innerHTML = `
-      <div class="wl-row"><span class="wl-it"><i style="background:#0369A1"></i>Trinkwasser</span>
-      <span class="wl-it"><i style="background:#64748B"></i>nicht bestätigt</span>
-      <span class="wl-it"><i style="background:#0F766E"></i>Quelle</span>
-      <span class="wl-it"><i style="background:#B45309"></i>Hütte</span></div>
+      <div class="wl-row"><b>${AP.ic('drop', 16)} Trinkwasser</b></div>
       <button type="button" id="wlClose" aria-label="Trinkwasser ausblenden">${AP.ic('close', 18)}</button>
       <div id="wlStat" class="wl-stat" aria-live="polite"></div>`;
     document.body.appendChild(legendEl);

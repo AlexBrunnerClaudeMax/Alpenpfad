@@ -5,9 +5,9 @@
 (function () {
   'use strict';
   const AP = window.AP;
-  const S = (AP.sun = { on: false, mins: 12 * 60 });
+  const S = (AP.sun = { on: false, mins: 12 * 60, mode: 'now' });
   const RAD = Math.PI / 180, DEG = 180 / Math.PI;
-  let bar = null, playId = null, bound = false, grid = null, seq = 0, dot = null;
+  let bar = null, playId = null, bound = false, seq = 0, dot = null;
 
   // Kompakte astronomische Sonnenposition (Genauigkeit ~0.5°, 100 % offline)
   S.pos = (date, lat, lon) => {
@@ -142,78 +142,125 @@
     base.setHours(Math.floor(S.mins / 60), S.mins % 60, 0, 0);
     return base;
   }
-  const canvas = document.createElement('canvas'); canvas.width = canvas.height = 2;
-  const SQ = [[8, 47], [8.01, 47], [8.01, 46.99], [8, 46.99]];
+  /* Zwei Bilder liegen übereinander auf der Karte:
+     «sun-far» kommt aus dem Grundrelief der ganzen Schweiz. Es ist in der App dabei, darum ist es sofort da und deckt alles.
+     «sun-cast» ist der sichtbare Ausschnitt mit feinen Höhen. Jede Kachel, die ankommt, macht ihn schärfer. Ein Loch gibt es nie.
+     Lange Schatten von Bergen ausserhalb des Ausschnitts kommen aus dem groben Bild herein. */
+  const mk = () => { const c = document.createElement('canvas'); c.width = c.height = 2; return c; };
+  const canvas = mk(), farCv = mk(), SQ = [[8, 47], [8.01, 47], [8.01, 46.99], [8, 46.99]], LAY = [['sun-far', farCv], ['sun-cast', canvas]];
+  const SZ = 512, FAR = 45000, MAXC = Math.min(window.screen?.width || 999, window.screen?.height || 999) < 700 ? 0.9e6 : 2.8e6;
+  let far = null, near = null;
 
   function ensureLayer() {
     const map = AP.map?.gl;
     if (!map || AP.map.noGL) return false;
     const beforeId = map.getLayer('tours-casing') ? 'tours-casing' : undefined;
-    if (!map.getSource('sun-cast')) map.addSource('sun-cast', { type: 'canvas', canvas, coordinates: SQ, animate: false });
-    if (!map.getLayer('sun-cast')) map.addLayer({ id: 'sun-cast', type: 'raster', source: 'sun-cast', paint: { 'raster-opacity': 0, 'raster-fade-duration': 0, 'raster-resampling': 'linear' } }, beforeId);
+    for (const [id, cv] of LAY) {
+      if (!map.getSource(id)) map.addSource(id, { type: 'canvas', canvas: cv, coordinates: SQ, animate: false });
+      if (!map.getLayer(id)) map.addLayer({ id, type: 'raster', source: id, paint: { 'raster-opacity': 0, 'raster-fade-duration': 0, 'raster-resampling': 'linear' } }, beforeId);
+    }
     if (!map.getLayer('sun-night')) map.addLayer({ id: 'sun-night', type: 'background', paint: { 'background-color': '#06132B', 'background-opacity': 0 } }, beforeId);
     return true;
   }
+  const corners = (g) => { const D = AP.dem, la = (y) => D.lat(y / SZ, g.z), lo = (x) => D.lon(x / SZ, g.z), x1 = g.x0 + g.w, y1 = g.y0 + g.h; return [[lo(g.x0), la(g.y0)], [lo(x1), la(g.y0)], [lo(x1), la(y1)], [lo(g.x0), la(y1)]]; };
+  const dress = (g, lat) => { g.cell = AP.dem.cell(g, lat); g.N = AP.dem.normals(g, g.cell, new Float32Array(g.w * g.h * 3)); return g; };
 
-  // Höhengitter für den sichtbaren Ausschnitt laden, mit Rand, damit auch Berge ausserhalb Schatten werfen
-  const RAND = 8000, MAXC = Math.min(window.screen?.width || 999, window.screen?.height || 999) < 700 ? 0.8e6 : 1.7e6;
-  /* down = so viele Stufen gröber. Das grobe Bild ist schnell da und deckt alles, das feine ersetzt es danach.
-     Gerechnet wird rundum etwas mehr als sichtbar, damit beim Verschieben kein Rand ins Bild kommt. */
-  async function loadGrid(down = 0) {
-    const map = AP.map.gl, b = map.getBounds(), c = AP.map.visCenter() || map.getCenter().toArray();
-    // Bei schräger Karte reicht der Blick bis zum Horizont: dort hört die Rechnung mit einem weichen Rand auf
-    const el = map.getContainer(), deg = 360 / 2 ** map.getZoom() / 512, lim = (a, z, m, k) => { const p = (z - a) * 0.18; return [Math.max(a - p, m - k), Math.min(z + p, m + k)]; };
-    const far = Math.hypot(el.clientWidth, el.clientHeight) * deg * (map.getPitch() > 20 ? 1.5 : 1), [w, e] = lim(b.getWest(), b.getEast(), c[0], far), [s, n] = lim(b.getSouth(), b.getNorth(), c[1], far * 0.75);
-    const D = AP.dem, cos = Math.cos(c[1] * RAD), SZ = 512;
-    let z = Math.max(8, Math.min(12, Math.round(map.getZoom()))) - down, g;
-    for (; ; z--) {
-      const cell = (40075016.7 * cos) / 2 ** z / SZ, r = Math.ceil(RAND / cell);
-      const vx0 = Math.floor(D.mx(w, z) * SZ), vx1 = Math.ceil(D.mx(e, z) * SZ), vy0 = Math.floor(D.my(n, z) * SZ), vy1 = Math.ceil(D.my(s, z) * SZ);
-      g = { z, cell, r, vx0, vy0, vw: vx1 - vx0, vh: vy1 - vy0, w: vx1 - vx0 + 2 * r, h: vy1 - vy0 + 2 * r, x0: vx0 - r, y0: vy0 - r };
-      if (g.w * g.h <= (down ? MAXC / 4 : MAXC) || z <= 5) break;
-    }
-    g.H = new Float32Array(g.w * g.h).fill(-1000);
-    const jobs = []; g.miss = 0;
-    for (let tx = Math.floor(g.x0 / SZ); tx <= Math.floor((g.x0 + g.w - 1) / SZ); tx++) for (let ty = Math.floor(g.y0 / SZ); ty <= Math.floor((g.y0 + g.h - 1) / SZ); ty++) {
-      jobs.push(D.tileOr(z, tx, ty).then((E) => {
-        const ax = Math.max(g.x0, tx * SZ), bx = Math.min(g.x0 + g.w, (tx + 1) * SZ), ay = Math.max(g.y0, ty * SZ), by = Math.min(g.y0 + g.h, (ty + 1) * SZ);
-        for (let y = ay; y < by; y++) g.H.set(E.subarray((y - ty * SZ) * SZ + ax - tx * SZ, (y - ty * SZ) * SZ + bx - tx * SZ), (y - g.y0) * g.w + ax - g.x0);
-      }).catch(() => { g.miss++; }));
-    }
-    await Promise.all(jobs);
-    g.none = g.miss === jobs.length;
-    const gx = (v) => Math.round(D.mx(v, z) * SZ) - g.vx0, gy = (v) => Math.round(D.my(v, z) * SZ) - g.vy0; g.see = [gx(b.getWest()), gy(b.getNorth()), gx(b.getEast()), gy(b.getSouth())];
-    const la = (y) => D.lat(y / SZ, z), lo = (x) => D.lon(x / SZ, z);
-    g.box = [[lo(vxy(g, 0)), la(g.vy0)], [lo(vxy(g, 1)), la(g.vy0)], [lo(vxy(g, 1)), la(g.vy0 + g.vh)], [lo(vxy(g, 0)), la(g.vy0 + g.vh)]];
-    return g;
+  // Grobes Gitter: Ausschnitt des Grundreliefs rund um das Bild. Aus der Ferne reicht die halbe Auflösung
+  function farGrid(b, lat, zoom) {
+    const D = AP.dem, G = zoom < 8.7 ? D.half(D.B) : D.B, m = FAR / D.cell(G, lat);
+    const x0 = Math.max(0, Math.floor(D.mx(b[0], G.z) * SZ - G.x0 - m)), x1 = Math.min(G.w, Math.ceil(D.mx(b[2], G.z) * SZ - G.x0 + m)), y0 = Math.max(0, Math.floor(D.my(b[3], G.z) * SZ - G.y0 - m)), y1 = Math.min(G.h, Math.ceil(D.my(b[1], G.z) * SZ - G.y0 + m));
+    if (x1 - x0 < 8 || y1 - y0 < 8) return null;
+    const key = [G.z, x0, y0, x1, y1].join(); if (far?.key === key) return far;
+    const w = x1 - x0, h = y1 - y0, H = new Float32Array(w * h); for (let y = 0; y < h; y++) H.set(G.H.subarray((y + y0) * G.w + x0, (y + y0) * G.w + x1), y * w);
+    return dress({ key, z: G.z, x0: G.x0 + x0, y0: G.y0 + y0, w, h, H }, lat);
   }
-  const vxy = (g, k) => g.vx0 + k * g.vw;
-
-  /* Farbe je Punkt: im Schatten dunkelblau, in der Sonne gelb. Je gerader die Sonne auf den Hang trifft, desto kräftiger das Gelb.
-     Zurück: Anteil der Fläche in der Sonne, 0 bis 1 */
-  function paint(az, alt, fast) {
-    const g = (fast && rough) || grid, map = AP.map.gl; if (!g || !map.getSource('sun-cast')) return null;
-    const d = AP.dem.cast(g.H, g.w, g.h, az, alt, g.cell), H = g.H, w = g.w, k = 1 / (2 * g.cell);
-    canvas.width = g.vw; canvas.height = g.vh;
-    const cx = canvas.getContext('2d'), im = cx.createImageData(g.vw, g.vh), A = im.data, soft = Math.max(6, g.cell * 0.35);
-    const edge = Math.max(4, Math.min(g.vw, g.vh) * 0.07), [v0, u0, v1, u1] = g.see; let all = 0;
-    const se = Math.sin(az * RAD) * Math.cos(alt * RAD), sn = Math.cos(az * RAD) * Math.cos(alt * RAD), su = Math.sin(alt * RAD); let lit = 0;
-    for (let y = 0; y < g.vh; y++) for (let x = 0; x < g.vw; x++) {
-      const p = (y + g.r) * w + x + g.r, v = d[p], o = (y * g.vw + x) * 4; if (H[p] < -900 || H[p + 1] < -900 || H[p + w] < -900 || H[p - 1] < -900 || H[p - w] < -900) continue; // hier fehlt die Höhe: nichts behaupten
-      const ed = Math.min(1, (x + 1) / edge, (g.vw - x) / edge, (y + 1) / edge, (g.vh - y) / edge), inn = x >= v0 && x < v1 && y >= u0 && y < u1; if (inn) all++;
-      const gx = (H[p + 1] - H[p - 1]) * k, gy = (H[p - w] - H[p + w]) * k, q = (su - gx * se - gy * sn) / Math.sqrt(1 + gx * gx + gy * gy);
-      if (v > 0 || q <= 0) { A[o] = 14; A[o + 1] = 26; A[o + 2] = 74; A[o + 3] = ed * 156 * (q <= 0 ? 1 : Math.max(0.35, Math.min(1, v / soft))); continue; }
-      if (inn) lit++; A[o] = 255; A[o + 1] = 206 - 52 * q; A[o + 2] = 20; A[o + 3] = ed * (46 + 104 * q);
+  // Feines Gitter für den sichtbaren Ausschnitt: zuerst aus dem Grundrelief gefüllt, dann Kachel für Kachel genauer
+  function nearGrid(b, c, zoom) {
+    const D = AP.dem; let z = Math.max(9, Math.min(14, Math.round(zoom + 0.15))), g;
+    for (; ; z--) { const X0 = Math.floor(D.mx(b[0], z) * SZ), X1 = Math.ceil(D.mx(b[2], z) * SZ), Y0 = Math.floor(D.my(b[3], z) * SZ), Y1 = Math.ceil(D.my(b[1], z) * SZ); g = { z, x0: X0, y0: Y0, w: X1 - X0, h: Y1 - Y0 }; if (g.w * g.h <= MAXC || z <= 9) break; }
+    const B = D.B, k = 2 ** (B.z - z), H = (g.H = new Float32Array(g.w * g.h));
+    for (let y = 0; y < g.h; y++) {
+      const fy = Math.max(0, Math.min(B.h - 1.001, (g.y0 + y + 0.5) * k - 0.5 - B.y0)), j = Math.floor(fy), v = fy - j;
+      for (let x = 0; x < g.w; x++) { const fx = Math.max(0, Math.min(B.w - 1.001, (g.x0 + x + 0.5) * k - 0.5 - B.x0)), i = Math.floor(fx), u = fx - i, q = j * B.w + i; H[y * g.w + x] = (B.H[q] * (1 - u) + B.H[q + 1] * u) * (1 - v) + (B.H[q + B.w] * (1 - u) + B.H[q + B.w + 1] * u) * v; }
     }
+    return dress(g, c[1]);
+  }
+  // Kacheln holen: zuerst eine viermal gröbere, dann die feinen, von der Mitte nach aussen. tick() nach jeder
+  async function sharpen(g, alive, tick) {
+    const D = AP.dem, done = new Set(); let left = 0, miss = 0;
+    const put = (dz, tx, ty, E) => {
+      const n = 2 ** dz, sz = SZ * n, ax = Math.max(0, tx * sz - g.x0), bx = Math.min(g.w, (tx + 1) * sz - g.x0), ay = Math.max(0, ty * sz - g.y0), by = Math.min(g.h, (ty + 1) * sz - g.y0); if (bx <= ax || by <= ay) return;
+      for (let y = ay; y < by; y++) {
+        const gy = y + g.y0;
+        if (!dz) { const o = (gy - ty * SZ) * SZ + g.x0 - tx * SZ; g.H.set(E.subarray(o + ax, o + bx), y * g.w + ax); continue; }
+        const fy = Math.max(0, Math.min(SZ - 1.001, (gy - ty * sz + 0.5) / n - 0.5)), j = Math.floor(fy), v = fy - j;
+        for (let x = ax; x < bx; x++) { const gx = x + g.x0; if (done.has(Math.floor(gx / SZ) + ',' + Math.floor(gy / SZ))) { x += SZ - 1 - (gx % SZ); continue; } const fx = Math.max(0, Math.min(SZ - 1.001, (gx - tx * sz + 0.5) / n - 0.5)), i = Math.floor(fx), u = fx - i, q = j * SZ + i; g.H[y * g.w + x] = (E[q] * (1 - u) + E[q + 1] * u) * (1 - v) + (E[q + SZ] * (1 - u) + E[q + SZ + 1] * u) * v; }
+      }
+      D.normals(g, g.cell, g.N, Math.max(0, ax - 1), Math.max(0, ay - 1), Math.min(g.w, bx + 1), Math.min(g.h, by + 1)); tick();
+    };
+    const tiles = (dz) => { const sz = SZ * 2 ** dz, mx = (g.x0 + g.w / 2) / sz - 0.5, my = (g.y0 + g.h / 2) / sz - 0.5, L = []; for (let x = Math.floor(g.x0 / sz); x <= Math.floor((g.x0 + g.w - 1) / sz); x++) for (let y = Math.floor(g.y0 / sz); y <= Math.floor((g.y0 + g.h - 1) / sz); y++) L.push([x, y]); return L.sort((p, q) => Math.hypot(p[0] - mx, p[1] - my) - Math.hypot(q[0] - mx, q[1] - my)); };
+    const get = (dz, [x, y]) => D.tile(g.z - dz, x, y).then((E) => { if (alive()) { if (!dz) done.add(x + ',' + y); put(dz, x, y, E); } });
+    const fine = tiles(0); left = fine.length;
+    const jobs = [...(g.z >= 11 && left > 1 ? tiles(2).map((t) => get(2, t).catch(() => {})) : []), ...fine.map((t) => get(0, t).catch(() => { miss++; }))];
+    await Promise.all(jobs); return miss;
+  }
+
+  /* Farben: Sonne warm (tief stehend orange, hoch stehend gelb), am kräftigsten, wo sie gerade auf den Hang trifft.
+     Schatten blau. Hänge, die nur gestreift werden, liegen dazwischen. hole = Rechteck, das das feine Bild deckt.
+     see = sichtbarer Teil. Zurück: Anteil der sichtbaren Fläche in der Sonne */
+  function colour(cv, g, sh, az, alt, hole, see) {
+    const { w, h, N } = g, f = sh.f; if (cv.width !== w) cv.width = w; if (cv.height !== h) cv.height = h;
+    const cx = cv.getContext('2d'), im = cx.createImageData(w, h), A = im.data, ca = Math.cos(alt * RAD), se = Math.sin(az * RAD) * ca, sn = Math.cos(az * RAD) * ca, su = Math.sin(alt * RAD), warm = Math.max(0, Math.min(1, (alt - 1) / 20)), G1 = 150 + 62 * warm, B1 = 46 + 34 * warm, norm = 1 / (su + 0.42); let lit = 0, all = 0;
+    for (let y = 0, i = 0; y < h; y++) for (let x = 0; x < w; x++, i++) {
+      let k = 1; if (hole) { const e = Math.min(x - hole[0], hole[2] - x, y - hole[1], hole[3] - y); if (e > 1) continue; if (e > 0) k = 1 - e; }
+      const q = N[i * 3] * se + N[i * 3 + 1] * sn + N[i * 3 + 2] * su, gr = q <= 0 ? 1 : q < 0.11 ? 1 - q / 0.11 : 0, s = Math.max(f[i], gr), o = i * 4, as = 0.55 + 0.17 * (1 - N[i * 3 + 2]), al = 0.2 + 0.36 * Math.min(1, Math.max(0, q) * norm), a = as * s + al * (1 - s), t = (as * s) / a;
+      A[o] = 20 * t + 255 * (1 - t); A[o + 1] = 32 * t + G1 * (1 - t); A[o + 2] = 78 * t + B1 * (1 - t); A[o + 3] = a * k * 255;
+      if (see && x >= see[0] && x < see[2] && y >= see[1] && y < see[3]) { all++; lit += 1 - s; }
+    }
+    cx.putImageData(im, 0, 0); return all ? lit / all : null;
+  }
+  // Stunden Sonne am Tag: dunkelblau = keine, violett, orange, gelb = am meisten
+  const HEAT = [[0, 24, 38, 82], [0.18, 78, 66, 118], [0.4, 186, 92, 92], [0.62, 242, 142, 60], [0.82, 255, 190, 60], [1, 255, 224, 110]];
+  const LUT = (() => { const o = new Uint8Array(256 * 3); for (let i = 0; i < 256; i++) { const t = i / 255; let k = 1; while (k < HEAT.length - 1 && HEAT[k][0] < t) k++; const a = HEAT[k - 1], b = HEAT[k], u = (t - a[0]) / (b[0] - a[0]); for (let c = 0; c < 3; c++) o[i * 3 + c] = a[c + 1] + (b[c + 1] - a[c + 1]) * u; } return o; })();
+  function heat(cv, g, sum, max, hole) {
+    const { w, h } = g; cv.width = w; cv.height = h; const cx = cv.getContext('2d'), im = cx.createImageData(w, h), A = im.data;
+    for (let y = 0, i = 0; y < h; y++) for (let x = 0; x < w; x++, i++) { let k = 1; if (hole) { const e = Math.min(x - hole[0], hole[2] - x, y - hole[1], hole[3] - y); if (e > 1) continue; if (e > 0) k = 1 - e; } const c = Math.min(255, Math.round((sum[i] / max) * 255)) * 3, o = i * 4; A[o] = LUT[c]; A[o + 1] = LUT[c + 1]; A[o + 2] = LUT[c + 2]; A[o + 3] = 176 * k; }
     cx.putImageData(im, 0, 0);
-    const src = map.getSource('sun-cast'); src.setCoordinates(g.box); src.play(); map.triggerRepaint(); setTimeout(() => { try { src.pause(); } catch {} }, 60);
-    return all ? lit / all : null;
+  }
+  const push = (id, g) => { const map = AP.map.gl, src = map.getSource(id); if (!src) return; if (g) { const c = corners(g); src.setCoordinates(c); } src.play(); map.triggerRepaint(); setTimeout(() => { try { src.pause(); } catch {} }, 60); };
+  const holeOf = (g, n) => { const k = 2 ** (g.z - n.z); return [n.x0 * k - g.x0, n.y0 * k - g.y0, (n.x0 + n.w) * k - g.x0, (n.y0 + n.h) * k - g.y0]; };
+  // Schattengrenze am Rand des feinen Gitters aus dem groben
+  const edgeOf = (g, F, sh) => { const k = 2 ** (F.z - g.z), r = [0, 0]; return (x, y) => { const X = Math.floor((g.x0 + x + 0.5) * k - F.x0), Y = Math.floor((g.y0 + y + 0.5) * k - F.y0), i = Y * F.w + X; if (X < 0 || Y < 0 || X >= F.w || Y >= F.h || sh.f[i] < 0.5) return null; r[0] = sh.S[i]; r[1] = sh.T[i]; return r; }; };
+  // Halb so feines Gitter fürs Schieben, Abspielen und die Tagessumme
+  function light(g) { if (g.lt && g.ltV === g.v) return g.lt; const q = AP.dem.half({ ...g, half: null }); q.cell = g.cell * 2; q.N = AP.dem.normals(q, q.cell, new Float32Array(q.w * q.h * 3)); g.lt = q; g.ltV = g.v; return q; }
+  const seeOf = (g) => { const D = AP.dem, b = AP.map.visibleBounds?.() || AP.map.gl.getBounds(); return [D.mx(b.getWest(), g.z) * SZ - g.x0, D.my(b.getNorth(), g.z) * SZ - g.y0, D.mx(b.getEast(), g.z) * SZ - g.x0, D.my(b.getSouth(), g.z) * SZ - g.y0]; };
+
+  S._t = () => ({ far, near });
+  function paint(az, alt, fast) {
+    if (!far || !AP.map.gl.getSource('sun-far')) return null; const D = AP.dem;
+    const fs = D.shade(far.H, far.w, far.h, az, alt, far.cell), n = near && (fast && near.w * near.h > 3e5 ? light(near) : near);
+    const a = colour(farCv, far, fs, az, alt, n && holeOf(far, n), n ? null : seeOf(far)); push('sun-far', far);
+    if (!n) return a;
+    const r = colour(canvas, n, D.shade(n.H, n.w, n.h, az, alt, n.cell, edgeOf(n, far, fs)), az, alt, null, seeOf(n)); push('sun-cast', n); return r;
+  }
+  // Ganzer Tag: alle 20 Minuten rechnen und die Sonne zusammenzählen, in kleinen Stücken, damit nichts stockt
+  async function dayMap(alive, tell) {
+    const D = AP.dem, c = focus().ll, day = AP.dayplan.sun(AP.isoDate(currentDate())), n = near && light(near), F = far, sf = new Float32Array(F.w * F.h), sn = n && new Float32Array(n.w * n.h), T = []; let max = 0;
+    const add = (sum, g, sh, p) => { const ca = Math.cos(p.alt * RAD), se = Math.sin(p.az * RAD) * ca, so = Math.cos(p.az * RAD) * ca, su = Math.sin(p.alt * RAD), N = g.N, f = sh.f; for (let i = 0; i < sum.length; i++) { const q = N[i * 3] * se + N[i * 3 + 1] * so + N[i * 3 + 2] * su; if (q > 0) sum[i] += (1 - f[i]) * (q < 0.06 ? q / 0.06 : 1) / 3; } };
+    for (let t = +day.rise + 6e5; t < +day.set; t += 12e5) { const p = S.pos(new Date(t), c[1], c[0]); if (p.alt > 0.4) T.push(p); }
+    let t0 = performance.now(); max = T.length / 3;
+    for (let k = 0; k < T.length; k++) {
+      const p = T[k], fs = D.shade(F.H, F.w, F.h, p.az, p.alt, F.cell); add(sf, F, fs, p); if (n) add(sn, n, D.shade(n.H, n.w, n.h, p.az, p.alt, n.cell, edgeOf(n, F, fs)), p);
+      if (performance.now() - t0 > 40) { tell((k + 1) / T.length); await new Promise((r) => setTimeout(r)); if (!alive()) return null; t0 = performance.now(); }
+    }
+    heat(farCv, F, sf, max, n && holeOf(F, n)); push('sun-far', F); if (n) { heat(canvas, n, sn, max); push('sun-cast', n); }
+    const g = n || F, x = Math.floor(D.mx(c[0], g.z) * SZ - g.x0), y = Math.floor(D.my(c[1], g.z) * SZ - g.y0); return { max, here: (n ? sn : sf)[y * g.w + x] };
   }
 
   // Freie Mitte der Karte: neben der Leiste und über dem Sonnen-Kasten. Dort liegt der Sonnenring
   function focus() {
     const map = AP.map.gl, m = map.getContainer().getBoundingClientRect(), b = bar?.getBoundingClientRect(), wide = AP.wide(), low = innerHeight <= 520;
-    const p = wide && AP.$('#panel')?.getBoundingClientRect(), x0 = Math.max(m.left, p && p.width && p.right < innerWidth * 0.7 ? p.right : 0) + 8, x1 = m.right - 64, y0 = m.top + (low ? 8 : 128), y1 = (b && !low ? b.top : m.bottom - 60) - 8;
+    const p = wide && AP.$('#panel')?.getBoundingClientRect(), x0 = Math.max(m.left, p && p.width && p.right < innerWidth * 0.7 ? p.right : 0) + 8, x1 = m.right - 64, lg = !wide && !low && AP.$('#ovLeg')?.getBoundingClientRect().bottom, y0 = m.top + (low ? 8 : Math.max(wide ? 128 : 72, (lg || 0) - m.top)), y1 = (b && !low ? b.top : m.bottom - 60) - 8;
     const x = (x0 + x1) / 2 - m.left, y = (y0 + y1) / 2 - m.top, r = Math.max(80, Math.min(250, (x1 - x0) / 2 - 6, (y1 - y0) / 2 - 6)), q = map.unproject([x, y]);
     return { ll: [q.lng, q.lat], r };
   }
@@ -236,97 +283,116 @@
       <path d="M${P(a0, rr)}A${rr} ${rr} 0 ${(a1 - a0 + 360) % 360 > 180 ? 1 : 0} 1 ${P(a1, rr)}" fill="none" stroke="#FFC61A" stroke-width="8" stroke-linecap="round"/><g class="t">${ticks}<text class="n" x="0" y="${-rr + 6}">N</text></g><g class="l">${light}</g>${shade}<circle r="7" fill="#fff" stroke="#14204A" stroke-width="3"/>${sun}</svg>`;
   }
 
-  // fast = beim Schieben und Abspielen: das grobe Gitter reicht und läuft flüssig
-  let rough = null;
+  // fast = beim Schieben und Abspielen: das halbe Gitter reicht und läuft flüssig
+  const show = (on) => { for (const [id] of LAY) try { AP.map.gl.setPaintProperty(id, 'raster-opacity', on && (id === 'sun-far' ? far : near) ? 1 : 0); } catch {} };
+  const wxText = (dt) => {
+    const f = S.fc, h = f && f.key === hereKey && f.hours?.find((x) => x.day === AP.isoDate(dt) && x.hr === dt.getHours()); if (!h || !Number.isFinite(h.sun)) return '';
+    const m = Math.round(h.sun / 60); return ` Prognose mit Wolken: ${m >= 50 ? 'meist sonnig' : m >= 20 ? 'teils sonnig' : 'kaum Sonne'} (${m} von 60 Minuten).`;
+  };
   function apply(fresh, fast) {
     const map = AP.map?.gl;
     if (!S.on || !map || AP.map.noGL || !ensureLayer()) return;
-    const f = focus(), c = f.ll, dt = currentDate(), { az, alt } = S.pos(dt, c[1], c[0]), day = AP.dayplan.sun(AP.isoDate(dt));
-    const night = alt >= 4 ? 0 : alt <= -8 ? 0.52 : +(((4 - alt) / 12) * 0.52).toFixed(3);
+    const f = focus(), c = f.ll, dt = currentDate(), { az, alt } = S.pos(dt, c[1], c[0]), day = AP.dayplan.sun(AP.isoDate(dt)), all = S.mode === 'day';
+    const night = all || alt >= 4 ? 0 : alt <= -8 ? 0.52 : +(((4 - alt) / 12) * 0.52).toFixed(3);
     try {
       map.setPaintProperty('sun-night', 'background-opacity', night);
-      map.setPaintProperty('sun-cast', 'raster-opacity', alt > 0 && grid ? 1 : 0);
       // Das Relief der Karte ist sonst immer von Nordwesten beleuchtet, das würde der echten Sonne widersprechen
-      if (map.getLayer('relief')) map.setPaintProperty('relief', 'hillshade-illumination-direction', alt > 0 ? Math.round(az) % 360 : 315);
+      if (map.getLayer('relief')) map.setPaintProperty('relief', 'hillshade-illumination-direction', alt > 0 && !all ? Math.round(az) % 360 : 315);
     } catch {}
-    const lit = alt > 0 && grid ? paint(az, alt, fast) : null; ring(f, az, alt, day);
+    const lit = alt > 0 && far && !all ? paint(az, alt, fast) : null; if (!all) show(alt > 0);
+    ring(f, az, all ? -1 : alt, day);
     if (bar) {
-      AP.$('#sunTime', bar).textContent = `${fmtHm(S.mins)} Uhr`;
-      const rng = AP.$('#sunRange', bar); if (+rng.value !== S.mins) rng.value = String(S.mins);
-      const len = 10 / Math.tan(Math.max(1, alt) * RAD);
-      AP.$('#sunWay', bar).innerHTML = alt > 0 ? `Die Sonne scheint von <b>${dir8(az)}</b>, der Schatten fällt nach <b>${dir8((az + 180) % 360)}</b>.` : `Die Sonne ist ${dt < day.rise ? 'noch nicht aufgegangen' : 'untergegangen'}.`;
-      AP.$('#sunLit', bar).textContent = lit == null ? 'Sonne' : `Sonne ${Math.round(lit * 100)} %`; AP.$('#sunDim', bar).textContent = lit == null ? 'Schatten' : `Schatten ${100 - Math.round(lit * 100)} %`;
-      AP.$('#sunInfo', bar).textContent = `${AP.fmtDay(dt)}. Aufgang ${AP.fmtTime(day.rise)}, Untergang ${AP.fmtTime(day.set)}.${alt > 0 ? ` Ein 10 m hoher Baum wirft jetzt ${AP.fmtNum(len < 20 ? Math.round(len) : Math.round(len / 5) * 5)} m Schatten.` : ''} Wald, Häuser und Wolken sind auf der Karte nicht dabei.`;
+      AP.$('#sunTime', bar).textContent = all ? 'Ganzer Tag' : `${fmtHm(S.mins)} Uhr`;
+      const rng = AP.$('#sunRange', bar); if (+rng.value !== S.mins) rng.value = String(S.mins); rng.setAttribute('aria-valuetext', fmtHm(S.mins) + ' Uhr');
+      if (!all) {
+        AP.$('#sunWay', bar).innerHTML = alt > 0 ? `${lit == null ? '' : `<b>${Math.round(lit * 100)} %</b> im Bild haben Sonne. `}Sie steht im <b>${dir8(az)}</b>, ${Math.max(1, Math.round(alt))}° hoch.` : `Die Sonne ist ${dt < day.rise ? 'noch nicht aufgegangen' : 'untergegangen'}.`;
+        AP.$('#sunInfo', bar).textContent = `Aufgang ${AP.fmtTime(day.rise)}, Untergang ${AP.fmtTime(day.set)}.${wxText(dt)} Gerechnet sind nur die Berge, ohne Wald, Häuser und Wolken.`;
+      }
     }
     if (fresh) reload();
   }
-  // Neuer Ausschnitt: Höhen laden, dann malen. Dazu die Sonnenzeiten für die Kartenmitte
-  let hereT = 0;
+  // Neuer Ausschnitt: das Grundrelief malt sofort, dann wird es mit jeder Kachel schärfer
+  let hereT = 0, hereKey = '', busy = 0;
+  const say = (x) => { const e = bar && AP.$('#sunState', bar); if (e) e.textContent = x; };
+  async function sumDay(my) {
+    const r = await dayMap(() => my === seq && S.on && S.mode === 'day', (p) => say(`Der Tag wird zusammengezählt: ${Math.round(p * 100)} %`)); if (!r || my !== seq || !bar) return; show(true); say('');
+    AP.$('#sunWay', bar).innerHTML = `In der Mitte des Rings: rund <b>${r.here < 0.2 ? 'keine Sonne' : AP.fmtMin(Math.round(r.here * 6) * 10)}</b>${r.here < 0.2 ? '' : ' Sonne'}. Möglich wären ${AP.fmtMin(Math.round(r.max * 6) * 10)}.`;
+    AP.$('#sunInfo', bar).textContent = 'Je gelber, desto länger scheint die Sonne. Gerechnet sind nur die Berge, ohne Wald, Häuser und Wolken.';
+  }
   async function reload() {
-    const my = ++seq, st = bar && AP.$('#sunState', bar);
-    if (AP.map.gl.getZoom() < 8) { grid = null; try { AP.map.gl.setPaintProperty('sun-cast', 'raster-opacity', 0); } catch {} if (st) st.textContent = 'Zoome näher heran, dann siehst du den Schatten der Berge.'; return; }
-    if (st) st.textContent = 'Schatten wird gerechnet …';
-    let g = null, fine = false;
-    const fineP = loadGrid().catch(() => null).then((x) => { fine = true; return x; });
-    // Zuerst das grobe Bild, falls das feine noch lädt
-    rough = null; loadGrid(1).then((x) => { if (my === seq && !x.miss) rough = x; if (my === seq && S.on && !fine && !x.none) { grid = x; apply(); } }).catch(() => {});
-    g = await fineP;
-    if (my !== seq || !S.on) return;
-    if (!g || g.none) { grid = null; if (st) st.textContent = 'Höhenmodell nicht erreichbar. Ohne Internet gibt es hier keinen Schatten.'; return; }
-    grid = g; apply(); if (st && g.miss) st.textContent = 'Ein Teil der Höhen fehlt gerade. Dort ist die Karte ohne Farbe.';
+    const my = ++seq, map = AP.map.gl, alive = () => my === seq && S.on;
+    if (!AP.dem.B) say('Das Gelände wird geladen …');
+    try { await AP.dem.base(); } catch { if (alive()) { far = near = null; show(false); say('Das Gelände konnte nicht geladen werden. Schalte die Ebene aus und wieder ein.'); } return; }
+    if (!alive()) return;
+    const b = map.getBounds(), c = AP.map.visCenter() || map.getCenter().toArray(), zoom = map.getZoom(), el = map.getContainer(), deg = 360 / 2 ** zoom / 512, reach = Math.hypot(el.clientWidth, el.clientHeight) * deg * (map.getPitch() > 20 ? 1.1 : 0.9);
+    const lim = (a, z, m, k) => { const p = (z - a) * 0.06; return [Math.max(a - p, m - k), Math.min(z + p, m + k)]; }, [w, e] = lim(b.getWest(), b.getEast(), c[0], reach), [s, n] = lim(b.getSouth(), b.getNorth(), c[1], reach * 0.72);
+    far = farGrid([w, s, e, n], c[1], zoom); near = far && zoom >= 9.4 ? nearGrid([w, s, e, n], c, zoom) : null;
+    if (!far) { show(false); say('Hier fehlt das Gelände. Sonne und Schatten gibt es nur für die Schweiz und ihren Rand.'); return; }
+    if (near) near.v = 0;
+    const all = S.mode === 'day'; if (!all) apply(); else await sumDay(my); if (!alive()) return;
+    if (near) {
+      const g = near; let t = 0, last = 0; say(all ? '' : 'Wird schärfer …');
+      // Nach jeder Kachel neu malen, aber höchstens etwa fünfmal pro Sekunde
+      const tick = () => { g.v++; if (t || all) return; t = setTimeout(() => { t = 0; if (alive() && !playId && !busy) { last = performance.now(); apply(); } }, Math.max(30, 200 - (performance.now() - last))); };
+      const miss = await sharpen(g, alive, tick); if (!alive()) return; clearTimeout(t); if (all) await sumDay(my); else if (!playId) apply(); if (!alive()) return;
+      say(miss ? 'Ohne Netz ist das Gelände hier gröber. Der Schatten stimmt dann nur ungefähr.' : '');
+    } else say('');
     clearTimeout(hereT); hereT = setTimeout(async () => {
-      const c = focus().ll; if (my !== seq) return;
+      const c = focus().ll; if (!alive()) return;
       try {
-        const [hz] = await AP.dem.horizons([c]); if (my !== seq || !S.on || !bar) return;
-        const w = S.windows(hz, c, AP.isoDate(currentDate()));
-        AP.$('#sunState', bar).textContent = `In der Mitte des Rings: ${w.length ? 'Sonne ' + span(w) : span(w)}.`;
-      } catch { if (my === seq && bar) AP.$('#sunState', bar).textContent = ''; }
-    }, 350);
+        const [hz] = await AP.dem.horizons([c]); if (!alive() || !bar) return;
+        const w = S.windows(hz, c, AP.isoDate(currentDate())); say(`In der Mitte des Rings: ${w.length ? 'Sonne ' + span(w) : span(w)}.`);
+      } catch {}
+      hereKey = c.map((v) => v.toFixed(1)).join(); if (S.fc?.key === hereKey) return;
+      try { const f = await AP.weather.forecast(c); S.fc = { key: hereKey, hours: f?.hours || [] }; if (alive() && S.mode !== 'day' && !playId) apply(); } catch {}
+    }, 500);
   }
   function hideLayer() {
     const map = AP.map?.gl; if (!map || AP.map.noGL) return;
-    for (const id of ['sun-cast', 'sun-night']) try { if (map.getLayer(id)) map.removeLayer(id); } catch {}
-    try { if (map.getSource('sun-cast')) map.removeSource('sun-cast'); } catch {}
+    for (const id of ['sun-cast', 'sun-far', 'sun-night']) try { if (map.getLayer(id)) map.removeLayer(id); } catch {}
+    for (const id of ['sun-cast', 'sun-far']) try { if (map.getSource(id)) map.removeSource(id); } catch {}
     try { if (map.getLayer('relief')) map.setPaintProperty('relief', 'hillshade-illumination-direction', 315); } catch {}
-    dot?.remove(); dot = null; grid = rough = null; seq++;
+    dot?.remove(); dot = null; far = near = null; seq++; canvas.width = canvas.height = farCv.width = farCv.height = 2;
   }
 
   function stopPlay() {
-    if (playId) { clearInterval(playId); playId = null; if (S.on && grid) setTimeout(() => S.on && apply()); }
+    if (playId) { cancelAnimationFrame(playId); playId = null; if (S.on && far) setTimeout(() => S.on && apply()); }
     const b = bar && AP.$('#sunPlay', bar);
-    if (b) b.innerHTML = `${AP.ic('play', 15)} Tag abspielen`;
+    if (b) b.innerHTML = `${AP.ic('play', 15)} Abspielen`;
   }
 
   function renderBar() {
     if (bar) bar.remove();
     if (!S.on) return;
-    const day = AP.dayplan.sun(AP.isoDate(currentDate())), mOf = (d) => d.getHours() * 60 + d.getMinutes(), lo = Math.floor(mOf(day.rise) / 10) * 10 - 20, hi = Math.ceil(mOf(day.set) / 10) * 10 + 20;
+    const iso = AP.isoDate(currentDate()), day = AP.dayplan.sun(iso), mOf = (d) => d.getHours() * 60 + d.getMinutes(), lo = Math.floor(mOf(day.rise) / 10) * 10 - 20, hi = Math.ceil(mOf(day.set) / 10) * 10 + 20, all = S.mode === 'day';
     S.mins = Math.max(lo, Math.min(hi, S.mins));
     bar = document.createElement('div');
     bar.id = 'sunBar'; bar.className = 'sun-bar'; bar.setAttribute('role', 'group'); bar.setAttribute('aria-label', 'Sonne und Schatten');
     bar.innerHTML = `
       <div class="row sun-top">
         <span class="row grow" style="gap:6px">${AP.ic('sun', 18)}<b id="sunTime" class="num">${fmtHm(S.mins)} Uhr</b></span>
-        <button type="button" class="btn sm ghost" id="sunPlay">${AP.ic('play', 15)} Tag abspielen</button>
+        <button type="button" class="btn sm ghost" id="sunPlay" ${all ? 'hidden' : ''}>${AP.ic('play', 15)} Abspielen</button>
         <button type="button" class="icon-btn" id="sunClose" aria-label="Sonne und Schatten ausschalten">${AP.ic('close', 18)}</button>
       </div>
-      <input type="range" id="sunRange" min="${lo}" max="${hi}" step="5" value="${S.mins}" aria-label="Uhrzeit für den Schatten" />
+      <div class="sun-sl" ${all ? 'hidden' : ''}><span class="num">${AP.fmtTime(day.rise)}</span><input type="range" id="sunRange" min="${lo}" max="${hi}" step="5" value="${S.mins}" aria-label="Uhrzeit für den Schatten" /><span class="num">${AP.fmtTime(day.set)}</span></div>
+      <div class="row sun-opt"><div class="sun-seg" role="group" aria-label="Was die Karte zeigt"><button type="button" data-sm="now" aria-pressed="${!all}">Uhrzeit</button><button type="button" data-sm="day" aria-pressed="${all}">Ganzer Tag</button></div><label class="sun-day"><input type="date" id="sunDay" value="${iso}" aria-label="Datum"></label></div>
       <p id="sunWay" class="sun-way" aria-live="polite"></p>
-      <div class="sun-key"><span><i class="a"></i><span id="sunLit">Sonne</span></span><span><i class="b"></i><span id="sunDim">Schatten</span></span></div>
       <div id="sunState" class="sun-state"></div>
       <div id="sunInfo" class="muted sun-info"></div>`;
     document.body.appendChild(bar);
-    let raf = 0, calm = 0; const soon = () => { cancelAnimationFrame(raf); raf = requestAnimationFrame(() => apply(false, true)); clearTimeout(calm); calm = setTimeout(() => S.on && apply(), 260); };
+    let raf = 0, calm = 0; const soon = () => { busy = 1; cancelAnimationFrame(raf); raf = requestAnimationFrame(() => apply(false, true)); clearTimeout(calm); calm = setTimeout(() => { busy = 0; if (S.on) apply(); }, 240); };
     AP.$('#sunRange', bar).oninput = (e) => { stopPlay(); S.mins = +e.target.value; soon(); };
-    AP.$('#sunRange', bar).onchange = () => apply();
     AP.$('#sunPlay', bar).onclick = () => {
       if (playId) return stopPlay();
       AP.$('#sunPlay', bar).innerHTML = `${AP.ic('pause', 15)} Anhalten`;
       if (S.mins >= hi - 20) S.mins = lo;
-      playId = setInterval(() => { S.mins += 10; if (S.mins >= hi) { S.mins = hi; stopPlay(); } apply(false, !!playId); }, 160);
+      // Ein Tag dauert rund 14 Sekunden, egal wie schnell das Gerät rechnet
+      let m = S.mins, t = performance.now(); const go = (n) => { m += ((n - t) / 14000) * (hi - lo); t = n; if (m >= hi) { S.mins = hi; return stopPlay(); } const q = Math.round(m / 2) * 2; if (q !== S.mins) { S.mins = q; apply(false, true); } playId = requestAnimationFrame(go); }; playId = requestAnimationFrame(go);
     };
+    AP.$$('[data-sm]', bar).forEach((b) => (b.onclick = () => { if (S.mode === b.dataset.sm) return; AP.haptic?.(5); stopPlay(); S.mode = b.dataset.sm; renderBar(); AP.$(`[data-sm="${S.mode}"]`, bar).focus({ preventScroll: true }); AP.emit('overlays'); }));
+    AP.$('#sunDay', bar).onchange = (e) => { if (!/^\d{4}-\d\d-\d\d$/.test(e.target.value)) return; stopPlay(); S.day = e.target.value; renderBar(); };
     AP.$('#sunClose', bar).onclick = () => S.toggle(false);
-    apply(true);
+    apply(true); AP.legende?.soon(200);
   }
 
   S.toggle = (on, mins) => {
@@ -339,7 +405,7 @@
     if (S.on) {
       const now = new Date();
       S.mins = Number.isFinite(mins) ? mins : now.getHours() * 60 + Math.round(now.getMinutes() / 5) * 5;
-      if (!Number.isFinite(mins)) S.day = null;
+      if (!Number.isFinite(mins)) S.day = null; else S.mode = 'now';
       AP.map.whenReady(() => {
         if (!bound && AP.map.gl) {
           bound = true;

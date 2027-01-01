@@ -44,21 +44,10 @@
   const color = (cm) => (cm <= 0 ? '#CBD5E1' : cm < 20 ? '#BFDBFE' : cm < 50 ? '#60A5FA' : cm < 100 ? '#2563EB' : cm < 200 ? '#7C3AED' : '#4C1D95');
   SN.color = color;
 
-  // kleine Legende oben auf der Karte, solange Schnee an ist
-  function legend(on, n) {
-    let el = document.getElementById('snowLeg');
-    if (!on) { el?.remove(); return; }
-    if (!el) { el = document.createElement('div'); el.id = 'snowLeg'; el.className = 'map-leg'; document.body.appendChild(el); }
-    el.innerHTML = `<div class="ml-head"><b>${AP.ic('snow', 15)} Schneehöhe</b><button aria-label="Schnee ausblenden" id="snowLegX">${AP.ic('close', 14)}</button></div>
-      <div class="ml-bar" style="background:linear-gradient(90deg,#DBEAFE,#A5CDFC 15%,#60A5FA 35%,#3B82F6 55%,#6D40E6 75%,#4C1D95)"></div>
-      <div class="ml-scale num"><span>5</span><span>30</span><span>60</span><span>100</span><span>160</span><span>250 cm</span></div>
-      <small>Punkte gemessen (${n} Stationen), Fläche geschätzt</small>`;
-    el.querySelector('#snowLegX').onclick = () => { SN.toggle(false); AP.emit('snow:off'); };
-  }
   SN.toggle = async (on) => {
     SN.on = on;
     setTimeout(() => AP.emit('snow', on), 0);
-    if (!on) { legend(false); AP.snowcover?.toggle(false); return AP.map.setData('snow', AP.map.fc([])); }
+    if (!on) { AP.snowcover?.toggle(false); return AP.map.setData('snow', AP.map.fc([])); }
     try {
       const list = await SN.load();
       if (!SN.on) return;
@@ -70,10 +59,10 @@
         // (nie, wenn gerade eine Route auf der Karte liegt: die soll im Bild bleiben)
         const g = AP.map.gl, b = g?.getBounds?.();
         if (b && !AP.map.noGL && !AP.map.hasRoute?.() && list.filter((s) => b.contains(s.ll)).length < 3) g.easeTo({ zoom: Math.min(g.getZoom(), 8.6), duration: 800 });
-        legend(true, list.length);
+        AP.emit('overlays');
         AP.toast(`Schneehöhe an ${list.length} Messstationen`);
       }
-    } catch { AP.toast('Schneemessungen gerade nicht erreichbar'); SN.on = false; legend(false); AP.emit('snow', false); }
+    } catch { AP.toast('Schneemessungen gerade nicht erreichbar'); SN.on = false; AP.emit('snow', false); }
   };
   SN.tap = (p) => AP.modal(`
     <div class="row" style="justify-content:space-between;margin-bottom:8px"><h2 style="margin:0">${AP.esc(p.name)}</h2><button data-close aria-label="Schliessen">${AP.ic('close')}</button></div>

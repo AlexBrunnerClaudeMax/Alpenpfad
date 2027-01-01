@@ -438,13 +438,12 @@
       if (M.overlays?.pistes) items.push(['pistes', 'Pistenplan', () => { M.overlays.pistes = false; AP.store.set('overlays6', M.overlays); M.applyOverlays(); }]);
       if (M.overlays?.slope) items.push(['slope', 'Steile Hänge', () => { M.overlays.slope = false; AP.store.set('overlays6', M.overlays); M.applyOverlays(); }]);
       if (M.overlays?.wrz) items.push(['wrz', 'Wildruhezonen', () => { M.overlays.wrz = false; AP.store.set('overlays6', M.overlays); M.applyOverlays(); }]);
+      if (AP.snow?.on) items.push(['snow', 'Schneehöhe', () => { AP.snow.toggle(false); AP.emit('snow:off'); }]);
       if (AP.avalanche?.mapOn) items.push(['ava', 'Lawinen', () => AP.avalanche.toggleMap(false)]);
       if (M.showAll && A.view === 'map') items.push(['tours', 'Touren', () => { M.showAll = false; M.showTours([]); renderActivePills(); AP.emit('overlays'); }]);
-      // 3.59: bei «Alle Touren» kleine Legende, damit klar ist, welche Farbe was heisst
-      const tl = M.showAll && A.view === 'map' ? `<div class="tour-leg" role="note"><span><i style="background:#0891B2"></i>leicht</span><span><i style="background:#7C3AED"></i>mittel</span><span><i style="background:#DB2777"></i>anstrengend</span><span><i style="background:#1F2937"></i>sehr</span><em>${M.mobile ? 'Linie antippen' : 'Maus auf Linie'} = Name</em></div>` : '';
       pillBox.innerHTML = items.map(([id, lbl]) => id === 'route'
         ? `<div class="act-pill route" data-ap="route"><button type="button" class="ap-go" title="Zurück zur Tour"><i></i><span>${lbl}</span></button><button type="button" class="ap-x" aria-label="Route entfernen" title="Route entfernen">×</button></div>`
-        : `<button type="button" class="act-pill" data-ap="${id}"><i></i><span>${lbl}</span>${id === 'pic' ? '<em>Nochmals</em>' : '<b>×</b>'}</button>`).join('') + tl;
+        : `<button type="button" class="act-pill" data-ap="${id}"><i></i><span>${lbl}</span>${id === 'pic' ? '<em>Nochmals</em>' : '<b>×</b>'}</button>`).join('');
       pillBox.classList.toggle('hidden', !items.length);
       // Die liegen gebliebene Route: eigener grosser Tipp-Knopf fürs Kreuz, damit es am Handy immer sofort weggeht
       items.forEach(([id, , fn]) => {

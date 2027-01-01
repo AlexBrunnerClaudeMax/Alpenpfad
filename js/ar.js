@@ -1,7 +1,8 @@
 /* Gipfel-Finder: zeigt, welche Gipfel in welcher Richtung stehen. Auf dem Handy über dem Kamerabild mit den Umrissen der Berge,
-   am PC und ohne Kamera als gezeichneter Rundblick aus dem Höhenmodell, mit der Bahn der Sonne.
+   am PC und ohne Kamera als 3D-Rundblick mit Luftbildern (js/rundblick.js), mit der Bahn der Sonne.
    Gipfel: data/peaks.json (Gipfelbuch) und data/gipfel.json (amtliche Namen und Koordinaten, swisstopo).
-   Ob ein Gipfel hinter einem andern Berg steht, prüft das Höhenmodell (js/dem.js). */
+   Genauigkeit: Der Kompass wird auf Geografisch-Nord umgerechnet, die Drehung des Handys wird mitgerechnet, und das Kamerabild
+   wird am Umriss der Berge ausgerichtet, sobald der Himmelsrand klar zu sehen ist. */
 (function () {
   'use strict';
   const AP = window.AP;
@@ -14,7 +15,8 @@
   let heading = 180, smoothH = 180, pitch = 0, smoothP = 0, offset = 0;
   let compass = false, absolute = false, dragging = false, dragX = 0, dragH = 0;
   let here = null, all = [], vis = [], checked = false, seq = 0;
-  let pano = null, art = null, edges = null, camOn = false, fov = 60, tilt = 0, dragY = 0, dragT = 0, dirty = true, sunDots = [], pick = null, moved = false;
+  let airLoad = false, mesh = null, scene = null, camOn = false, fov = 60, tilt = 0, dragY = 0, dragT = 0, dirty = true, sunDots = [], pick = null, moved = false;
+  let roll = 0, smoothR = 0, camTilt = 0, fix = null, hold = 0, cam = null;
 
   const norm = (d) => ((d % 360) + 360) % 360;
   const diff = (a, b) => ((a - b + 540) % 360) - 180;
@@ -26,9 +28,14 @@
      alpha allein stimmt nur, wenn das Handy flach liegt. Zurück kommen Himmelsrichtung und Neigung (0 = Horizont, + = nach oben). */
   AR.look = (alpha, beta, gamma) => {
     const a = alpha * RAD, b = beta * RAD, g = gamma * RAD, cA = Math.cos(a), sA = Math.sin(a), cB = Math.cos(b), sB = Math.sin(b), cG = Math.cos(g), sG = Math.sin(g);
-    const x = -(cA * sG + sA * sB * cG), y = -(sA * sG - cA * sB * cG), z = -(cB * cG);
-    return { h: norm(Math.atan2(x, y) * DEG), p: Math.asin(Math.max(-1, Math.min(1, z))) * DEG };
+    const x = -(cA * sG + sA * sB * cG), y = -(sA * sG - cA * sB * cG), z = -(cB * cG), so = (window.screen?.orientation?.angle ?? (window.orientation || 0)) * RAD;
+    // r = wie schräg das Handy gehalten wird (0 = gerade), auf die Lage des Bildschirms bezogen
+    const xz = -cB * sG, yz = sB, r = Math.atan2(Math.cos(so) * xz - Math.sin(so) * yz, Math.sin(so) * xz + Math.cos(so) * yz) * DEG;
+    return { h: norm(Math.atan2(x, y) * DEG), p: Math.asin(Math.max(-1, Math.min(1, z))) * DEG, r };
   };
+  /* Missweisung: Der Kompass zeigt nach Magnetisch-Nord. In der Schweiz liegt das rund 3 bis 4 Grad östlich von Geografisch-Nord.
+     Vereinfacht aus dem Weltmagnetmodell WMM 2025, für die Schweiz auf 0.1 Grad genau, gültig bis Ende 2029 */
+  AR.decl = (ll, date = new Date()) => 3.57 + 0.22 * (ll[0] - 8.2) + 0.038 * (ll[1] - 46.8) + 0.123 * (date.getFullYear() + date.getMonth() / 12 - 2027);
 
   async function load() {
     if (all.length) return all;
@@ -63,38 +70,59 @@
   const peakView = (p) => ({ ll: p.ll, from: `Aussicht vom Gipfel ${p.name}`, ele: p.ele, id: p.id });
   const toCanvas = (rgba, w, h) => { const c = document.createElement('canvas'); c.width = w; c.height = h; c.getContext('2d').putImageData(new ImageData(rgba, w, h), 0, 0); return c; };
 
-  async function compute() {
-    const my = ++seq, from = here.from;
-    checked = false; vis = []; pano = art = edges = null; sunDots = []; dirty = true; tilt = lift = 0; byHand = false; say(`${from}. Die Berge werden gezeichnet …`);
-    if (overlay) AP.$('#arWait', overlay).hidden = false;
-    await load();
-    const D = AP.dem; let eye = NaN, near, mid, far;
-    try { [near, mid, far] = await Promise.all([D.area(D.bbox([here.ll], 1600), 12), D.area(D.bbox([here.ll], 11500), 11), D.area(D.bbox([here.ll], MAXD), 9)]); eye = Math.max(near(here.ll[0], here.ll[1]), here.ele || -1e9) + 2; } catch {}
-    if (my !== seq || !overlay) return;
-    if (!Number.isFinite(eye)) {
-      // Ohne Höhenmodell ist weder die eigene Höhe noch die Sicht bekannt: nur Richtungen zeigen, das auch sagen
-      vis = AR.peaksFrom(here.ll, 0, all, 25000).map((p) => ({ ...p, ang: null })).slice(0, 60); AP.$('#arWait', overlay).hidden = true;
-      say(`${from}. Nur Richtungen: Das Bild der Berge braucht Internet.`); return;
-    }
-    const list = AR.peaksFrom(here.ll, eye, all);
-    vis = list.filter((p) => p.id !== here.id && D.sees(here.ll, eye, p.ll, p.ele, far)).slice(0, 140); checked = true;
-    if (!compass && vis.length) { heading = smoothH = AR.best(vis, fov); offset = 0; }
-    sunDots = sunPath(here.ll);
-    say(`${from}, ${AP.fmtNum(Math.round(eye - 2))} m. ${vis.length ? `${vis.length} Gipfel sind von hier aus zu sehen.` : 'Von hier aus ist kein bekannter Gipfel zu sehen.'}`);
-    const p = await D.view(here.ll, eye, near, mid, far, mobile() ? 2400 : 3600, () => my === seq && AR.on);
-    if (!p || my !== seq || !overlay) return;
-    pano = p; art = toCanvas(p.rgba, p.W, p.H); edges = toCanvas(p.line, p.W, p.H); p.rgba = p.line = null; dirty = true; AP.$('#arWait', overlay).hidden = true;
+  const big = () => !mobile() && Math.max(innerWidth, innerHeight) > 900;
+  async function snowFn() {
+    if (!AP.snowcover?.prepare) return null;
+    try { const g = await Promise.race([AP.snowcover.prepare(), new Promise((r) => setTimeout(() => r(null), 5000))]); return g ? (lon, lat, z) => (z > 300 ? Math.min(400, AP.snowgrid.at(g, lat, lon, z).cm) : 0) : null; } catch { return null; }
   }
+  async function compute() {
+    const my = ++seq, from = here.from, alive = () => my === seq && !!overlay, R = AP.rund;
+    checked = false; vis = []; mesh = null; sunDots = []; dirty = true; tilt = lift = 0; byHand = false; fix = null; say(`${from}. Die Berge werden gezeichnet …`);
+    AP.$('#arWait', overlay).hidden = false;
+    await load(); let h, eye = NaN;
+    const level = (f) => { const a = f(here.ll[0], here.ll[1], 0); return Number.isFinite(a) ? Math.max(a, here.ele || -1e9) + 2 : NaN; };
+    const only = () => {
+      // Ohne Gelände ist weder die eigene Höhe noch die Sicht bekannt: nur Richtungen zeigen, das auch sagen
+      vis = AR.peaksFrom(here.ll, 0, all, 25000).map((p) => ({ ...p, ang: null })).slice(0, 60); AP.$('#arWait', overlay).hidden = true; say(`${from}. Nur Richtungen: Hier fehlt das Gelände.`);
+    };
+    try { h = await R.ground(here.ll, false); eye = level(h); } catch {} if (!alive()) return; if (!Number.isFinite(eye)) return only();
+    // Zuerst das grobe Bild aus dem Gelände in der App, dann das genaue
+    const look = async (snow) => {
+      const list = AR.peaksFrom(here.ll, eye, all), out = []; let t = performance.now();
+      for (const p of list) { if (p.id === here.id) continue; const q = R.spot(here.ll, eye, h, p); if (q?.sees) out.push({ ...p, ang: q.ang, brg: q.brg, clear: q.clear }); if (performance.now() - t > 20) { await new Promise((r) => setTimeout(r)); if (!alive()) return false; t = performance.now(); } }
+      if (!alive()) return false; const m = await R.mesh(here.ll, eye, h, snow === undefined ? 720 : big() ? 2160 : 1440, { alive, snow: snow || null, step: snow === undefined ? 0.014 : 0.0068 }); if (!m || !alive()) return false;
+      vis = out.slice(0, 180); checked = true; mesh = m; try { scene?.setMesh(m); } catch { dropScene(); } dirty = true; return true;
+    };
+    const tell = (x = '') => say(`${from}, ${AP.fmtNum(Math.round(eye - 2))} m. ${vis.length ? `${vis.length} Gipfel im Blick.` : 'Kein bekannter Gipfel ist zu sehen.'}${x}`);
+    sunDots = sunPath(here.ll); setLight();
+    if (!(await look())) return; if (!compass && !free0() && vis.length) { heading = smoothH = AR.best(vis, fov); offset = 0; } AP.$('#arWait', overlay).hidden = true; tell(' Wird schärfer …');
+    const [fine, snow] = await Promise.all([R.ground(here.ll, true).catch(() => null), snowFn()]); if (!alive()) return;
+    if (fine) { h = fine; const e = level(h); if (Number.isFinite(e)) eye = e; } if (!(await look(snow))) return;
+    tell(fine && !fine.miss ? '' : ' Ohne Netz ist das Bild gröber.');
+    snowOn = !!snow && mesh.V.length > 0 && anySnow(mesh); hint();
+    if (scene && !camOn) await photos();
+  }
+  let snowOn = false, shot = null; const free0 = () => free && moved;
+  const anySnow = (m) => { let n = 0; for (let i = 9; i < m.V.length; i += 500) if (m.V[i] > 5) n++; return n > 3; };
+  // Luftbilder erst laden, wenn der Rundblick wirklich zu sehen ist, nicht hinter der Kamera
+  async function photos() { const m = mesh; if (!scene || !m || shot === m) return; shot = m; airLoad = true; hint(); const r = await scene.photos(() => smoothH, () => mesh === m && !!overlay && !camOn, () => { dirty = true; }).catch(() => null); if (mesh === m) { airLoad = false; hint(); } if (camOn && shot === m) shot = null; if (r && r.bad > r.n / 2 && overlay) AP.toast('Die Luftbilder fehlen gerade. Der Rundblick geht trotzdem.', 3500); }
+  function dropScene() { scene?.close(); scene = null; shot = null; }
+  // Licht wie jetzt. Bei Dunkelheit neutrales Tageslicht, sonst sieht man nichts
+  function setLight() {
+    if (!scene) return; const now = AP.sun.pos(new Date(), here.ll[1], here.ll[0]), am = { az: 205, alt: 46 }, up = now.alt > 5; night = now.alt < -3;
+    scene.light(up ? now.az : am.az, up ? now.alt : am.alt); const a = now.az * RAD, e = now.alt * RAD; scene.sky = now.alt > -0.5 ? [Math.sin(a) * Math.cos(e), Math.cos(a) * Math.cos(e), Math.sin(e)] : [0, 0, -1];
+  }
+  let night = false;
   // Richtung mit den meisten Gipfeln im Bild. Die auffälligsten stehen vorne in der Liste und zählen mehr
   AR.best = (list, f) => {
     let b = 0, top = -1; for (const p of list) { let s = 0; list.forEach((q, i) => { const d = Math.abs(diff(q.brg, p.brg)); if (d < f * 0.42) s += (1 - d / f) / (1 + i * 0.12); }); if (s > top) { top = s; b = p.brg; } } return b;
   };
   // Am Hang den Blick heben, bis der Grat im Bild ist. Wer selbst nach oben oder unten zieht, behält seine Höhe
   let lift = 0, byHand = false;
-  function wantLift(h, ky) {
-    if (camOn || !pano) return 0; let m = -90; const px = pano.W / 360, half = Math.min(fov * 0.36, 40);
-    for (let d = -half; d <= half; d += 1) m = Math.max(m, pano.hz[Math.floor(norm(smoothH + d) * px) % pano.W]);
-    return Math.max(0, Math.min(40, m - (h * 0.6 - Math.max(210, h * 0.4)) / ky));
+  function wantLift(h, f) {
+    if (camOn || !mesh) return 0; let m = -90; const n = mesh.hz.length, half = Math.min(fov * 0.36, 40);
+    for (let d = -half; d <= half; d += 1) m = Math.max(m, mesh.hz[Math.floor((norm(smoothH + d) / 360) * n) % n]);
+    return Math.max(-14, Math.min(40, m - Math.atan((h * 0.5 - Math.max(250, h * 0.4)) / f) * DEG));
   }
   // Bahn der Sonne an diesem Tag, alle 10 Minuten
   function sunPath(ll) {
@@ -104,77 +132,109 @@
   }
 
   function onOrient(e) {
-    if (dragging) return;
-    const isAbs = e.type === 'deviceorientationabsolute' || e.absolute === true;
+    if (dragging && !camOn) return;
+    const isAbs = e.type === 'deviceorientationabsolute' || e.absolute === true, dec = here ? AR.decl(here.ll) : 3.6;
+    const got = (h, l) => { if (!camOn && !follow()) return; heading = norm(h + dec); pitch = l.p; roll = l.r; compass = true; if (!absolute) { absolute = true; dirty = true; hint(); } };
     if (typeof e.webkitCompassHeading === 'number' && !isNaN(e.webkitCompassHeading) && typeof e.beta === 'number') {
       // iPhone: der Kompasswert gilt für die obere Kante. Aufrecht gehalten ist das auch die Richtung der Kamera
-      if (!camOn && !follow()) return; heading = norm(e.webkitCompassHeading + (window.orientation || 0)); pitch = AR.look(0, e.beta, e.gamma || 0).p; compass = true; if (!absolute) { absolute = true; dirty = true; hint(); } return;
+      got(e.webkitCompassHeading + (window.orientation || 0), AR.look(0, e.beta, e.gamma || 0)); return;
     }
     if (typeof e.alpha !== 'number' || typeof e.beta !== 'number') return;
-    // Android liefert teils nur Drehungen ohne Norden: damit stimmt die Richtung nicht, also nicht als Kompass benutzen
-    if (!isAbs) { if (!absolute) pitch = AR.look(e.alpha, e.beta, e.gamma || 0).p; return; }
-    if (!camOn && !follow()) return;
-    const l = AR.look(e.alpha, e.beta, e.gamma || 0); heading = l.h; pitch = l.p; compass = true; if (!absolute) { absolute = true; dirty = true; hint(); }
+    const l = AR.look(e.alpha, e.beta, e.gamma || 0);
+    // Android liefert teils nur Drehungen ohne Norden: damit stimmt die Richtung nicht, also nur die Neigung benutzen
+    if (!isAbs) { if (!absolute) { pitch = l.p; roll = l.r; level = true; } return; }
+    got(l.h, l);
   }
 
   // Im Rundblick dreht das Handy mit, bis jemand selbst wischt
   let free = false, up = null; const follow = () => !free;
-  /* Massstab: Pixel pro Grad. Mit Kamera wie das Bild der Kamera (lange Seite rund 66 Grad), im Rundblick frei zoombar und in der Höhe etwas überzeichnet */
-  function scale(w, h) {
-    if (camOn) { const v = AP.$('#arVideo', overlay), vw = v.videoWidth || 1280, vh = v.videoHeight || 720, f = Math.max(vw, vh) / 2 / Math.tan(33 * RAD), k = Math.max(w / vw, h / vh); const q = f * k * RAD; return { kx: q, ky: q, mid: h / 2 }; }
-    const kx = w / fov; return { kx, ky: kx * (w < 700 ? 1.8 : 1.4), mid: h * 0.6 };
-  }
+  let level = false;
+  /* Brennweite in Pixeln. Mit Kamera wie das Bild der Kamera (lange Seite rund 66 Grad, beim Ausrichten nachgestellt), im Rundblick frei zoombar */
+  let zoomCam = 1;
+  const focal = (w, h) => {
+    if (camOn) { const v = AP.$('#arVideo', overlay), vw = v.videoWidth || 1280, vh = v.videoHeight || 720; return (Math.max(vw, vh) / 2 / Math.tan(33 * RAD)) * Math.max(w / vw, h / vh) * zoomCam; }
+    return w / 2 / Math.tan((fov / 2) * RAD);
+  };
   let lastKey = '';
   function frame() {
     if (!AR.on || !overlay) return;
     raf = requestAnimationFrame(frame);
-    const aim = norm(heading + offset), w = innerWidth, h = innerHeight; if (!byHand) { const to = wantLift(h, scale(w, h).ky); lift += (to - lift) * 0.15; if (!camOn && !dragging) tilt = lift; }
-    smoothH = norm(smoothH + diff(aim, smoothH) * (dragging ? 0.75 : 0.18)); smoothP += ((camOn && absolute ? pitch : 0) - smoothP) * 0.18;
-    const key = [smoothH.toFixed(2), smoothP.toFixed(2), tilt.toFixed(2), fov.toFixed(1), w, h, camOn, vis.length, pick?.id].join(); if (key === lastKey && !dirty) return; lastKey = key; dirty = false;
+    const aim = norm(heading + offset), w = innerWidth, h = innerHeight, f = focal(w, h); if (!byHand) { const to = wantLift(h, f); lift += (to - lift) * 0.15; if (!camOn && !dragging) tilt = lift; }
+    // Ruhig halten, aber schnell folgen: kleine Zitterer werden stark geglättet, grosse Bewegungen kaum
+    const e = diff(aim, smoothH), ease = (v) => Math.min(0.6, 0.07 + Math.abs(v) * 0.05); smoothH = norm(smoothH + e * (dragging ? 0.75 : ease(e)));
+    const pa = camOn && (absolute || level) ? pitch : 0, ra = camOn && (absolute || level) ? roll : 0; smoothP += (pa - smoothP) * ease(pa - smoothP); smoothR += diff(ra, smoothR) * ease(diff(ra, smoothR));
+    const key = [smoothH.toFixed(2), smoothP.toFixed(2), smoothR.toFixed(1), tilt.toFixed(2), camTilt.toFixed(2), f.toFixed(0), w, h, camOn, vis.length, pick?.id].join(); if (key === lastKey && !dirty) return; lastKey = key; dirty = false;
     AP.$('#arDeg', overlay).textContent = `${Math.round(smoothH) % 360}°`; AP.$('#arDir', overlay).textContent = DIRS[Math.round(smoothH / 45) % 8];
-    const { kx, ky, mid } = scale(w, h), P = camOn ? smoothP + tilt : tilt, X = (az) => w / 2 + diff(az, smoothH) * kx, Y = (ang) => mid - (ang - P) * ky, half = w / 2 / kx + 4;
-    let s = ''; const every = kx < 9 ? 45 : 15;
-    for (let d = 0; d < 360; d += every) { if (Math.abs(diff(d, smoothH)) > half) continue; const big = d % 45 === 0; s += `<span class="ar-tick ${big ? 'maj' : ''}" style="left:${X(d).toFixed(0)}px">${big ? DIRS[d / 45] : d + '°'}</span>`; }
+    cam = camOn ? AP.rund.cam(smoothH, smoothP + camTilt, smoothR, f, w, h) : AP.rund.cam(smoothH, tilt, 0, f, w, h);
+    const half = Math.atan(w / 2 / f) * DEG + 3, kx = f * RAD;
+    let s = ''; const every = kx < 9 ? 45 : kx > 26 ? 5 : 15;
+    for (let d = 0; d < 360; d += every) { const q = diff(d, smoothH); if (Math.abs(q) > half) continue; const big = d % 45 === 0; s += `<span class="ar-tick ${big ? 'maj' : ''}" style="left:${(w / 2 + Math.tan(q * RAD) * f).toFixed(0)}px">${big ? DIRS[d / 45] : d + '°'}</span>`; }
     AP.$('#arStrip', overlay).innerHTML = s;
-    draw(w, h, kx, ky, X, Y, half);
+    if (scene && !camOn) try { scene.draw(cam, Math.min(2, devicePixelRatio || 1)); } catch { dropScene(); }
+    draw(w, h, half);
     // Namen: die auffälligsten Gipfel zuerst, keiner über einem andern
-    const stage = AP.$('#arStage', overlay), put = [], keep = new Set(), top0 = 128, lim = Math.max(5, Math.round((w * h) / 42000));
-    for (const p of vis) {
+    const stage = AP.$('#arStage', overlay), put = [], keep = new Set(), top0 = 124, lim = Math.max(6, Math.round((w * h) / 30000));
+    for (const p of pick ? [vis.find((q) => q.id === pick.id), ...vis.filter((q) => q.id !== pick.id)].filter(Boolean) : vis) {
       if (Math.abs(diff(p.brg, smoothH)) > half) continue;
-      const x = X(p.brg), y = p.ang == null ? mid : Y(p.ang), hw = Math.max(46, p.name.length * 3.9 + 14); if (y < top0 + 40 || y > h - 90 || x < hw * 0.7 || x > w - hw * 0.7 - (camOn ? 0 : 56)) continue;
-      let top = y - 22, ok = false;
-      for (let n = 0; n < 7 && !ok; n++) { ok = top - 40 > top0 && !put.some((q) => Math.abs(q.x - x) < q.hw + hw && Math.abs(q.top - top) < 44); if (!ok) top -= 24; }
+      const q = cam.at(p.brg, p.ang == null ? 0 : p.ang); if (!q) continue; const [x, y] = q, hw = Math.max(54, p.name.length * 3.9 + 12); if (y < top0 + 30 || y > h - 90 || x < hw * 0.7 || x > w - hw * 0.7 - (camOn ? 0 : 56)) continue;
+      let top = y - 26, ok = false;
+      for (let n = 0; n < 8 && !ok; n++) { ok = top - 36 > top0 && !put.some((o) => Math.abs(o.x - x) < o.hw + hw && Math.abs(o.top - top) < 41); if (!ok) top -= 22; }
       if (!ok) continue;
-      put.push({ x, y, top, hw }); keep.add(p.id);
+      put.push({ x, y, top, hw, on: pick?.id === p.id }); keep.add(String(p.id));
       let el = stage.querySelector(`[data-arp="${p.id}"]`);
       if (!el) { el = document.createElement('button'); el.type = 'button'; el.className = 'ar-peak'; el.dataset.arp = p.id; el.innerHTML = `<b>${AP.esc(p.name)}</b><small>${AP.fmtNum(p.ele)} m · ${km(p.d)}</small>`; stage.appendChild(el); }
-      el.style.left = x.toFixed(0) + 'px'; el.style.top = top.toFixed(0) + 'px'; el.classList.toggle('on', pick?.id === p.id);
+      el.style.transform = `translate(-50%,-100%) translate(${x.toFixed(1)}px,${top.toFixed(1)}px)`; el.classList.toggle('on', pick?.id === p.id);
       if (put.length >= lim) break;
     }
-    // Striche zu den Gipfeln liegen unter den Namen
-    const g = AP.$('#arView', overlay).getContext('2d'); g.lineWidth = 3; g.strokeStyle = 'rgba(12,28,44,.45)'; for (let n = 0; n < 2; n++) { g.beginPath(); for (const q of put) { g.moveTo(q.x, q.top); g.lineTo(q.x, q.y); } g.stroke(); g.lineWidth = 1.5; g.strokeStyle = '#fff'; }
+    // Striche und Punkte zu den Gipfeln liegen unter den Namen
+    const g = AP.$('#arView', overlay).getContext('2d'); g.lineWidth = 3; g.strokeStyle = 'rgba(12,28,44,.35)'; for (let n = 0; n < 2; n++) { g.beginPath(); for (const q of put) { g.moveTo(q.x, q.top); g.lineTo(q.x, q.y); } g.stroke(); g.lineWidth = 1.3; g.strokeStyle = '#fff'; }
+    for (const q of put) { g.beginPath(); g.arc(q.x, q.y, q.on ? 5.5 : 3.6, 0, 7); g.fillStyle = q.on ? '#FFD84D' : '#fff'; g.fill(); g.lineWidth = 1.5; g.strokeStyle = 'rgba(12,28,44,.7)'; g.stroke(); }
     AP.$$('.ar-peak', stage).forEach((e) => { if (!keep.has(e.dataset.arp)) e.remove(); });
-    AP.$('#arEmpty', overlay).hidden = keep.size > 0 || !!art || !(checked || vis.length);
+    AP.$('#arEmpty', overlay).hidden = keep.size > 0 || !!mesh || !(checked || vis.length);
   }
   const km = (d) => `${d < 10000 ? (d / 1000).toFixed(1) : Math.round(d / 1000)} km`;
-  function draw(w, h, kx, ky, X, Y, half) {
+  function draw(w, h, half) {
     const cv = AP.$('#arView', overlay), r = Math.min(2, devicePixelRatio || 1); if (cv.width !== Math.round(w * r) || cv.height !== Math.round(h * r)) { cv.width = Math.round(w * r); cv.height = Math.round(h * r); }
-    const g = cv.getContext('2d'); g.setTransform(r, 0, 0, r, 0, 0); g.clearRect(0, 0, w, h);
-    if (!camOn) {
-      const q = g.createLinearGradient(0, 0, 0, Math.max(60, Y(-1))); q.addColorStop(0, '#3E7FBF'); q.addColorStop(0.7, '#9CC6E8'); q.addColorStop(1, '#DCE9F2'); g.fillStyle = q; g.fillRect(0, 0, w, h);
-      if (!art) { g.fillStyle = '#7E95A8'; g.fillRect(0, Y(0), w, h); }
-    }
-    // Sonnenbahn zuerst, die Berge decken zu, was dahinter liegt
-    g.font = '700 12px "Plus Jakarta Sans", sans-serif'; g.textAlign = 'center';
-    const pts = sunDots.filter((p) => Math.abs(diff(p.az, smoothH)) < half);
+    const g = cv.getContext('2d'); g.setTransform(r, 0, 0, r, 0, 0); g.clearRect(0, 0, w, h); const at = cam.at, plain = !camOn && !scene;
+    if (plain) { const q = g.createLinearGradient(0, 0, 0, h * 0.6); q.addColorStop(0, '#3E7FBF'); q.addColorStop(1, '#DCE9F2'); g.fillStyle = q; g.fillRect(0, 0, w, h); }
+    const hz = mesh?.hz, n = hz?.length, top = (az) => hz[Math.floor((norm(az) / 360) * n) % n];
+    // Bahn der Sonne. Was hinter den Bergen liegt, fehlt
+    g.font = '700 12px "Plus Jakarta Sans", sans-serif'; g.textAlign = 'center'; g.lineCap = g.lineJoin = 'round';
     if (!camOn || absolute) {
-      g.strokeStyle = 'rgba(255,214,64,.95)'; g.lineWidth = 3; g.setLineDash([2, 7]); g.lineCap = 'round'; g.beginPath(); pts.forEach((p, i) => (i ? g.lineTo(X(p.az), Y(p.alt)) : g.moveTo(X(p.az), Y(p.alt)))); g.stroke(); g.setLineDash([]);
-      for (const p of pts) if (p.m % 60 === 0) { const x = X(p.az), y = Y(p.alt); g.fillStyle = '#FFC61A'; g.beginPath(); g.arc(x, y, 7, 0, 7); g.fill(); g.lineWidth = 3; g.strokeStyle = 'rgba(16,32,40,.75)'; g.strokeText(`${p.m / 60} Uhr`, x, y - 13); g.fillStyle = '#fff'; g.fillText(`${p.m / 60} Uhr`, x, y - 13); }
+      const pts = sunDots.filter((p) => Math.abs(diff(p.az, smoothH)) < half && (!hz || p.alt > top(p.az))).map((p) => ({ ...p, q: at(p.az, p.alt) })).filter((p) => p.q);
+      g.strokeStyle = 'rgba(255,214,64,.95)'; g.lineWidth = 3; g.setLineDash([2, 7]); g.beginPath(); pts.forEach((p, i) => (i && p.m - pts[i - 1].m === 10 ? g.lineTo(...p.q) : g.moveTo(...p.q))); g.stroke(); g.setLineDash([]);
+      for (const p of pts) if (p.m % 60 === 0) { const [x, y] = p.q; g.fillStyle = '#FFC61A'; g.beginPath(); g.arc(x, y, 7, 0, 7); g.fill(); g.lineWidth = 3; g.strokeStyle = 'rgba(16,32,40,.75)'; g.strokeText(`${p.m / 60} Uhr`, x, y - 13); g.fillStyle = '#fff'; g.fillText(`${p.m / 60} Uhr`, x, y - 13); }
     }
-    const img = camOn ? edges : art; if (!img) return;
-    const D = AP.dem, y0 = Y(D.HI), y1 = Y(D.LO), full = 360 * kx, x0 = w / 2 - smoothH * kx; g.imageSmoothingEnabled = true; g.imageSmoothingQuality = 'high'; g.globalAlpha = camOn ? 0.85 : 1;
-    for (let n = -1; n <= 1; n++) { const x = x0 + n * full; if (x < w && x + full > 0) g.drawImage(img, x, y0, full, y1 - y0); }
-    g.globalAlpha = 1; if (!camOn && y1 < h) { g.fillStyle = '#4C5A48'; g.fillRect(0, y1 - 1, w, h - y1 + 1); }
+    if (!mesh) return;
+    if (plain) { g.fillStyle = '#7E95A8'; g.beginPath(); g.moveTo(-9, h + 9); for (let d = -half; d <= half; d += 0.25) { const q = at(smoothH + d, top(smoothH + d)); if (q) g.lineTo(...q); } g.lineTo(w + 9, h + 9); g.fill(); }
+    if (!camOn && !plain) return;
+    // Umrisse: nahe Grate kräftig, ferne fein
+    const da = 360 / n, line = (pred, col, lw) => { g.beginPath(); for (const [c, a, b, q] of mesh.ridge) { const d = diff(c * da, smoothH); if (d < -half || d > half || !pred(q)) continue; const u = at(c * da, a), v = at((c + 1) * da, b); if (u && v) { g.moveTo(u[0], u[1]); g.lineTo(v[0], v[1]); } } g.strokeStyle = col; g.lineWidth = lw; g.stroke(); };
+    g.lineCap = 'butt'; line((q) => q > 1500, 'rgba(8,24,40,.38)', 3.6); line((q) => q > 14000, 'rgba(255,255,255,.72)', 1.1); line((q) => q > 1500 && q <= 14000, 'rgba(255,255,255,.95)', 1.6);
+    g.beginPath(); let pen = false; for (let c = 0; c <= n; c++) { const d = diff(c * da, smoothH); if (Math.abs(d) > half) { pen = false; continue; } const q = at(c * da, hz[c % n]); if (!q) { pen = false; continue; } if (pen) g.lineTo(...q); else g.moveTo(...q); pen = true; }
+    g.strokeStyle = fix ? '#5CF2A6' : '#FFD84D'; g.lineWidth = 2.4; g.stroke();
+  }
+
+  /* Ausrichten: Himmelsrand im Kamerabild suchen und auf den gerechneten Horizont legen. Nur wenn das Handy ruhig ist
+     und das Ergebnis eindeutig. by = von Hand angestossen, dann gibt es auch eine Meldung, wenn es nicht klappt */
+  const small = document.createElement('canvas');
+  AR.grab = (v, w, h) => {
+    const W = 180, H = Math.round((W * h) / w), vw = v.videoWidth || v.width, vh = v.videoHeight || v.height; if (!vw) return null; small.width = W; small.height = H;
+    const k = Math.max(w / vw, h / vh), sw = w / k, sh = h / k, c = small.getContext('2d', { willReadFrequently: true }); c.drawImage(v, (vw - sw) / 2, (vh - sh) / 2, sw, sh, 0, 0, W, H); return c.getImageData(0, 0, W, H);
+  };
+  AR.match = (im, c, hz, span) => {
+    const sk = AP.rund.skyline(im.data, im.width, im.height), k = im.width / c.w; if (sk.q < 0.4) return null; let best = null;
+    for (const z of [1, 0.94, 1.06]) { const r = AP.rund.fit(sk, AP.rund.cam(...c.pose, c.f * z * k, im.width, im.height), c.pose[0], hz, span); if (r && (!best || r.s > best.s * 1.06)) best = { ...r, z }; }
+    return best;
+  };
+  let lastTry = 0;
+  function align(by) {
+    if (!camOn || !mesh || !cam || dragging) return false; const now = performance.now(); if (!by && (now - lastTry < 1300 || now < hold)) return false; lastTry = now;
+    if (!by && (Math.abs(diff(norm(heading + offset), smoothH)) > 1.2 || Math.abs(pitch - smoothP) > 1)) return false;
+    let r = null; try { const im = AR.grab(AP.$('#arVideo', overlay), innerWidth, innerHeight); cam.pose = [smoothH, smoothP + camTilt, smoothR]; r = im && AR.match(im, cam, mesh.hz, absolute ? 28 : 180); } catch {}
+    if (r) { const first = !fix; offset += r.yaw; camTilt = Math.max(-15, Math.min(15, camTilt + r.pitch)); zoomCam = Math.max(0.85, Math.min(1.18, zoomCam * r.z)); fix = { t: now }; dirty = true; if (first) AP.haptic?.(12); hint(); }
+    else if (by) AP.toast('Der Himmelsrand ist nicht klar zu sehen. Schieb die gelbe Linie mit dem Finger auf die Berge.', 4500);
+    return !!r;
   }
 
   async function camera(video) {
@@ -192,22 +252,30 @@
     window.removeEventListener('deviceorientationabsolute', onOrient, true); window.removeEventListener('deviceorientation', onOrient, true); document.removeEventListener('keydown', onKey);
     stream?.getTracks().forEach((t) => { try { t.stop(); } catch {} }); stream = null;
     for (const x of ['pointerup', 'pointercancel']) window.removeEventListener(x, up);
-    overlay?.remove(); overlay = null; art = edges = pano = null; camOn = false;
+    clearInterval(tryT); dropScene(); overlay?.remove(); overlay = null; mesh = null; camOn = false;
     if (fromPop !== true) AP.layerDone(AR.close);
   };
-  const zoom = (f) => { if (camOn) return; fov = Math.max(18, Math.min(130, fov * f)); };
+  let tryT = 0;
+  const zoom = (f) => { if (camOn) return; fov = Math.max(8, Math.min(100, fov * f)); };
   const turn = (d) => { free = true; offset += d; };
   const onKey = (e) => {
     if (e.key === 'Escape') { if (!AP.$('#arFind', overlay).hidden) find(false); else AR.close(); return; }
     if (e.target.closest?.('input')) return;
-    const k = { ArrowLeft: () => turn(-fov / 6), ArrowRight: () => turn(fov / 6), ArrowUp: () => { byHand = true; tilt = Math.min(40, tilt + 2); }, ArrowDown: () => { byHand = true; tilt = Math.max(-20, tilt - 2); }, '+': () => zoom(0.8), '-': () => zoom(1.25) }[e.key]; if (k) { k(); e.preventDefault(); }
+    const k = { ArrowLeft: () => turn(-fov / 6), ArrowRight: () => turn(fov / 6), ArrowUp: () => { byHand = true; tilt = Math.min(60, tilt + fov / 20); }, ArrowDown: () => { byHand = true; tilt = Math.max(-60, tilt - fov / 20); }, '+': () => zoom(0.8), '-': () => zoom(1.25) }[e.key]; if (k) { k(); e.preventDefault(); }
   };
-  const hint = () => { if (!overlay) return; AP.$('#arHint', overlay).textContent = camOn ? (absolute ? 'Die gelbe Linie ist der Horizont. Passt sie nicht auf die Berge, schieb sie mit dem Finger zurecht.' : 'Kein Kompass gefunden. Schieb die gelbe Linie mit dem Finger auf die Berge.') : 'Ziehen zum Umsehen. Gelb ist die Bahn der Sonne heute. Höhen leicht überzeichnet, ohne Wald und Schnee.'; const b = AP.$('#arCam', overlay); b.innerHTML = camOn ? `${AP.ic('peak', 16)} Rundblick` : `${AP.ic('camera', 16)} Kamera`; b.hidden = !mobile() || !navigator.mediaDevices?.getUserMedia; AP.$('#arZoom', overlay).hidden = camOn; };
+  const hint = () => {
+    if (!overlay) return;
+    AP.$('#arHint', overlay).textContent = camOn ? (fix ? 'Am Umriss der Berge ausgerichtet. Die Namen sitzen auf den Gipfeln.' : absolute ? 'Halte das Handy ruhig auf die Berge. Die Linie legt sich selbst auf den Horizont, oder du schiebst sie mit dem Finger.' : 'Kein Kompass gefunden. Halte das Handy ruhig auf die Berge oder schieb die Linie mit dem Finger.')
+      : `Ziehen zum Umsehen. Gelb ist die Bahn der Sonne. ${scene ? (airLoad ? 'Luftbild lädt …' : 'Luftbild vom Sommer') : 'Einfache Ansicht, dieses Gerät zeigt kein 3D-Bild'}${!scene ? '' : snowOn ? ', Schnee geschätzt aus Messungen' : ''}${scene && night && !airLoad ? ', gezeigt bei Tageslicht' : ''}.`.replace('….', '…');
+    const b = AP.$('#arCam', overlay); b.innerHTML = camOn ? `${AP.ic('peak', 16)} Rundblick` : `${AP.ic('camera', 16)} Kamera`; b.hidden = !mobile() || !navigator.mediaDevices?.getUserMedia; AP.$('#arZoom', overlay).hidden = camOn; AP.$('#arFix', overlay).hidden = !camOn;
+    const c = AP.$('#arState', overlay); c.hidden = !camOn; c.className = 'ar-state' + (fix ? ' ok' : ''); c.textContent = fix ? 'Ausgerichtet' : 'Sucht den Horizont …'; AP.$('#arGl', overlay).hidden = camOn || !scene;
+  };
   async function setCam(on) {
     if (on) { camOn = await camera(AP.$('#arVideo', overlay)); if (!overlay) return; if (!camOn) AP.toast('Die Kamera ist nicht freigegeben. Der Rundblick geht trotzdem.', 4000); }
     else { stream?.getTracks().forEach((t) => t.stop()); stream = null; AP.$('#arVideo', overlay).srcObject = null; camOn = false; }
-    free = false; tilt = lift = 0; byHand = false; offset = 0; dirty = true; hint();
+    free = false; tilt = lift = camTilt = 0; byHand = false; offset = 0; zoomCam = 1; fix = null; dirty = true; hint(); if (!camOn) photos();
   }
+  AR._to = (y) => { free = moved = true; offset += diff(y, norm(heading + offset)); }; // für Prüfungen
   // Ein Gipfel angetippt: Name, Höhe, Distanz und was man damit tun kann
   function card(p) {
     pick = p; dirty = true; const c = AP.$('#arCard', overlay); c.hidden = !p; AP.$('#arFoot', overlay).hidden = !!p; if (!p) return;
@@ -231,23 +299,25 @@
   AR.open = async () => {
     if (AR.on) return;
     if (AP.pro && !AP.pro.isPro()) { AP.pro.open('ar', () => AR.open()); return; }
-    AR.on = true; compass = absolute = free = camOn = dragging = false; offset = 0; tilt = pitch = smoothP = 0; pick = null; fov = innerWidth < 700 ? 50 : 80; lastKey = ''; vis = []; art = edges = pano = null; sunDots = []; checked = false;
+    AR.on = true; compass = absolute = free = camOn = dragging = level = moved = snowOn = false; offset = 0; tilt = pitch = smoothP = roll = smoothR = camTilt = 0; zoomCam = 1; fix = null; pick = null; fov = innerWidth < 700 ? 38 : 66; lastKey = ''; vis = []; mesh = shot = null; sunDots = []; checked = false;
     // iPhone: Die Erlaubnis für den Kompass muss direkt beim Antippen gefragt werden
     let motion = null; try { if (typeof DeviceOrientationEvent !== 'undefined' && DeviceOrientationEvent.requestPermission) motion = DeviceOrientationEvent.requestPermission().catch(() => {}); } catch {}
     overlay = document.createElement('div'); overlay.id = 'arOverlay'; overlay.className = 'ar-ov'; overlay.setAttribute('role', 'dialog'); overlay.setAttribute('aria-label', 'Gipfel-Finder');
     overlay.innerHTML = `
       <video id="arVideo" class="ar-vid" playsinline muted autoplay></video>
+ <canvas id="arGl" class="ar-view" aria-hidden="true"></canvas>
       <canvas id="arView" class="ar-view" aria-hidden="true"></canvas>
       <div class="ar-stage" id="arStage"></div>
       <div class="ar-top">
         <div class="ar-head"><div class="row" style="gap:8px;align-items:center;min-width:0">${AP.ic('peak', 18)}<div style="min-width:0"><b>Gipfel-Finder</b><small id="arLoc" aria-live="polite"></small></div></div>
           <button type="button" class="icon-btn ar-btn" id="arClose" aria-label="Gipfel-Finder schliessen">${AP.ic('close', 18)}</button></div>
         <div class="ar-compass"><div class="ar-strip" id="arStrip"></div><div class="ar-center-pill"><b id="arDir"></b> <span id="arDeg"></span></div></div>
+        <div class="ar-state" id="arState" role="status" hidden></div>
       </div>
       <div class="ar-empty" id="arWait">Die Berge werden gezeichnet …</div>
       <div class="ar-empty" id="arEmpty" hidden>In dieser Richtung ist kein bekannter Gipfel zu sehen. Dreh dich oder wische zur Seite.</div>
       <div class="ar-zoom" id="arZoom"><button type="button" class="ar-btn" id="arIn" aria-label="Näher">+</button><button type="button" class="ar-btn" id="arOut" aria-label="Weiter weg">−</button></div>
-      <div class="ar-foot" id="arFoot"><span id="arHint"></span><div class="ar-acts"><button type="button" class="btn sm ar-btn" id="arCam" hidden></button><button type="button" class="btn sm ar-btn" id="arPick">${AP.ic('search', 16)} Gipfel wählen</button><button type="button" class="btn sm ar-btn" id="arGps">${AP.ic('locate', 16)} Mein Standort</button></div></div>
+      <div class="ar-foot" id="arFoot"><span id="arHint"></span><div class="ar-acts"><button type="button" class="btn sm ar-btn" id="arCam" hidden></button><button type="button" class="btn sm ar-btn" id="arFix" hidden>${AP.ic('compass', 16)} Ausrichten</button><button type="button" class="btn sm ar-btn" id="arPick">${AP.ic('search', 16)} Gipfel wählen</button><button type="button" class="btn sm ar-btn" id="arGps">${AP.ic('locate', 16)} Mein Standort</button></div></div>
       <div class="ar-foot ar-card" id="arCard" hidden></div>
       <div class="ar-find" id="arFind" hidden><div class="row" style="gap:8px"><input id="arQ" type="search" autocomplete="off" placeholder="Von welchem Gipfel schauen?" aria-label="Gipfel suchen"><button type="button" class="icon-btn ar-btn" id="arFx" aria-label="Suche schliessen">${AP.ic('close', 16)}</button></div><div class="ar-res" id="arRes"></div></div>`;
     document.body.appendChild(overlay); AP.layerPush(AR.close); document.addEventListener('keydown', onKey);
@@ -256,25 +326,29 @@
     // Ziehen dreht, zwei Finger oder das Mausrad zoomen
     const fingers = new Map(); let gap = 0;
     const ctl = (e) => e.target.closest('.ar-foot,.ar-find,.ar-zoom,.ar-head');
-    overlay.addEventListener('pointerdown', (e) => { if (ctl(e)) return; fingers.set(e.pointerId, e); moved = false; dragging = true; dragX = e.clientX; dragY = e.clientY; dragH = offset; dragT = tilt; gap = 0; });
+    overlay.addEventListener('pointerdown', (e) => { if (ctl(e)) return; fingers.set(e.pointerId, e); moved = false; dragging = true; dragX = e.clientX; dragY = e.clientY; dragH = offset; dragT = camOn ? camTilt : tilt; gap = 0; });
     overlay.addEventListener('pointermove', (e) => {
-      if (!fingers.has(e.pointerId)) return; fingers.set(e.pointerId, e); const s = scale(innerWidth, innerHeight);
+      if (!fingers.has(e.pointerId)) return; fingers.set(e.pointerId, e); const kx = focal(innerWidth, innerHeight) * RAD;
       if (fingers.size === 2) { const [a, b] = [...fingers.values()], g = Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY); if (gap) zoom(gap / g); gap = g; moved = true; return; }
       if (!moved && Math.hypot(e.clientX - dragX, e.clientY - dragY) < 6) return;
       if (!moved && !camOn && !free) { free = true; } moved = true;
-      offset = dragH - (e.clientX - dragX) / s.kx; if (camOn || byHand || Math.abs(e.clientY - dragY) > 40) { byHand = byHand || !camOn; tilt = Math.max(-20, Math.min(40, dragT + (e.clientY - dragY) / s.ky)); }
+      offset = dragH - (e.clientX - dragX) / kx;
+      if (camOn) { fix = null; hold = performance.now() + 9000; camTilt = Math.max(-15, Math.min(15, dragT + (e.clientY - dragY) / kx)); hint(); }
+      else if (byHand || Math.abs(e.clientY - dragY) > 40) { byHand = true; tilt = Math.max(-60, Math.min(60, dragT + (e.clientY - dragY) / kx)); }
     });
-    up = (e) => { fingers.delete(e.pointerId); if (!fingers.size) dragging = false; else { const f = [...fingers.values()][0]; dragX = f.clientX; dragY = f.clientY; dragH = offset; dragT = tilt; } };
+    up = (e) => { fingers.delete(e.pointerId); if (!fingers.size) dragging = false; else { const f = [...fingers.values()][0]; dragX = f.clientX; dragY = f.clientY; dragH = offset; dragT = camOn ? camTilt : tilt; } };
     for (const x of ['pointerup', 'pointercancel']) window.addEventListener(x, up);
     overlay.addEventListener('wheel', (e) => { if (!e.target.closest('.ar-find')) { e.preventDefault(); zoom(e.deltaY > 0 ? 1.12 : 0.89); } }, { passive: false });
     AP.$('#arStage', overlay).onclick = (e) => { if (moved) return; const b = e.target.closest('[data-arp]'), p = b && vis.find((x) => String(x.id) === b.dataset.arp); if (p) card(p); };
     AP.$('#arIn', overlay).onclick = () => zoom(0.75); AP.$('#arOut', overlay).onclick = () => zoom(1.33); AP.$('#arPick', overlay).onclick = () => find(true); AP.$('#arFx', overlay).onclick = () => find(false);
-    AP.$('#arCam', overlay).onclick = () => setCam(!camOn);
+    AP.$('#arCam', overlay).onclick = () => setCam(!camOn); AP.$('#arFix', overlay).onclick = () => { hold = 0; align(true); };
+    try { scene = new AP.rund.Scene(AP.$('#arGl', overlay), big()); scene.light(140, 30); AP.$('#arGl', overlay).addEventListener('webglcontextlost', () => { if (scene && !scene.dead) { scene.dead = true; scene = null; dirty = true; hint(); } }); } catch { scene = null; }
+    tryT = setInterval(() => align(), 700);
     AP.$('#arGps', overlay).onclick = async () => { say('Standort wird gesucht …'); const m = await Promise.resolve(AP.map.locate?.(false)).catch(() => null); if (!overlay) return; if (m?.ll) { free = false; goTo({ ll: m.ll, from: 'Ab deinem Standort', gps: true }); } else { say('Dein Standort wurde nicht gefunden.'); AP.toast('Standort nicht gefunden. Wähle einen Gipfel, dann geht es auch ohne.', 4500); } };
     hint(); raf = requestAnimationFrame(frame);
     here = await place(); if (!overlay) return;
     compute();
     // Kamera nur auf dem Handy und nur dort, wo man wirklich steht. Am PC zeigt die Webcam das eigene Gesicht, nicht die Berge
-    if (mobile() && here.gps && navigator.mediaDevices?.getUserMedia) { camOn = await camera(AP.$('#arVideo', overlay)); if (!overlay) return; free = false; dirty = true; hint(); setTimeout(hint, 900); }
+    if (mobile() && here.gps && navigator.mediaDevices?.getUserMedia) { camOn = await camera(AP.$('#arVideo', overlay)); if (!overlay) return; free = false; tilt = lift = 0; offset = 0; dirty = true; hint(); setTimeout(hint, 900); if (!camOn) photos(); }
   };
 })();

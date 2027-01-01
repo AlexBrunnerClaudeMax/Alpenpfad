@@ -57,6 +57,70 @@
     h.miss = miss; h.px = px; h.x0 = x0; h.y0 = y0; h.x1 = x1; h.y1 = y1; h.z = z;
     return h;
   };
+
+  /* Grundrelief der ganzen Schweiz (data/relief.json, rund 210 m pro Punkt). Es ist in der App dabei, braucht also kein Netz
+     und ist sofort da. Zurück: { z, x0, y0, w, h, cell(lat), H } im gleichen Raster wie die Kacheln der Zoomstufe z. */
+  let baseP = null;
+  D.base = () => (baseP ||= (async () => {
+    const j = await fetch('./data/relief.json').then((r) => { if (!r.ok) throw new Error('relief'); return r.json(); });
+    const bin = atob(j.png), b = new Uint8Array(bin.length); for (let i = 0; i < b.length; i++) b[i] = bin.charCodeAt(i);
+    const bmp = await createImageBitmap(new Blob([b], { type: 'image/png' }), { colorSpaceConversion: 'none', premultiplyAlpha: 'none' });
+    const cv = document.createElement('canvas'); cv.width = j.w; cv.height = j.h; const cx = cv.getContext('2d', { willReadFrequently: true }); cx.drawImage(bmp, 0, 0); bmp.close?.();
+    D.B = D.unpack(j, cx.getImageData(0, 0, j.w, j.h).data, 4); cv.width = cv.height = 1;
+    return D.B;
+  })().catch((e) => { baseP = null; throw e; }));
+  // Jeder Punkt ist links + oben - links oben + Abweichung. Die Abweichung steht im Bild, unter 128 positiv, darüber negativ
+  D.unpack = (j, px, step) => {
+    const { w, h, q } = j, H = new Float32Array(w * h);
+    for (let y = 0, i = 0; y < h; y++) for (let x = 0; x < w; x++, i++) {
+      let r = px[i * step]; if (r > 127) r -= 256;
+      H[i] = i ? r + (x ? H[i - 1] : 0) + (y ? H[i - w] : 0) - (x && y ? H[i - w - 1] : 0) : j.top;
+    }
+    for (let i = 0; i < H.length; i++) H[i] *= q;
+    return { z: j.z, x0: j.x0, y0: j.y0, w, h, H };
+  };
+  // Halb so feines Raster, für die Übersicht über das ganze Land
+  D.half = (G) => {
+    if (G.half) return G.half; const w = G.w >> 1, h = G.h >> 1, H = new Float32Array(w * h), A = G.H, W = G.w;
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { const i = 2 * y * W + 2 * x; H[y * w + x] = (A[i] + A[i + 1] + A[i + W] + A[i + W + 1]) / 4; }
+    return (G.half = { z: G.z - 1, x0: G.x0 / 2, y0: G.y0 / 2, w, h, H });
+  };
+  D.cell = (G, lat) => (40075016.7 * Math.cos(lat * RAD)) / 2 ** G.z / SIZE;
+  // Höhenfunktion (lon, lat) auf einem Raster, ausserhalb NaN
+  D.reader = (G) => (lon, lat) => {
+    const fx = mx(lon, G.z) * SIZE - 0.5 - G.x0, fy = my(lat, G.z) * SIZE - 0.5 - G.y0, x = Math.floor(fx), y = Math.floor(fy); if (x < 0 || y < 0 || x >= G.w - 1 || y >= G.h - 1) return NaN;
+    const u = fx - x, v = fy - y, i = y * G.w + x, H = G.H; return (H[i] * (1 - u) + H[i + 1] * u) * (1 - v) + (H[i + G.w] * (1 - u) + H[i + G.w + 1] * u) * v;
+  };
+  /* Schatten mit weichem Rand. Wie D.cast, dazu:
+     edge(x, y) liefert für Zellen am Rand [Höhe der Schattengrenze, Abstand zum Berg] aus einem grösseren Raster oder null.
+     Die Sonne ist eine Scheibe von einem halben Grad: je weiter weg der Berg, desto breiter der Übergang.
+     Zurück: f = Anteil Schatten 0 bis 1, S = Höhe der Schattengrenze, T = Abstand zum Berg, der den Schatten wirft */
+  D.shade = (H, w, h, az, alt, cell, edge) => {
+    const f = new Float32Array(w * h), S = new Float32Array(w * h), T = new Float32Array(w * h);
+    const dx = Math.sin(az * RAD), dy = -Math.cos(az * RAD), tan = Math.tan(Math.max(0.3, alt) * RAD), cols = Math.abs(dx) >= Math.abs(dy), n = cols ? w : h, m = cols ? h : w, main = cols ? dx : dy, side = (cols ? dy : dx) / Math.abs(main);
+    const len = cell * Math.hypot(1, side), step = len * tan, dir = main > 0 ? 1 : -1, ia = cols ? 1 : w, ib = cols ? w : 1, soft = Math.min(cell * tan * 0.6 + 0.8, step * 0.9), pen = 0.0047 * (1 + tan * tan);
+    for (let k = 0; k < n; k++) {
+      const a = dir > 0 ? n - 1 - k : k, p = a + dir;
+      for (let b = 0; b < m; b++) {
+        const i = a * ia + b * ib, g = H[i], z = b + side, j = Math.floor(z); let s = -1e9, t = 0;
+        if (k > 0 && j >= 0 && j + 1 < m) { const u = z - j, q = p * ia + j * ib; s = S[q] * (1 - u) + S[q + ib] * u - step; t = T[q] * (1 - u) + T[q + ib] * u + len; }
+        else if (edge) { const e = edge(cols ? a : b, cols ? b : a); if (e) { s = e[0]; t = e[1]; } }
+        else if (k > 0) { const q = p * ia + Math.max(0, Math.min(m - 1, Math.round(z))) * ib; s = S[q] - step; t = T[q] + len; }
+        const v = (s - g) / (2 * (soft + t * pen)) + 0.5; f[i] = v <= 0 ? 0 : v >= 1 ? 1 : v;
+        if (s > g) { S[i] = s; T[i] = t; } else S[i] = g;
+      }
+    }
+    return { f, S, T };
+  };
+  // Richtung, in die jeder Hang schaut (Einheitsvektor Ost, Nord, oben), nur im Rechteck x0..x1, y0..y1
+  D.normals = (G, cell, N, x0 = 0, y0 = 0, x1 = G.w, y1 = G.h) => {
+    const { w, h, H } = G, k = 1 / (2 * cell);
+    for (let y = y0; y < y1; y++) for (let x = x0; x < x1; x++) {
+      const i = y * w + x, gx = (H[x < w - 1 ? i + 1 : i] - H[x ? i - 1 : i]) * k, gy = (H[y ? i - w : i] - H[y < h - 1 ? i + w : i]) * k, l = 1 / Math.sqrt(1 + gx * gx + gy * gy);
+      N[i * 3] = -gx * l; N[i * 3 + 1] = -gy * l; N[i * 3 + 2] = l;
+    }
+    return N;
+  };
   // Erdkrümmung und Lichtbrechung: so viel sinkt ein Punkt in der Entfernung d (Meter) unter die Waagrechte
   D.drop = (d) => (d * d * 0.87) / (2 * 6371000);
   D.bbox = (pts, m = 0) => {
@@ -86,56 +150,11 @@
   };
   D.horizon = (hz, az) => { const f = (((az % 360) + 360) % 360) / (360 / D.AZ), i = Math.floor(f), u = f - i; return hz[i % D.AZ] * (1 - u) + hz[(i + 1) % D.AZ] * u; };
   D.horizons = async (pts) => {
-    const [near, far] = await Promise.all([D.area(D.bbox(pts, 4000), 11), D.area(D.bbox(pts, 35000), 9)]);
+    const [near, far] = await Promise.all([D.area(D.bbox(pts, 4000), 11), D.base().then(D.reader, () => D.area(D.bbox(pts, 35000), 9))]);
     const out = [];
     for (let i = 0; i < pts.length; i++) { out.push(D.horizonAt(pts[i], near, far)); if (i % 8 === 7) await new Promise((r) => setTimeout(r)); }
-    out.partial = near.miss + far.miss > 0;
+    out.partial = near.miss + (far.miss || 0) > 0;
     return out;
-  };
-  // Ist der Gipfel von hier aus zu sehen? eye und top sind Höhen in m, far eine Höhenfunktion
-  D.sees = (ll, eye, to, top, h) => {
-    const L = AP.dist(ll, to), a = (top - eye - D.drop(L)) / L;
-    for (let d = 250; d < L - Math.max(400, L * 0.03); d += Math.max(80, d * 0.02)) {
-      const u = d / L, g = h(ll[0] + (to[0] - ll[0]) * u, ll[1] + (to[1] - ll[1]) * u);
-      if (Number.isFinite(g) && (g - eye - D.drop(d)) / d > a + 0.0015) return false;
-    }
-    return true;
-  };
-  /* Rundblick: zeichnet, was man von ll aus sieht, 360 Grad breit. Bild von Norden nach rechts, unten LO Grad, oben HI Grad.
-     Jede Spalte geht vom Auge weg bis 60 km. Sichtbar ist nur, was höher am Himmel steht als alles davor.
-     Zurück: rgba (Berge, Himmel leer), line (nur die Kanten), hz (Horizont je Spalte in Grad). Farben nach Höhe und Neigung, Schnee und Wald sind nicht drin. */
-  D.LO = -22; D.HI = 42;
-  D.view = async (ll, eye, near, mid, far, W = 3600, alive = () => true) => {
-    const px = W / 360, H = Math.round((D.HI - D.LO) * px), rgba = new Uint8ClampedArray(W * H * 4), line = new Uint8ClampedArray(W * H * 4), hz = new Float32Array(W);
-    const kx = 111320 * Math.cos(ll[1] * RAD), ds = []; for (let q = 30; q < 60000; q += Math.max(14, q * 0.014)) ds.push(q);
-    const n = ds.length, side = new Float32Array(n).fill(NaN), dr = ds.map(D.drop), dA = 360 / W * RAD, L = [-0.58, -0.58, 0.57];
-    const mix = (a, b, t) => a + (b - a) * Math.max(0, Math.min(1, t)), row = (a) => Math.max(0, Math.min(H, Math.round((D.HI - a) * px)));
-    for (let c = 0; c < W; c++) {
-      const az = (c / W) * 2 * Math.PI, sa = Math.sin(az), ca = Math.cos(az), sx = sa / kx, sy = ca / 111320; let max = -1e9, y = H, lastD = 0, prev = eye - 2;
-      for (let k = 0; k < n; k++) {
-        const q = ds[k], lon = ll[0] + sx * q, lat = ll[1] + sy * q; let h = q < 1500 ? near(lon, lat) : q < 11000 ? mid(lon, lat) : far(lon, lat);
-        if (!Number.isFinite(h)) { h = far(lon, lat); if (!Number.isFinite(h)) { side[k] = NaN; continue; } }
-        const t = (h - eye - dr[k]) / q, was = side[k]; side[k] = h; const p0 = prev; prev = h;
-        if (t <= max) continue;
-        const top = row(Math.atan(t) * DEG);
-        if (top < y) {
-          // Licht von links hinten: radiale und seitliche Neigung ergeben, wie hell der Hang ist
-          const gr = k ? (h - p0) / (q - ds[k - 1]) : 0, gt = Number.isFinite(was) ? (h - was) / (q * dA) : 0;
-          const nx = -(gr * sa + gt * ca), ny = -(gr * ca - gt * sa), nl = Math.hypot(nx, ny, 1), lam = Math.max(0, (nx * L[0] + ny * L[1] + L[2]) / nl), br = 0.42 + 0.78 * lam, st = Math.hypot(gr, gt);
-          const u = (h - 1500) / 700, v = Math.max((h - 2200) / 600, (st - 0.9) / 0.7), haze = 1 - Math.exp(-q / 30000);
-          const r = mix(mix(mix(94, 142, u), 158, v) * br, 178, haze), g = mix(mix(mix(126, 146, u), 154, v) * br, 200, haze), b = mix(mix(mix(82, 110, u), 150, v) * br, 224, haze);
-          const edge = lastD && q - lastD > Math.max(120, q * 0.05);
-          for (let j = top; j < y; j++) { const o = (j * W + c) * 4; rgba[o] = r; rgba[o + 1] = g; rgba[o + 2] = b; rgba[o + 3] = 255; }
-          if (edge && y < H) for (let j = y; j < Math.min(H, y + Math.max(1, Math.round(px / 9))); j++) { const o = (j * W + c) * 4; rgba[o] *= 0.5; rgba[o + 1] *= 0.5; rgba[o + 2] *= 0.55; line[o] = line[o + 1] = line[o + 2] = 255; line[o + 3] = 210; }
-          y = top; lastD = q;
-        } else if (q - lastD < q * 0.05) lastD = q;
-        max = t;
-      }
-      hz[c] = Math.atan(max) * DEG;
-      for (let j = y; j < Math.min(H, y + Math.max(2, Math.round(px / 5))); j++) { const o = (j * W + c) * 4; rgba[o] *= 0.5; rgba[o + 1] *= 0.5; rgba[o + 2] *= 0.55; line[o] = 255; line[o + 1] = 236; line[o + 2] = 120; line[o + 3] = 255; }
-      if (c % 120 === 119) { await new Promise((r) => setTimeout(r)); if (!alive()) return null; }
-    }
-    return { W, H, px, rgba, line, hz };
   };
   /* Schattenwurf: Gitter H (w mal h Zellen, Zeile 0 im Norden), Sonne aus az und alt in Grad, cell = Meter pro Zelle.
      Von der Sonnenseite her wird die Höhe der Schattengrenze weitergegeben. Zurück kommt, wie viele Meter eine Zelle darunter liegt (0 = Sonne). */

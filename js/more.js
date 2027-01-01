@@ -4,37 +4,6 @@
   const AP = window.AP;
   const MO = (AP.more = {});
 
-  // 4.10: Klare Legende für Wege, Touren-Farben (Rundtour / A-nach-B / Schneeschuh / Skitour) und schneefreie Talwege
-  MO.legendNow = () => {
-    const M = AP.map, winter = AP.settings.season === 'winter', ov = M.overlays, lk = M.base === 'map';
-    const ln = (c, t, dash) => `<span><i style="border-top-color:${c}${dash ? ';border-top-style:dashed' : ''}"></i>${t}</span>`, dot = (c, t) => `<span><b class="lg-dot" style="background:${c}"></b>${t}</span>`;
-    const lines = [], tourLines = [], dots = [];
-    if (ov.trails || ov.skitours === true) {
-      if (winter) {
-        if (ov.trails && ov.wtrails !== false) lines.push(ln('#E044C2', 'Winterwege präpariert (Hellpink)'));
-        if (ov.trails && ov.snowshoe !== false) lines.push(ln('#8C0A50', 'Schneeschuhrouten (Dunkelpink/Rot)'));
-        if (ov.trails && ov.skitours !== false) lines.push(ln('#0033FF', 'Skitouren (Blau)'));
-      } else {
-        lines.push('<span><i class="tl-h"></i>Wanderweg (T1 · gelb durchgezogen)</span>', '<span><i class="tl-m"></i>Bergweg (T2–T3 · rot gestrichelt)</span>', '<span><i class="tl-a"></i>Alpinweg (T4–T6 · blau gepunktet)</span>');
-      }
-    }
-    if (winter && ov.summerTrails === true) {
-      lines.push(ln('#EE8A12', 'Nur durchgezogene Linie = schneefrei (Gelb/Rot/Blau)'), ln('#10201A', 'Gestrichelt = mit Schnee bedeckt', 1));
-    }
-    if (M.showAll || M.toursShown?.length) {
-      if (winter) tourLines.push(ln('#7C3AED', 'Schneeschuh-Tour'), ln('#DB2777', 'Winterwandern'), ln('#0284C7', 'Skitour'), ln('#059669', 'Schneefrei wandern'));
-      else tourLines.push(ln('#059669', 'Rundtour'), ln('#2563EB', 'A nach B (Streckentour)'), ln('#D97706', 'Hin & zurück'));
-    }
-    if (ov.oev !== false) dots.push(dot('#C8102E', 'Bahn'), dot('#7C3AED', 'Bergbahn'), dot('#2563EB', 'Bus'));
-    if (!lk) dots.push(dot('#B45309', 'Hütte'), dot('#334155', 'Gipfel'));
-    if (AP.webcams?.on) dots.push(dot('#7C3AED', 'Webcam'));
-    if (AP.snow?.on) dots.push(dot('#2563EB', 'Schneehöhe'));
-    return (tourLines.length ? `<div class="muted" style="font-size:11.5px;font-weight:700;margin-bottom:4px">Touren-Farben</div><div class="tleg">${tourLines.join('')}</div>` : '')
-      + (lines.length ? `<div class="muted" style="font-size:11.5px;font-weight:700;margin:${tourLines.length ? '8px' : '0'} 0 4px">Wege auf der Karte</div><div class="tleg">${lines.join('')}</div>` : '')
-      + (dots.length ? `<div class="tleg" style="margin-top:8px">${dots.join('')}</div>` : '')
-      || '<p class="muted" style="margin:0">Schalte oben eine Ebene ein, dann erscheint hier die Erklärung dazu.</p>';
-  };
-
   // ---------- Karten-Ebenen ----------
   // Jede steht einmal hier: Symbol, Name, Erklärung, eingeschaltet?, schalten. So heisst sie in «Karte» und «Wetter» gleich.
   const over = (k, hint, z) => (v) => { AP.map.overlays[k] = v; AP.store.set('overlays6', AP.map.overlays); AP.map.applyOverlays(); if (v && hint && AP.map.gl.getZoom() < z) AP.toast(hint); };
@@ -116,11 +85,6 @@
       <div class="label" style="margin-top:16px">Auf der Karte zeigen</div>
       ${MO.layerTiles(MAIN)}
       ${MO.layerFold(MORE, moreOpen)}
-      <details class="fold" id="mvLeg">
-        <summary>${AP.ic('info', 18)}<span class="grow"><b>Was bedeuten die Farben?</b><small>Legende zur Karte</small></span><i class="ws-ch">${AP.ic('next', 16)}</i></summary>
-        <div id="mvStatLeg"></div>
-        <div id="mvDynLeg"></div>
-      </details>
       <div class="mv-quick-grid">
         <button type="button" class="mv-qtile" id="mvPlan"><span class="me-ic">${AP.ic('pen', 20)}</span><b>Route zeichnen</b><small>Eigene Tour planen</small></button>
         <button type="button" class="mv-qtile" id="mvAr"><span class="me-ic">${AP.ic('peak', 20)}</span><b>Gipfel-Finder${AP.pro ? AP.pro.badge('ar') : ''}</b><small>Rundblick mit Namen</small></button>
@@ -171,8 +135,6 @@
       if (!el.isConnected || AP.app.view !== 'map') return;
       MO.syncLayers(el, MORE);
       AP.$$('#mvBase button', el).forEach((x) => { const on = x.dataset.b === M.base; x.classList.toggle('on', on); x.setAttribute('aria-pressed', String(on)); });
-      const dl = AP.$('#mvDynLeg', el); if (dl) { dl.innerHTML = M.legendHtml?.() || ''; M.bindLegendToggles?.(dl); }
-      const st = AP.$('#mvStatLeg', el); if (st) st.innerHTML = MO.legendNow();
       tourBtn();
       if (!M.showAll) tourList();
     };

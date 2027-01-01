@@ -356,12 +356,9 @@
     const vis = AP.wide() ? null : thin(cfg.iso, cfg.sel, (r) => { const p = g.project(r.c); return [p.x, p.y]; }, 33, cfg.only);
     marks.forEach((m) => { const e = m.getElement(), id = e.dataset.id; e.classList.toggle('gone', (!!vis && !vis.has(id)) || (!!cfg.only && !cfg.only.has(id))); });
   }
-  // Legende direkt auf der Karte, solange die Gebiete farbig sind
-  function mapLegend() {
-    let b = document.getElementById('whMapLeg');
-    if (!cfg || cfg.outline) { b?.remove(); return; }
-    if (!b) { b = document.createElement('div'); b.id = 'whMapLeg'; b.className = 'wh-mapleg'; b.innerHTML = WH.legend(); document.body.appendChild(b); }
-  }
+  // Die Farben der Gebiete erklärt die Legende oben links (js/legende.js)
+  const mapLegend = () => AP.emit('regions');
+  WH.hasCircle = () => !!circ;
   // In der Landesübersicht auf dem PC stehen die Gebietsnamen da. Die Städtenamen der Grundkarte würden sich damit überlagern.
   let hid = [];
   function towns() {
@@ -385,7 +382,7 @@
     g.addLayer({ id: 'where-circ-b', type: 'line', source: 'where-circ', paint: { 'line-color': '#fff', 'line-width': 5, 'line-opacity': 0.8 } });
     g.addLayer({ id: 'where-circ', type: 'line', source: 'where-circ', paint: { 'line-color': '#0B63E5', 'line-width': 2.5, 'line-dasharray': [3, 2] } });
   }
-  WH.circle = (c) => { if (!c && !circ) return; circ = c || null; AP.map.whenReady(drawCirc); };
+  WH.circle = (c) => { if (!c && !circ) return; circ = c || null; AP.map.whenReady(drawCirc); mapLegend(); };
   AP.on('view', (v) => { if (!['discover', 'weather'].includes(v)) WH.circle(null); });
   const pick = (id) => { AP.haptic?.(6); cfg?.onPick?.(id); };
   // o: { iso, sel, outline (nur Rand des gewählten Gebiets), soft (blasser, ohne Symbole), onPick }

@@ -179,6 +179,7 @@
   const aspects = (a) => (a.length >= 8 ? 'in allen Himmelsrichtungen' : 'Hänge ' + a.map((x) => x.replace(/E/g, 'O')).join(', '));
   const plain = (html) => String(html || '').replace(/<br\s*\/?>/gi, ' ').replace(/<[^>]+>/g, '').replace(/\s+/g, ' ').trim();
   const lvBox = (r, size = 52) => `<div class="ava-n" style="width:${size}px;height:${size}px;background:${r ? r.color : 'var(--chip)'};color:${r ? r.ink : 'var(--ink-2)'};font-size:${Math.round(size / 2)}px">${r ? r.n : '–'}</div>`;
+  A.legendRows = () => ORDER.map((k) => [LV[k].color, `${LV[k].n} ${LV[k].label}`]);
   A.legendHtml = () => `<div class="leg-box"><b>Lawinengefahr (SLF)</b><div class="leg-row">${ORDER.map((k) => `<span><i style="background:${LV[k].color}"></i>${LV[k].n} ${LV[k].label}</span>`).join('')}</div><small>Höchste Stufe pro Region. Gilt in der Kernzone (Höhe und Hänge im Bulletin).</small></div>`;
   // 3.59: abgelaufenes Bulletin (alter, gespeicherter Stand) unübersehbar markieren
   A.expired = (props) => { const e = Date.parse(props?.validTime?.endTime || ''); return Number.isFinite(e) && Date.now() > e; };
