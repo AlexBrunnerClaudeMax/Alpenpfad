@@ -5,7 +5,7 @@
   // 3.59: Capacitor-App (https://localhost) zählt auch als App: dort gibt es keinen Service Worker
   AP.isNative = !!(window.Capacitor && typeof window.Capacitor.isNativePlatform === 'function' && window.Capacitor.isNativePlatform());
   AP.isApk = AP.isNative || location.host === 'appassets.androidplatform.net';
-  AP.VERSION = '4.18.0';
+  AP.VERSION = '4.18.1';
 
   /* Fehlt eine Datei der App (Update ohne Netz abgebrochen, Netz weg mitten im Laden), sagt die App das, statt halb zu laufen:
      Ohne js/judge.js zum Beispiel stünde bei keiner Tour ein Urteil. Mit Netz lädt sie zuerst einmal von allein neu. */

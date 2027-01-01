@@ -72,8 +72,11 @@
   M.base = AP.store.get('base', 'modern'); // modern (Standard) | photo | map
   if (!['map', 'modern', 'photo'].includes(M.base)) M.base = 'modern';
   M.is3d = AP.store.get('3d', false);
+  const ALPINE = ['alpine_hiking', 'demanding_alpine_hiking', 'difficult_alpine_hiking'];
   M.overlays = AP.store.get('overlays6', null) || { trails: true, wtrails: true, snowshoe: true, skitours: true, slope: false, oev: false, sights: false };
   if (!AP.store.get('oevDef384', false)) { M.overlays.oev = false; AP.store.set('overlays6', M.overlays); AP.store.set('oevDef384', 1); }
+  // 4.18.1: einmal alle drei Wegarten wieder einschalten. Ausgeschaltete standen vorher als graue Striche ohne Eintrag in der Legende da
+  if (!AP.store.get('hikeDef4181', false)) { for (const k of ['hikeT1', 'hikeT2', 'hikeT4']) delete M.overlays[k]; AP.store.set('overlays6', M.overlays); AP.store.set('hikeDef4181', 1); }
   if (!AP.store.get('winWaysDef452', false)) {
     M.overlays.trails = true;
     M.overlays.wtrails = true;
@@ -262,7 +265,7 @@
             const fltImg = (kinds) => ['all', ['has', 'sac_scale'], ['match', ['get', 'class'], VTRAIL_CLS, true, false], ['match', ['get', 'sac_scale'], kinds, true, false]];
             const wImg = (a, b, c, d) => ['interpolate', ['linear'], ['zoom'], 10, a, 12.5, b, 15, c, 18, d];
             const tBase = { type: 'line', source: vecSrc, 'source-layer': 'transportation', minzoom: 10, layout: { visibility: 'none', 'line-cap': 'round', 'line-join': 'round' } };
-            const tOp = ['interpolate', ['linear'], ['zoom'], 10, 0.38, 12, 0.78, 15, 0.86];
+            const tOp = ['interpolate', ['linear'], ['zoom'], 10, 0.6, 12, 1];
             const imgLayers = [
               { id: 'img-road-minor', type: 'line', source: vecSrc, 'source-layer': 'transportation', minzoom: 12.5,
                 filter: ['match', ['get', 'class'], ['tertiary', 'minor', 'service', 'unclassified', 'residential', 'living_street'], true, false],
@@ -272,10 +275,10 @@
                 filter: ['match', ['get', 'class'], ['motorway', 'trunk', 'primary', 'secondary'], true, false],
                 layout: { 'line-cap': 'round', 'line-join': 'round' },
                 paint: { 'line-color': ['match', ['get', 'class'], ['motorway', 'trunk'], '#FBBF24', '#FEF08A'], 'line-width': ['interpolate', ['linear'], ['zoom'], 10.5, 1.0, 13.5, 2.2, 16, 3.6], 'line-opacity': ['interpolate', ['linear'], ['zoom'], 10.5, 0, 12.2, 0.62] } },
-              { ...tBase, id: 'vtrail-case', filter: fltImg(['hiking', 'mountain_hiking', 'alpine_hiking', 'demanding_mountain_hiking', 'demanding_alpine_hiking', 'difficult_alpine_hiking']), paint: { 'line-color': 'rgba(15, 23, 42, 0.55)', 'line-width': wImg(2.2, 3.4, 4.6, 6.4), 'line-opacity': ['interpolate', ['linear'], ['zoom'], 10, 0.3, 12, 0.68] } },
-              { ...tBase, id: 'vtrail', filter: fltImg(['hiking']), paint: { 'line-color': '#F5A623', 'line-width': wImg(1.1, 1.8, 2.5, 3.8), 'line-opacity': tOp } },
-              { ...tBase, id: 'vtrail-mtn', filter: fltImg(['mountain_hiking', 'demanding_mountain_hiking']), layout: { ...tBase.layout, 'line-cap': winter ? 'round' : 'butt' }, paint: { 'line-color': '#EF4444', 'line-width': wImg(1.1, 1.8, 2.5, 3.8), 'line-opacity': tOp, ...(winter ? {} : { 'line-dasharray': [2.4, 1.3] }) } },
-              { ...tBase, id: 'vtrail-alp', filter: fltImg(['alpine_hiking', 'demanding_alpine_hiking', 'difficult_alpine_hiking']), layout: { ...tBase.layout, 'line-cap': winter ? 'round' : 'butt' }, paint: { 'line-color': '#3B82F6', 'line-width': wImg(1.1, 1.8, 2.5, 3.8), 'line-opacity': tOp, ...(winter ? {} : { 'line-dasharray': [1.6, 1.4] }) } }
+              { ...tBase, id: 'vtrail-case', filter: fltImg(['hiking', 'mountain_hiking', 'alpine_hiking', 'demanding_mountain_hiking', 'demanding_alpine_hiking', 'difficult_alpine_hiking']), paint: { 'line-color': '#FFFFFF', 'line-width': wImg(2.2, 3.4, 4.6, 6.4), 'line-opacity': ['interpolate', ['linear'], ['zoom'], 10, 0.35, 12, 0.85] } },
+              { ...tBase, id: 'vtrail', filter: fltImg(['hiking']), paint: { 'line-color': '#F08A00', 'line-width': wImg(1.3, 2.1, 2.9, 4.2), 'line-opacity': tOp } },
+              { ...tBase, id: 'vtrail-mtn', filter: fltImg(['mountain_hiking', 'demanding_mountain_hiking']), layout: { ...tBase.layout, 'line-cap': winter ? 'round' : 'butt' }, paint: { 'line-color': '#E5281C', 'line-width': wImg(1.3, 2.1, 2.9, 4.2), 'line-opacity': tOp, ...(winter ? {} : { 'line-dasharray': [2.4, 1.3] }) } },
+              { ...tBase, id: 'vtrail-alp', filter: fltImg(['alpine_hiking', 'demanding_alpine_hiking', 'difficult_alpine_hiking']), layout: { ...tBase.layout, 'line-cap': winter ? 'round' : 'butt' }, paint: { 'line-color': '#1560FF', 'line-width': wImg(1.3, 2.1, 2.9, 4.2), 'line-opacity': tOp, ...(winter ? {} : { 'line-dasharray': [1.6, 1.4] }) } }
             ];
             const symAt = st.layers.findIndex((l) => l.type === 'symbol');
             st.layers.splice(symAt < 0 ? st.layers.length : symAt, 0, ...imgLayers);
@@ -918,6 +921,8 @@
     const h2 = winter ? true : M.overlays.hikeT2 !== false;
     const h4 = winter ? true : M.overlays.hikeT4 !== false;
     vis('vtrail-case', showSum && (h1 || h2 || h4));
+    // Der Rand nur unter Wegen, die auch eingeschaltet sind. Sonst bleiben ausgeschaltete Wege als graue Striche stehen
+    if (map.getLayer('vtrail-case')) map.setFilter('vtrail-case', ['all', ['has', 'sac_scale'], ['match', ['get', 'class'], VTRAIL_CLS, true, false], ['match', ['get', 'sac_scale'], [...(h1 ? ['hiking'] : []), ...(h2 ? ['mountain_hiking', 'demanding_mountain_hiking'] : []), ...(h4 ? ALPINE : []), '-'], true, false]]);
     vis('vtrail', showSum && h1);
     vis('vtrail-mtn', showSum && h2);
     vis('vtrail-alp', showSum && h4);

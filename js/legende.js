@@ -31,6 +31,9 @@
       at(vis('vtrail-mtn'), 9.5, [dash('#E0362C', 'Bergwanderweg')]);
       at(vis('vtrail-alp'), 9.5, [dots('#2563EB', 'Alpinwanderweg')]);
     }
+    // Ausgeschaltete Wegarten bleiben in der Legende stehen, blass und mit «aus», damit klar ist, was fehlt
+    const o = s.off || {};
+    if (!winter && sum && z >= 9.5) for (const [k, c, t] of [['hikeT1', '#EE8A12', 'Wanderweg'], ['hikeT2', '#E0362C', 'Bergwanderweg'], ['hikeT4', '#2563EB', 'Alpinwanderweg']]) if (o[k] === false) r.push([`<i class="ln off" style="background:${c}"></i>`, `<s>${t}</s> aus`]);
     if (vis('oev') && z >= 10) r.push(pt('#C8102E', 'Bahn'), pt('#2563EB', 'Bus'), pt('#7C3AED', 'Bergbahn'));
     if (s.ski) r.push(pt('#2563EB', 'Skigebiet'));
     if (s.pistes) at(true, 9.5, [ln('#2563EB', 'Piste leicht'), ln('#DC2626', 'Piste mittel'), ln('#111827', 'Piste schwer')]);
@@ -53,7 +56,7 @@
     const M = AP.map, g = M.gl, o = M.overlays || {}, winter = AP.settings.season === 'winter';
     const vis = (id) => { try { return !!g?.getLayer(id) && g.getLayoutProperty(id, 'visibility') !== 'none'; } catch { return false; } };
     return {
-      vis, z: g?.getZoom?.() || 8, winter, route: !!M.hasRoute?.(), tours: !!M.toursShown?.length, circle: !!AP.where?.hasCircle?.(),
+      vis, z: g?.getZoom?.() || 8, winter, off: o, route: !!M.hasRoute?.(), tours: !!M.toursShown?.length, circle: !!AP.where?.hasCircle?.(),
       snowDash: vis('vtrail-snow-dash'), ski: vis('ski-pt'), pistes: vis('ov-pistes'), slope: !!o.slope, wrz: o.wrz === true, ava: AP.avalanche?.mapOn ? AP.avalanche.legendRows() : null,
       sun: AP.sun?.on ? AP.sun.mode || 'now' : null, water: !!AP.water?.on, reports: !!AP.reports?.on, cams: !!AP.webcams?.on, regions: !!AP.where?.on, snow: !!AP.snow?.on, clouds: !!AP.clouds?.on, fog: !!AP.fog?.on
     };
