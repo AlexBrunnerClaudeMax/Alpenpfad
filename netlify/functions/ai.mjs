@@ -25,6 +25,7 @@ const cors = (req) => {
   return h;
 };
 
+// Pro gilt nur aus app_metadata: user_metadata kann jede Person selbst ändern.
 // Prüft optionales Supabase-Login (Bearer-Token), sobald SUPABASE_URL + SUPABASE_ANON_KEY gesetzt sind
 const verifyUser = async (req) => {
   const auth = req.headers.get('authorization') || '';
@@ -34,7 +35,7 @@ const verifyUser = async (req) => {
     const r = await fetch(url.replace(/\/+$/, '') + '/auth/v1/user', { headers: { authorization: auth, apikey: key } });
     if (!r.ok) return null;
     const u = await r.json();
-    return u?.id ? { id: u.id, pro: !!(u.app_metadata?.pro || u.user_metadata?.pro_plan) } : null;
+    return u?.id ? { id: u.id, pro: !!u.app_metadata?.pro } : null;
   } catch { return null; }
 };
 

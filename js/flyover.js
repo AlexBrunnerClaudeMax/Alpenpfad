@@ -1,7 +1,5 @@
-/* Phase 5: Post-Tour 3D-Flyover-Replay mit animiertem Höhenprofil, Foto-Pins & Teilen
-   - Flüssiger 60-fps-3D-Kartenflug in MapLibre entlang jeder aufgezeichneten oder geplanten Tour
-   - Interaktiver Liquid-Glass-Player: Play/Pause, 1x/2x Geschwindigkeit, Scrubbing-Regler,
-     animiertes SVG-Höhenprofil mit Live-Punkt & Teilen-Funktion */
+/* 3D-Flug entlang einer gelaufenen oder geplanten Tour, mit Höhenprofil.
+   Das Profil zeigt nur gemessene Höhen. Fehlen sie, gibt es kein Profil und keine Meterangabe. */
 (function () {
   'use strict';
   const AP = window.AP;
@@ -9,7 +7,7 @@
 
   let hud = null, raf = 0, paused = false, speed = 1;
   let progress = 0, lastTs = 0, curBrg = null;
-  let pts = [], cumKm = [], totalKm = 0, eles = [], minE = 0, maxE = 1000, meta = {};
+  let pts = [], cumKm = [], totalKm = 0, eles = [], minE = 0, maxE = 1000, meta = {}, before = null;
 
   const lerp = (a, b, t) => a + (b - a) * t;
   const lerpAngle = (a, b, t) => {
@@ -17,6 +15,13 @@
     return (a + d * t + 360) % 360;
   };
 
+  F.heights = (v) => {
+    const miss = v.filter((x) => x == null).length; if (!v.length || miss > v.length / 4) return [];
+    const o = v.slice(); let k = o.findIndex((x) => x != null);
+    for (let i = 0; i < k; i++) o[i] = o[k];
+    for (let i = k + 1; i < o.length; i++) if (o[i] == null) { let j = i; while (j < o.length && o[j] == null) j++; const a = o[i - 1], b = j < o.length ? o[j] : a; for (let q = i; q < j; q++) o[q] = a + ((b - a) * (q - i + 1)) / (j - i + 1); i = j; }
+    return o;
+  };
   function buildProfileSvg() {
     if (!eles.length) return '';
     const w = 320, h = 54, pad = 4;
@@ -49,7 +54,7 @@
     const a = pts[idx], b = pts[idx + 1];
     const lng = lerp(a[0], b[0], f);
     const lat = lerp(a[1], b[1], f);
-    const ele = lerp(eles[idx] ?? 1000, eles[idx + 1] ?? 1000, f);
+    const ele = eles.length ? lerp(eles[idx], eles[idx + 1], f) : null;
     const km = lerp(cumKm[idx] ?? 0, cumKm[idx + 1] ?? totalKm, f);
     const look = pts[Math.min(pts.length - 1, idx + 3)];
     const targetBrg = (Math.atan2((look[0] - lng) * Math.cos((lat * Math.PI) / 180), look[1] - lat) * 180) / Math.PI;
@@ -71,10 +76,10 @@
     if (hud) {
       const kmEl = AP.$('#flyKm', hud), eleEl = AP.$('#flyEle', hud), rng = AP.$('#flyRng', hud);
       if (kmEl) kmEl.textContent = `${s.km.toFixed(1)} / ${totalKm.toFixed(1)} km`;
-      if (eleEl) eleEl.textContent = `${Math.round(s.ele)} m ü. M.`;
+      if (eleEl) eleEl.textContent = s.ele == null ? 'Höhe nicht aufgezeichnet' : `${AP.fmtNum(Math.round(s.ele))} m`;
       if (rng && !rng._dragging) rng.value = String(Math.round(u * 1000));
       const dot = AP.$('#flyDot', hud), ln = AP.$('#flyCursorLine', hud);
-      if (dot && ln) {
+      if (dot && ln && s.ele != null) {
         const x = u * 320;
         const span = Math.max(40, maxE - minE);
         const y = 50 - ((s.ele - minE) / span) * 46;
@@ -106,7 +111,13 @@
   F.stop = () => {
     F.active = false;
     if (raf) { cancelAnimationFrame(raf); raf = 0; }
-    if (hud) { hud.remove(); hud = null; }
+    if (hud) {
+      hud.remove(); hud = null;
+      // Die Linie, die vorher auf der Karte lag (zum Beispiel die laufende Aufnahme), wieder herstellen
+      if (AP.mytour?.redrawTrack) AP.mytour.redrawTrack(); else AP.map.setData('track', AP.map.fc([]));
+      AP.mytour?.clearPhotoPins?.();
+      if (before) { const b = before; before = null; if (!b.is3d) { AP.map.set3d(false); AP.$('#btn3d')?.classList.remove('on'); } AP.map.gl?.easeTo({ pitch: b.is3d ? 45 : 0, bearing: 0, duration: 500 }); }
+    }
   };
 
   F.play = (opts) => {
@@ -118,11 +129,13 @@
     }
     const raw = opts?.coords || (Array.isArray(opts) ? opts : null);
     if (!raw || raw.length < 2) {
-      AP.toast('Für das 3D-Replay braucht es eine Route mit GPS-Punkten.');
+      AP.toast('Für den 3D-Flug braucht es eine Route mit GPS-Punkten.');
       return;
     }
+    if (AP.mytour?.active) { AP.toast('Zuerst die Aufnahme beenden, dann den 3D-Flug ansehen.', 4000); return; }
     F.stop();
     AP.map.stopFlyover?.();
+    before = { is3d: !!AP.map.is3d };
     if (!AP.map.is3d) { AP.map.set3d(true); AP.$('#btn3d')?.classList.add('on'); }
     if (!AP.wide()) AP.panel.set('peek');
 
@@ -139,20 +152,13 @@
     }
     totalKm = cumKm[cumKm.length - 1] || opts?.km || 0.1;
 
-    // Höhenwerte (aus GPS-Track, übergebenem Array oder geschätztem Profil)
-    const rawEles = Array.isArray(opts?.eles) && opts.eles.length === raw.length
-      ? raw.map((_, i) => opts.eles[i])
-      : raw.map((p) => (Number.isFinite(p[2]) ? p[2] : null));
-    const hasE = rawEles.some((v) => v != null);
-    eles = pts.map((p, i) => {
-      if (hasE && Number.isFinite(p[2])) return p[2];
-      const base = opts?.minEle || 900;
-      const peak = opts?.maxEle || (base + (opts?.up || 400));
-      return base + Math.sin((i / Math.max(1, pts.length - 1)) * Math.PI) * (peak - base);
-    });
-    minE = Math.min(...eles);
-    maxE = Math.max(...eles);
-    meta = { name: opts?.name || 'Meine Tour', up: opts?.up || Math.round(maxE - minE), km: totalKm };
+    // Höhen: aus der Aufnahme oder dem übergebenen Profil. Einzelne Lücken werden überbrückt, fehlt mehr als ein Viertel, gibt es kein Profil
+    const given = Array.isArray(opts?.eles) && opts.eles.length === raw.length ? opts.eles : null;
+    const val = raw.map((p, i) => { const v = given ? given[i] : p[2]; return Number.isFinite(v) ? v : null; }), at = raw.map((_, i) => i).filter((i) => i === 0 || i === raw.length - 1 || i % step === 0);
+    eles = F.heights(at.map((i) => val[i]));
+    minE = eles.length ? Math.min(...eles) : 0;
+    maxE = eles.length ? Math.max(...eles) : 0;
+    meta = { name: opts?.name || 'Meine Tour', up: opts?.up || 0, km: totalKm };
 
     progress = 0; paused = false; speed = 1; curBrg = null; lastTs = 0; F.active = true;
 
@@ -163,18 +169,18 @@
       <div class="row" style="justify-content:space-between;gap:8px;margin-bottom:6px">
         <div class="grow" style="min-width:0">
           <b style="display:block;font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${AP.esc(meta.name)}</b>
-          <div class="muted num" style="font-size:12px"><span id="flyKm">0.0 / ${totalKm.toFixed(1)} km</span> · <span id="flyEle">${Math.round(eles[0])} m</span></div>
+          <div class="muted num" style="font-size:12px"><span id="flyKm">0.0 / ${totalKm.toFixed(1)} km</span> · <span id="flyEle">${eles.length ? AP.fmtNum(Math.round(eles[0])) + ' m' : ''}</span></div>
         </div>
-        <button type="button" class="icon-btn sm" id="flyClose" aria-label="3D-Replay schliessen">${AP.ic('close', 16)}</button>
+        <button type="button" class="icon-btn sm" id="flyClose" aria-label="3D-Flug schliessen">${AP.ic('close', 16)}</button>
       </div>
       ${buildProfileSvg()}
       <input type="range" id="flyRng" min="0" max="1000" value="0" aria-label="Position im 3D-Routenflug" style="width:100%;margin:4px 0 8px" />
       <div class="row" style="gap:6px;justify-content:space-between">
         <div class="row" style="gap:6px">
-          <button type="button" class="btn sm primary" id="flyPlay" style="min-height:34px;padding:0 12px">${AP.ic('pause', 14)} Pause</button>
-          <button type="button" class="btn sm ghost" id="flySpd" style="min-height:34px;padding:0 10px">1×</button>
+          <button type="button" class="btn sm primary" id="flyPlay" style="min-height:44px;padding:0 12px">${AP.ic('pause', 14)} Pause</button>
+          <button type="button" class="btn sm ghost" id="flySpd" style="min-height:44px;min-width:46px;padding:0 10px">1×</button>
         </div>
-        <button type="button" class="btn sm soft" id="flyShare" style="min-height:34px;padding:0 12px">${AP.ic('share', 14)} Teilen</button>
+        <button type="button" class="btn sm soft" id="flyShare" style="min-height:44px;padding:0 12px">${AP.ic('share', 14)} Teilen</button>
       </div>`;
     document.body.appendChild(hud);
 
@@ -193,12 +199,12 @@
       AP.$('#flySpd', hud).textContent = `${speed}×`;
     };
     AP.$('#flyShare', hud).onclick = async () => {
-      const txt = `${meta.name} – ${meta.km.toFixed(1)} km · ↑ ${AP.fmtNum(meta.up)} m (3D-Replay in All in Alps)`;
-      const url = 'https://alexbrunnerclaudemax.github.io/Alpenpfad/';
+      const txt = `${meta.name}: ${meta.km.toFixed(1)} km${meta.up ? `, ${AP.fmtNum(meta.up)} m Aufstieg` : ''}`;
+      const url = AP.appUrl();
       if (navigator.share) {
         try { await navigator.share({ title: meta.name, text: txt, url }); return; } catch {}
       }
-      try { await navigator.clipboard.writeText(`${txt} ${url}`); AP.toast('Tour-Zusammenfassung kopiert – bereit für WhatsApp & Instagram!'); }
+      try { await navigator.clipboard.writeText(`${txt} ${url}`); AP.toast('Text kopiert'); }
       catch { AP.toast(txt, 4000); }
     };
     AP.$('#flyClose', hud).onclick = () => F.stop();

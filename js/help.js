@@ -45,7 +45,7 @@
 
   // ---------- Sichern und übertragen ----------
   // Zugangsschlüssel und der KI-Verlauf kommen nie in die Datei
-  const KEYS = ['fav', 'own', 'plan', 'trkDone', 'origin', 'season', 'level', 'tempo', 'abo', 'travelMode', 'userProfile'];
+  const KEYS = ['fav', 'own', 'plan', 'trkDone', 'origin', 'season', 'level', 'tempo', 'abo', 'travelMode', 'userProfile', 'avatar3d', 'avatarPics'];
   const num = (n, one, many) => `${n} ${n === 1 ? one : many}`;
   const sum = (d) => [num((d.fav || []).length, 'gemerkte Tour', 'gemerkte Touren'), num((d.own || []).length, 'eigene Route', 'eigene Routen'), num((d.logbook || []).length, 'Tour im Logbuch', 'Touren im Logbuch')].join(', ').replace(/, ([^,]*)$/, ' und $1');
   const pack = H.pack = () => Object.fromEntries(KEYS.map((k) => [k, AP.store.get(k, null)]).filter(([, v]) => v != null));
@@ -58,7 +58,7 @@
   H.check = (d) => {
     if (!d || typeof d !== 'object') throw new Error('Das ist keine Sicherung von All in Alps.');
     const arr = (x) => (Array.isArray(x) ? x : []);
-    return { ...Object.fromEntries(KEYS.filter((k) => d[k] != null).map((k) => [k, d[k]])), fav: arr(d.fav), own: arr(d.own).filter(okTour), logbook: arr(d.logbook).map(AP.logbook.clean).filter(Boolean), ...(d.userProfile ? { userProfile: okProfile(d.userProfile) } : {}) };
+    return { ...Object.fromEntries(KEYS.filter((k) => d[k] != null).map((k) => [k, d[k]])), fav: arr(d.fav), own: arr(d.own).filter(okTour), logbook: arr(d.logbook).map(AP.logbook.clean).filter(Boolean), ...(d.userProfile ? { userProfile: okProfile(d.userProfile) } : {}), ...(d.avatar3d && AP.avatar ? { avatar3d: AP.avatar.clean(d.avatar3d), avatarPics: AP.avfoto.clean(d.avatarPics) } : {}) };
   };
   // Dazulegen, nichts überschreiben: Touren von beiden Geräten bleiben
   H.merge = async (d, withSettings) => {
@@ -67,8 +67,9 @@
     if (!AP.store.set('own', join(own, d.own, (x) => x.key))) { AP.store.set('own', own); throw new Error('Auf diesem Gerät ist zu wenig Speicher frei.'); }
     AP.store.set('fav', join(fav, d.fav, favKey));
     for (const k of ['plan', 'trkDone']) if (d[k] && !AP.store.get(k, null)) AP.store.set(k, d[k]);
-    if (withSettings) for (const k of ['origin', 'season', 'level', 'tempo', 'abo', 'travelMode', 'userProfile']) if (d[k] != null) AP.store.set(k, d[k]);
+    if (withSettings) for (const k of ['origin', 'season', 'level', 'tempo', 'abo', 'travelMode', 'userProfile', 'avatar3d']) if (d[k] != null) AP.store.set(k, d[k]);
     else if (d.userProfile && !AP.store.get('userProfile', null)) AP.store.set('userProfile', d.userProfile);
+    if (d.avatar3d && (withSettings || !AP.avatar?.exists())) { AP.store.set('avatar3d', d.avatar3d); AP.store.set('avatarPics', d.avatarPics || {}); AP.avfoto?.reset(); AP.avatar?.refreshPic(); }
     return AP.logbook.merge(d.logbook);
   };
   H.backup = () => AP.modal(`

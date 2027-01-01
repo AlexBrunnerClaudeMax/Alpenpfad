@@ -1,0 +1,256 @@
+/* Avatar, Teil 2: Aussehen und Ausrüstung wählen, drehen, speichern. Die Figur selbst zeichnet js/avatar3d.js, Fotos macht js/avatarfoto.js.
+   Gespeichert wird die Auswahl (ap2_avatar3d): Aussehen, Lieblingssportarten, für jede Sportart eine Ausrüstung, dazu die eigenen Stücke mit Marke und Modell.
+   Sportarten sind nur die, für die es in der App Touren oder Gebiete gibt. */
+(function () {
+  'use strict';
+  const AP = window.AP;
+  const AV = (AP.avatar = {});
+  const KEY = 'avatar3d';
+
+  const SKIN = ['#FBDCC8', '#F2C5A5', '#E3AE88', '#C98F68', '#A66E48', '#7F4F32', '#5A3622'], HAIRC = ['#1E1715', '#4A2F1E', '#7A4B2A', '#B5803F', '#E3C178', '#C65A2A', '#9A9A9C', '#EDEDED', '#3E6FB0', '#C2478A'], EYEC = ['#5B3A21', '#3E6B4F', '#3F78B5', '#7D8A94', '#8A6A2F'];
+  const COL = ['#D62F2F', '#E87722', '#F2B824', '#4E9A3B', '#0F766E', '#2E7DD1', '#1F3A6E', '#7A4BB0', '#D4568F', '#8A5A33', '#4B5563', '#23282C', '#EEF1F3'];
+  const NAMES = { '#D62F2F': 'Rot', '#E87722': 'Orange', '#F2B824': 'Gelb', '#4E9A3B': 'Grün', '#0F766E': 'Petrol', '#2E7DD1': 'Blau', '#1F3A6E': 'Dunkelblau', '#7A4BB0': 'Violett', '#D4568F': 'Pink', '#8A5A33': 'Braun', '#4B5563': 'Grau', '#23282C': 'Schwarz', '#EEF1F3': 'Weiss' };
+
+  // Aussehen: gilt für alle Sportarten
+  const LOOK = {
+    body: ['Körperbau', { schmal: 'Schmal', mittel: 'Mittel', kraeftig: 'Kräftig' }, { y: 0.86, h: 2, yaw: 0.35 }],
+    mouth: ['Mund', { laecheln: 'Lächeln', lachen: 'Lachen', ruhig: 'Ruhig' }, 'face'],
+    hair: ['Frisur', { kurz: 'Kurz', buzz: 'Sehr kurz', scheitel: 'Scheitel', wild: 'Wild', locken: 'Locken', lang: 'Lang', schwanz: 'Rossschwanz', dutt: 'Dutt', zopf: 'Zöpfe', glatze: 'Glatze' }, 'hair'],
+    beard: ['Bart', { ohne: 'Ohne', stoppel: 'Stoppeln', schnauz: 'Schnauz', kinn: 'Kinnbart', voll: 'Vollbart' }, 'face']
+  };
+  // Ausrüstung: pro Sportart
+  const GEAR = {
+    top: ['Oberteil', { shirt: 'T-Shirt', fleece: 'Fleece', hardshell: 'Regenjacke', daunen: 'Daunenjacke', weste: 'Weste' }, { y: 1.1, h: 0.84, yaw: 0.35 }, 'topC'],
+    bottom: ['Hose', { shorts: 'Kurz', trekking: 'Wanderhose', legging: 'Leggings', skihose: 'Skihose' }, { y: 0.52, h: 1.06, yaw: 0.4 }, 'botC'],
+    shoes: ['Schuhe', { trail: 'Trailschuh', wanderschuh: 'Wanderschuh', bergschuh: 'Bergschuh', skischuh: 'Skischuh' }, { y: 0.14, h: 0.5, yaw: 0.75 }, 'shoeC'],
+    gloves: ['Handschuhe', { ohne: 'Ohne', finger: 'Mit Fingern', faust: 'Fäustlinge' }, { y: 0.98, h: 0.62, x: 0.26, yaw: 0.2 }, 'gloveC'],
+    head: ['Kopf', { ohne: 'Ohne', muetze: 'Mütze', stirnband: 'Stirnband', cap: 'Cap', hut: 'Sonnenhut', skihelm: 'Skihelm', kletterhelm: 'Kletterhelm' }, 'hair', 'hatC'],
+    eyes: ['Brille', { ohne: 'Ohne', brille: 'Brille', sonnenbrille: 'Sonnenbrille', gletscher: 'Gletscher', skibrille: 'Skibrille' }, 'face', 'glassC'],
+    pack: ['Rucksack', { ohne: 'Ohne', weste: 'Trailweste', tag: 'Rucksack klein', gross: 'Rucksack gross', lawinen: 'Mit Schaufel und Sonde' }, { y: 1.08, h: 0.92, yaw: 2.65 }, 'packC'],
+    feet: ['An den Füssen', { ohne: 'Nichts', ski: 'Ski', tourenski: 'Tourenski', snowboard: 'Snowboard', schneeschuh: 'Schneeschuhe', steigeisen: 'Steigeisen' }, { y: 0.2, h: 0.95, yaw: 0.75, w: 1.3 }, 'gearC'],
+    hand: ['In der Hand', { ohne: 'Nichts', winken: 'Winken', stoecke: 'Wanderstöcke', skistoecke: 'Skistöcke', pickel: 'Pickel', karte: 'Karte' }, { y: 0.84, h: 1.95, yaw: 0.35 }],
+    mate: ['Mit dabei', { ohne: 'Niemand', hund: 'Hund', schlitten: 'Schlitten' }, { y: 0.7, h: 1.9, yaw: 0.45, w: 1.8 }]
+  };
+  const EXTRA = { gurt: 'Klettergurt', seil: 'Seil', lvs: 'LVS-Gerät', kamera: 'Kamera' };
+  const COLS = ['topC', 'botC', 'shoeC', 'gloveC', 'hatC', 'glassC', 'packC', 'gearC'];
+
+  const B = { head: 'ohne', eyes: 'ohne', top: 'shirt', bottom: 'trekking', shoes: 'wanderschuh', gloves: 'ohne', pack: 'ohne', feet: 'ohne', hand: 'ohne', mate: 'ohne', extra: [], topC: '#D62F2F', botC: '#4B5563', shoeC: '#8A5A33', gloveC: '#23282C', hatC: '#D62F2F', glassC: '#23282C', packC: '#E87722', gearC: '#2E7DD1' };
+  const SPORTS = {
+    wandern: ['Wandern', { head: 'cap', pack: 'tag', hand: 'stoecke' }],
+    bergtour: ['Bergtour', { head: 'kletterhelm', hatC: '#F2B824', top: 'fleece', topC: '#0F766E', shoes: 'bergschuh', pack: 'gross', packC: '#2E7DD1', eyes: 'sonnenbrille', bottom: 'trekking', hand: 'pickel' }],
+    winterwandern: ['Winterwandern', { head: 'muetze', top: 'daunen', gloves: 'faust', gloveC: '#D62F2F', shoes: 'bergschuh', hand: 'stoecke', pack: 'tag', packC: '#1F3A6E' }],
+    schneeschuh: ['Schneeschuh', { head: 'muetze', hatC: '#E87722', top: 'hardshell', topC: '#0F766E', shoes: 'bergschuh', gloves: 'finger', pack: 'lawinen', packC: '#4B5563', feet: 'schneeschuh', hand: 'stoecke', extra: ['lvs'], gearC: '#E87722' }],
+    skitour: ['Skitour', { head: 'stirnband', hatC: '#2E7DD1', eyes: 'sonnenbrille', top: 'daunen', topC: '#2E7DD1', shoes: 'skischuh', shoeC: '#F2B824', gloves: 'finger', pack: 'lawinen', packC: '#4B5563', feet: 'tourenski', hand: 'skistoecke', extra: ['lvs'], gearC: '#F2B824' }],
+    ski: ['Ski', { head: 'skihelm', hatC: '#23282C', eyes: 'skibrille', glassC: '#E87722', top: 'hardshell', topC: '#D62F2F', bottom: 'skihose', botC: '#23282C', shoes: 'skischuh', shoeC: '#EEF1F3', gloves: 'finger', feet: 'ski', hand: 'skistoecke' }],
+    snowboard: ['Snowboard', { head: 'muetze', hatC: '#7A4BB0', eyes: 'skibrille', glassC: '#2E7DD1', top: 'hardshell', topC: '#F2B824', bottom: 'skihose', botC: '#0F766E', gloves: 'faust', feet: 'snowboard', shoes: 'bergschuh', gearC: '#7A4BB0' }]
+  };
+  // Welche Teile man als eigenes Stück mit Marke und Modell anlegen kann: Name, Farbfeld, Foto auf der Figur (sonst nur Farben aus dem Foto)
+  const SLOT = { top: ['Oberteil', 'topC', 1], bottom: ['Hose', 'botC', 1], shoes: ['Schuhe', 'shoeC'], gloves: ['Handschuhe', 'gloveC'], head: ['Kopfbedeckung', 'hatC'], eyes: ['Brille', 'glassC'], pack: ['Rucksack', 'packC', 1], feet: ['Ski, Board oder Schneeschuhe', 'gearC'] };
+  const BRANDS = 'Arc’teryx,Atomic,Black Crows,Black Diamond,Blizzard,Buff,Burton,Columbia,Craft,Deuter,Dynafit,Fischer,Fjällräven,Gregory,Haglöfs,Hanwag,Head,Helly Hansen,Hestra,Icebreaker,Jack Wolfskin,Julbo,K2,Kjus,La Sportiva,Leki,Lowa,Mammut,Meindl,Millet,Montane,MSR,Nitro,Nordica,Norrøna,Oakley,Odlo,Ortovox,Osprey,Patagonia,Peak Performance,Petzl,Phenix,POC,Rab,Reusch,Rossignol,Salewa,Salomon,Scarpa,Schöffel,Scott,Smith,Stöckli,The North Face,TSL,Uvex,Vaude,Völkl,X-Bionic,Zag,Ziener'.split(',');
+  Object.assign(AV, { SPORTS, LOOK, GEAR, EXTRA, SLOT });
+
+  const own = (o, k) => typeof k === 'string' && Object.prototype.hasOwnProperty.call(o, k), isC = (c) => typeof c === 'string' && /^#[0-9A-Fa-f]{6}$/.test(c);
+  /* Nur bekannte Werte übernehmen. Was fehlt oder falsch ist, kommt aus der Vorlage. Gilt auch für Sicherungen von anderen Geräten */
+  AV.clean = (x) => {
+    const o = x && typeof x === 'object' ? x : {}, r = { v: 1, sport: own(SPORTS, o.sport) ? o.sport : AP.settings?.season === 'winter' ? 'ski' : 'wandern', skin: isC(o.skin) ? o.skin : SKIN[1], hairC: isC(o.hairC) ? o.hairC : HAIRC[1], eyeC: isC(o.eyeC) ? o.eyeC : EYEC[1], fits: {}, face: o.face === true, fav: (Array.isArray(o.fav) ? o.fav : []).filter((s, i, L) => own(SPORTS, s) && L.indexOf(s) === i), items: [] };
+    const txt = (t, n) => String(typeof t === 'string' ? t : '').replace(/[<>\u0000-\u001f]/g, '').replace(/\u00DF/g, 'ss').trim().slice(0, n);
+    for (const q of Array.isArray(o.items) ? o.items.slice(0, 60) : []) if (q && /^k[a-z0-9]{3,12}$/.test(q.id) && own(SLOT, q.slot) && own(GEAR[q.slot][1], q.type) && q.type !== 'ohne' && isC(q.c1) && !r.items.some((z) => z.id === q.id)) r.items.push({ id: q.id, slot: q.slot, type: q.type, brand: txt(q.brand, 24), model: txt(q.model, 40), c1: q.c1, c2: isC(q.c2) ? q.c2 : '', ...(isC(q.c3) ? { c3: q.c3 } : {}), pic: q.pic === true && !!SLOT[q.slot][2] });
+    for (const [k, d] of [['body', 'mittel'], ['mouth', 'laecheln'], ['hair', 'kurz'], ['beard', 'ohne']]) r[k] = own(LOOK[k][1], o[k]) ? o[k] : d;
+    for (const s of Object.keys(SPORTS)) {
+      const d = { ...B, ...SPORTS[s][1] }, f = o.fits && typeof o.fits === 'object' && own(o.fits, s) && o.fits[s] && typeof o.fits[s] === 'object' ? o.fits[s] : {}, n = {};
+      for (const k of Object.keys(GEAR)) n[k] = own(GEAR[k][1], f[k]) ? f[k] : d[k]; for (const k of COLS) n[k] = isC(f[k]) ? f[k] : d[k];
+      n.extra = (Array.isArray(f.extra) ? f.extra : d.extra).filter((e, i, L) => own(EXTRA, e) && L.indexOf(e) === i); n.c2 = {}; for (const k of COLS) if (f.c2 && isC(f.c2[k])) n.c2[k] = f.c2[k];
+      n.own = {}; for (const k of Object.keys(SLOT)) { const q = f.own && typeof f.own[k] === 'string' && r.items.find((z) => z.id === f.own[k] && z.slot === k); if (q) AV.wear(n, q); } r.fits[s] = n;
+    }
+    return r;
+  };
+  // Ein eigenes Stück anziehen, oder (drop) das Feld wieder freigeben
+  AV.wear = (g, q) => { const c = SLOT[q.slot][1]; g.own[q.slot] = q.id; g[q.slot] = q.type; g[c] = q.c1; if (q.c2) g.c2[c] = q.c2; else delete g.c2[c]; if (q.slot === 'top') { if (q.pic && q.c3) g.c2.sleeveC = q.c3; else delete g.c2.sleeveC; } return g; };
+  const drop = (g, k) => { if (g.own[k]) { delete g.own[k]; delete g.c2[SLOT[k][1]]; if (k === 'top') delete g.c2.sleeveC; } };
+  const copy = (g, x = {}) => ({ ...g, own: { ...g.own }, c2: { ...g.c2 }, extra: [...g.extra], ...x });
+  // Zieht die App etwas anderes an (Ski brauchen Skischuhe), ist das eigene Stück dort nicht mehr dabei
+  const tidy = (a, g) => { for (const k of Object.keys(g.own)) { const q = a.items.find((z) => z.id === g.own[k]); if (!q || g[k] !== q.type) drop(g, k); } return g; };
+  AV.exists = () => !!AP.store.get(KEY, null);
+  AV.get = () => AV.clean(AP.store.get(KEY, null));
+  // Gespeichert werden nur Ausrüstungen, die von der Vorlage abweichen
+  AV.save = (a) => { const fits = {}; for (const s of Object.keys(SPORTS)) if (JSON.stringify(a.fits[s]) !== JSON.stringify(AV.clean({}).fits[s])) fits[s] = a.fits[s]; AP.store.set(KEY, { ...a, fits, _live: undefined }); };
+  // Was nicht zusammenpasst, gleicht die App an: Skibindung braucht Skischuhe, zwei Sachen in einer Hand gehen nicht
+  AV.fit = (g, k) => {
+    if (k === 'feet') { if (['ski', 'tourenski'].includes(g.feet)) g.shoes = 'skischuh'; else if (g.feet !== 'ohne' && g.shoes === 'skischuh') g.shoes = 'bergschuh'; if (g.feet === 'steigeisen') g.shoes = 'bergschuh'; }
+    if (k === 'shoes') { if (g.shoes !== 'skischuh' && ['ski', 'tourenski'].includes(g.feet)) g.feet = 'ohne'; if (g.shoes === 'skischuh' && ['snowboard', 'schneeschuh', 'steigeisen'].includes(g.feet)) g.feet = 'ohne'; if (g.shoes !== 'bergschuh' && g.feet === 'steigeisen') g.feet = 'ohne'; }
+    if (k === 'head' && g.head === 'skihelm' && g.eyes === 'ohne') g.eyes = 'skibrille';
+    return g;
+  };
+  const nameOf = (q, only) => [q.brand, q.model].filter(Boolean).join(' ') || (only ? '' : GEAR[q.slot][1][q.type]);
+  // Was die Figur an Bildern und Schriftzügen braucht. a._live = Vorschau, solange man die Punkte setzt
+  const dress = (a) => {
+    const g = a.fits[a.sport], of = (k) => a.items.find((z) => z.id === g.own[k]), L = a._live || {}, pic = (k) => L[k] || (of(k)?.pic ? of(k).id : null), lab = (k) => { const q = of(k); return q?.brand ? [q.brand, q.slot === 'head' && q.type === 'muetze' ? q.c1 : q.slot === 'pack' ? q.c2 || '#23282C' : q.slot === 'feet' ? q.c2 || (q.type === 'snowboard' ? '#FFFFFF' : q.c1) : q.c1] : null; };
+    return AP.avfoto.board({ face: L.face || (a.face ? 'face' : null), top: pic('top'), bottom: pic('bottom'), pack: pic('pack'), texts: { ltop: lab('top'), lhead: lab('head'), lpack: lab('pack'), lgear: lab('feet') } });
+  };
+  const loadTo = (v, a) => { const b = dress(a); v.load(AP.av3d.build({ ...a, _tx: b.tx }), b.cv ? b : null); return b.wait; };
+  AV.describe = (a) => { const g = a.fits[a.sport], n = ['head', 'eyes', 'top', 'bottom', 'shoes', 'pack', 'feet', 'hand', 'mate'].filter((k) => g[k] !== 'ohne').map((k) => { const q = a.items.find((z) => z.id === g.own[k]); return [GEAR[k][1][g[k]], q && nameOf(q, 1)].filter(Boolean).join(' '); }); return `Dein Avatar, Ausrüstung ${SPORTS[a.sport][0]}: ${[...n, ...g.extra.map((e) => EXTRA[e])].join(', ')}`; };
+
+  // ---------- Bühne: eine Zeichenfläche, die im Profil und im Editor steht ----------
+  let view = null, pix = null, st = null; // st = { box, a, yaw, pitch, cam, raf, v }
+  const FULL = { y: 0.84, h: 2.06, w: 1.34 }, dpr = () => Math.min(2, window.devicePixelRatio || 1), still = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const camOf = (a) => { const g = a.fits[a.sport]; return { ...FULL, w: g.mate !== 'ohne' ? 1.9 : g.feet === 'snowboard' ? 1.72 : ['ski', 'tourenski'].includes(g.feet) ? 1.6 : 1.34 }; };
+  const need = () => { if (!view || view.lost()) view = AP.av3d.view(); return view; };
+  function paint() {
+    if (!st) return; st.raf = 0; const b = st.box; if (!b.isConnected) { st = null; return; }
+    const w = b.clientWidth, h = b.clientHeight; if (!w || !h) return; const c = st.cam, t = st.to; let go = false;
+    for (const k of ['y', 'h', 'w']) { const d = (t[k] || 0) - (c[k] || 0); c[k] = Math.abs(d) < 0.004 || still() ? t[k] : c[k] + d * 0.22; if (c[k] !== t[k]) go = true; }
+    if (st.turn != null) { const d = st.turn - st.yaw; st.yaw = Math.abs(d) < 0.01 || still() ? st.turn : st.yaw + d * 0.16; if (st.yaw === st.turn) st.turn = null; else go = true; }
+    if (!st.drag && Math.abs(st.v) > 0.0015) { st.yaw += st.v; st.v *= 0.93; go = true; }
+    view.draw({ yaw: st.yaw, pitch: st.pitch, ...c }, Math.round(w * dpr()), Math.round(h * dpr())); if (go) ask();
+  }
+  const ask = () => { if (st && !st.raf) st.raf = requestAnimationFrame(paint); };
+  AV.stage = (box, a, o = {}) => {
+    if (!need()) { box.innerHTML = '<p class="av-no">Dieses Gerät kann die 3D-Figur nicht anzeigen.</p>'; return null; }
+    if (st?.raf) cancelAnimationFrame(st.raf);
+    st = { box, yaw: o.yaw ?? 0.4, pitch: 0.12, v: 0, drag: false, turn: null, cam: { ...camOf(a) }, to: { ...camOf(a) }, raf: 0 };
+    box.prepend(view.cv); box.tabIndex = 0; box.setAttribute('role', 'img');
+    let last = null; const me = st, api = { set: (q, cam) => { box.setAttribute('aria-label', AV.describe(q) + '. Mit den Pfeiltasten drehen.'); last = q; const w = loadTo(view, q); if (w) w.then(() => st === me && last === q && api.set(q, cam)); me.to = { ...(cam || camOf(q)) }; if (st === me) ask(); }, turn: (y) => { me.v = 0; me.turn = me.yaw + Math.atan2(Math.sin(y - me.yaw), Math.cos(y - me.yaw)); ask(); }, by: (d) => { me.v = 0; me.turn = (me.turn ?? me.yaw) + d; ask(); }, yaw: () => me.yaw };
+    let id = null, x0 = 0, y0 = 0, p0 = 0, lx = 0, lt = 0;
+    box.onpointerdown = (e) => { if (e.target.closest('button') || id != null) return; id = e.pointerId; x0 = lx = e.clientX; y0 = e.clientY; p0 = me.pitch; lt = e.timeStamp; me.drag = true; me.turn = null; me.v = 0; try { box.setPointerCapture(id); } catch {} };
+    box.onpointermove = (e) => { if (e.pointerId !== id) return; const k = (2 * Math.PI) / Math.max(260, Math.min(520, box.clientWidth)), d = e.clientX - lx; me.yaw += d * k; me.v = Math.max(-0.22, Math.min(0.22, (d * k * 16) / Math.max(8, e.timeStamp - lt))); lx = e.clientX; lt = e.timeStamp; if (o.tilt || e.pointerType === 'mouse') me.pitch = Math.max(-0.06, Math.min(0.75, p0 + (e.clientY - y0) * 0.005)); ask(); };
+    box.onpointerup = box.onpointercancel = (e) => { if (e.pointerId !== id) return; id = null; me.drag = false; if (e.timeStamp - lt > 90 || still()) me.v = 0; ask(); };
+    box.onkeydown = (e) => { const d = { ArrowLeft: -0.4, ArrowRight: 0.4 }[e.key]; if (d && e.target === box) { api.by(d); e.preventDefault(); e.stopPropagation(); } };
+    AP.$$('[data-turn]', box).forEach((b) => (b.onclick = () => api.by(+b.dataset.turn)));
+    if (window.ResizeObserver) { const ro = new ResizeObserver(() => { if (st === me) ask(); else ro.disconnect(); }); ro.observe(box); }
+    api.set(a); return api;
+  };
+  const TURN = () => `<button type="button" class="av-turn l" data-turn="-0.8" aria-label="Nach links drehen">${AP.ic('undo', 20)}</button><button type="button" class="av-turn r" data-turn="0.8" aria-label="Nach rechts drehen">${AP.ic('redo', 20)}</button>`;
+
+  // Kleine Bilder der Auswahl, eines pro Bildschirm-Takt, damit nichts stockt
+  let job = 0;
+  const CAMS = { face: { y: 1.55, h: 0.56, yaw: 0.28 }, hair: { y: 1.58, h: 0.68, yaw: 0.6 } };
+  const shot = (a, cam, px) => { if (!pix || pix.lost()) pix = AP.av3d.view(); if (!pix) return false; loadTo(pix, a); const c = CAMS[cam] || cam; pix.draw({ pitch: 0.08, w: 0, ...c }, px, px); return true; };
+  function thumbs(root, list) { const my = ++job; const next = () => { const q = list.shift(); if (!q || my !== job || !root.isConnected) return; const c = AP.$(`[data-th="${q.id}"]`, root); if (c && shot(q.a, q.cam, c.width)) c.getContext('2d').drawImage(pix.cv, 0, 0); requestAnimationFrame(next); }; requestAnimationFrame(next); }
+  // Kopf als Profilbild
+  AV.pic = (a) => { try { const q = a || AV.get(); if (!shot(q, { y: 1.55, h: 0.72, yaw: 0.3 }, 160)) return ''; const c = document.createElement('canvas'); c.width = c.height = 160; const x = c.getContext('2d'), g = x.createLinearGradient(0, 0, 0, 160); g.addColorStop(0, '#9CCDF0'); g.addColorStop(1, '#E8F3FA'); x.fillStyle = g; x.fillRect(0, 0, 160, 160); x.drawImage(pix.cv, 0, 0); return c.toDataURL('image/jpeg', 0.86); } catch { return ''; } };
+  AV.photo = () => { if (!AV.exists()) return ''; const p = AP.store.get('avatarPic', ''); return /^data:image\/jpeg;base64,[A-Za-z0-9+/=]+$/.test(p) ? p : ''; };
+  const keepPic = async (a, then) => { const w = dress(a).wait; if (w) await w; AP.store.set('avatarPic', AV.pic(a)); then?.(); };
+  AV.refreshPic = (then) => keepPic(AV.get(), then);
+
+  // ---------- Karte im Profil ----------
+  const mine = (a) => (a.fav.length ? Object.keys(SPORTS).filter((k) => a.fav.includes(k) || k === a.sport) : Object.keys(SPORTS));
+  const wornHtml = (a) => { const g = a.fits[a.sport], L = Object.keys(SLOT).map((k) => a.items.find((z) => z.id === g.own[k])).filter((q) => q && (q.brand || q.model)); return L.length ? `<ul class="av-worn">${L.map((q) => `<li><i style="background:${q.c1}"></i><span>${SLOT[q.slot][0].split(',')[0]}</span><b>${AP.esc(nameOf(q))}</b></li>`).join('')}</ul>` : ''; };
+  AV.cardHtml = () => `<section class="av-card" aria-label="Mein Avatar"><div class="av-stage" id="avStage">${TURN()}</div><div class="av-sports" id="avSports" role="radiogroup" aria-label="Sportart">${mine(AV.get()).map((k) => `<button type="button" role="radio" data-sp="${k}">${SPORTS[k][0]}</button>`).join('')}</div><div id="avWorn"></div><button type="button" class="btn primary block" id="avEdit">${AP.ic('edit', 17)} ${AV.exists() ? 'Avatar anpassen' : 'Avatar gestalten'}</button></section>`;
+  let lastYaw = 0.4;
+  AV.bindCard = (el, redraw) => {
+    const box = AP.$('#avStage', el); if (!box) return; const a = AV.get(), s = AV.stage(box, a, { yaw: lastYaw });
+    const mark = () => AP.$$('[data-sp]', el).forEach((b) => { const on = b.dataset.sp === a.sport; b.classList.toggle('on', on); b.setAttribute('aria-checked', on); }); mark(); const worn = AP.$('#avWorn', el), list = () => { worn.innerHTML = wornHtml(a); }; list();
+    const row = AP.$('#avSports', el), cur = AP.$('.on', row); if (cur) row.scrollLeft = cur.offsetLeft - row.clientWidth / 2 + cur.offsetWidth / 2;
+    AP.$$('[data-sp]', el).forEach((b) => (b.onclick = () => { AP.haptic?.(6); a.sport = b.dataset.sp; if (AV.exists()) { AV.save(a); keepPic(a, () => { const im = AP.$('#pfEditAv img', el); if (im && !AP.mytour.profile().avatar) im.src = AV.photo(); }); } mark(); list(); s?.set(a); if (s) lastYaw = s.yaw(); }));
+    AP.$('#avEdit', el).onclick = () => { if (s) lastYaw = s.yaw(); AV.open(a, redraw); };
+  };
+
+  // ---------- Editor ----------
+  const TABS = [['sport', 'Sportarten'], ['face', 'Gesicht'], ['hair', 'Haare'], ['wear', 'Kleider'], ['gear', 'Ausrüstung']];
+  AV.open = (start, done) => {
+    if (AP.$('#avEd')) return; const a = AV.clean(start || AP.store.get(KEY, null)), ed = document.createElement('div'), opener = document.activeElement; let tab = AV.exists() ? 'sport' : 'face', s = null, edit = null;
+    ed.id = 'avEd'; ed.className = 'av-ed'; ed.setAttribute('role', 'dialog'); ed.setAttribute('aria-label', 'Avatar gestalten');
+    ed.innerHTML = `<div class="av-left"><div class="av-head"><h2>Mein Avatar</h2><button type="button" class="btn sm hidden" id="avUndo" aria-label="Zufall rückgängig machen">${AP.ic('undo', 18)}</button><button type="button" class="btn sm" id="avRnd">Zufall</button><button type="button" class="btn sm primary" id="avOk">${AP.ic('check', 16)} Fertig</button></div><div class="av-stage" id="avEdStage">${TURN()}</div></div>
+      <div class="av-right"><div class="av-tabs" role="tablist" aria-label="Was ändern?">${TABS.map(([k, l]) => `<button type="button" role="tab" data-at="${k}">${l}</button>`).join('')}</div><div class="av-opts" id="avOpts" role="tabpanel" tabindex="-1"></div></div>`;
+    // Die Leiste mit dem Notruf bleibt immer frei, unten auf dem Handy, links am PC
+    const place = () => { const t = AP.$('.tabbar'), r = t?.getBoundingClientRect(); ed.style.left = ed.style.paddingBottom = '0px'; if (!r || !r.height) return; if (r.height > r.width) ed.style.left = Math.round(r.right) + 'px'; else if (r.top > innerHeight / 2) ed.style.paddingBottom = Math.round(innerHeight - r.top) + 'px'; };
+    document.body.appendChild(ed); document.body.classList.add('av-on'); place(); addEventListener('resize', place);
+    const opts = AP.$('#avOpts', ed), g = () => a.fits[a.sport], camFor = () => (tab === 'face' || tab === 'hair' ? { y: 1.5, h: 0.95, w: 0.7 } : null);
+    const bare = () => (tab === 'face' || tab === 'hair' ? { ...a, fits: { ...a.fits, [a.sport]: copy(g(), { head: 'ohne', eyes: 'ohne' }) } } : a), put = (cam) => { AV.save(a); s?.set(bare(), cam === undefined ? camFor() : cam); };
+    // own = die genaue Farbe selber wählen
+    const pick = (key, cur, lbl) => `<label class="av-pick"><input type="color" data-pick="${key}" value="${(cur || '#888888').toLowerCase()}" aria-label="${lbl}: genaue Farbe"><span>Genau</span></label>`;
+    const sw = (key, list, cur, lbl) => `<div class="av-cols" role="radiogroup" aria-label="${lbl}">${list.map((c, i) => `<button type="button" role="radio" aria-checked="${c === cur}" class="${c === cur ? 'on' : ''}" data-c="${key}" data-v="${c}" aria-label="${NAMES[c] || `${lbl} ${i + 1}`}"><i style="background:${c}"></i></button>`).join('')}${pick(key, cur, lbl)}</div>`;
+    const tiles = (key, map, cur, multi) => `<div class="av-tiles" ${multi ? 'role="group"' : 'role="radiogroup"'}>${Object.entries(map).map(([k, l]) => { const on = multi ? cur.includes(k) : cur === k; return `<button type="button" ${multi ? `aria-pressed="${on}"` : `role="radio" aria-checked="${on}"`} class="${on ? 'on' : ''}" data-k="${key}" data-v="${k}"><canvas width="160" height="160" data-th="${key}-${k}" aria-hidden="true"></canvas><span>${l}</span></button>`; }).join('')}</div>`;
+    const sec = (t, h) => `<section><h3>${t}</h3>${h}</section>`;
+    const MORE = { topC: 'Farbe Oberteil', botC: 'Farbe Hose', shoeC: 'Farbe Schuhe', gloveC: 'Farbe Handschuhe', hatC: 'Farbe Kopfbedeckung', glassC: 'Farbe Brille', packC: 'Farbe Rucksack', gearC: 'Farbe Gerät' };
+    function draw(keep) {
+      const top = opts.scrollTop, q = []; AP.$$('[data-at]', ed).forEach((b) => { const on = b.dataset.at === tab; b.classList.toggle('on', on); b.setAttribute('aria-selected', on); b.tabIndex = on ? 0 : -1; });
+      const want = (key, map, cam, mk) => Object.keys(map).forEach((k) => q.push({ id: `${key}-${k}`, a: mk(k), cam }));
+      const look = (k) => { want(k, LOOK[k][1], LOOK[k][2], (v) => ({ ...a, [k]: v, fits: { ...a.fits, [a.sport]: copy(g(), { head: k === 'body' ? g().head : 'ohne', eyes: 'ohne' }) } })); return sec(LOOK[k][0], tiles(k, LOOK[k][1], a[k])); };
+      const bareFor = (k) => (k === 'head' ? { eyes: 'ohne' } : k === 'eyes' ? { head: 'ohne' } : ['gloves', 'bottom', 'shoes', 'top'].includes(k) ? { mate: 'ohne', feet: 'ohne', ...(k === 'gloves' ? { hand: 'ohne' } : {}) } : {});
+      const gear = (k) => {
+        const [n, map, cam, c] = GEAR[k], G = g(), my = a.items.filter((q) => q.slot === k), cur = G.own[k]; want(k, map, cam, (v) => { const x = copy(G, bareFor(k)); if (SLOT[k]) drop(x, k); x[k] = v; return { ...a, fits: { ...a.fits, [a.sport]: AV.fit(x, k) } }; });
+        my.forEach((it) => q.push({ id: 'own-' + it.id, a: { ...a, fits: { ...a.fits, [a.sport]: AV.fit(AV.wear(copy(G, bareFor(k)), it), k) } }, cam: k === 'pack' ? { ...cam, yaw: 2.9 } : cam }));
+        const it = my.find((z) => z.id === cur), mineH = SLOT[k] ? `<div class="av-tiles av-own">${my.map((z) => `<button type="button" aria-pressed="${z.id === cur}" class="${z.id === cur ? 'on' : ''}" data-own="${z.id}"><canvas width="160" height="160" data-th="own-${z.id}" aria-hidden="true"></canvas><span>${AP.esc(nameOf(z))}</span></button>`).join('')}<button type="button" class="av-add" data-add="${k}">${AP.ic('plus', 26)}<span>Mein eigenes Stück</span></button></div>${it ? `<div class="row av-itb"><button type="button" class="btn sm" data-ed="${it.id}">${AP.ic('edit', 16)} Bearbeiten</button><button type="button" class="btn sm ghost" data-del="${it.id}">${AP.ic('trash', 16)} Löschen</button></div>` : ''}` : '';
+        return sec(n, mineH + (my.length ? '<p class="av-p av-sub">Oder eine Vorlage:</p>' : '') + tiles(k, map, cur ? '' : G[k]) + (c && !cur && (G[k] !== 'ohne' || k === 'hand') ? sw(c, COL, G[c], MORE[c]) : ''));
+      };
+      let h = '';
+      if (!edit && tab === 'sport') { const map = Object.fromEntries(Object.entries(SPORTS).map(([k, v]) => [k, v[0]])); want('sport', map, { y: 0.84, h: 2.1, yaw: 0.4, w: 1.9 }, (v) => ({ ...a, sport: v })); h = sec('Was machst du am liebsten?', `<p class="av-p">Wähle deine Sportarten. Nur diese erscheinen im Profil.</p><div class="av-favs">${Object.entries(map).map(([k, l]) => `<button type="button" aria-pressed="${a.fav.includes(k)}" class="${a.fav.includes(k) ? 'on' : ''}" data-fav="${k}">${AP.ic(a.fav.includes(k) ? 'check' : 'plus', 16)} ${l}</button>`).join('')}</div>`) + sec('Diese Ausrüstung bearbeiten', tiles('sport', Object.fromEntries(Object.entries(map).filter(([k]) => mine(a).includes(k))), a.sport)) + `<button type="button" class="btn soft block" id="avBack" style="margin-top:14px">${AP.ic('reset', 16)} Ausrüstung ${SPORTS[a.sport][0]} zurücksetzen</button>`; }
+      if (edit) { h = edit.html(); q.length = 0; if (edit.thumbs) edit.thumbs(q); } else if (tab === 'face') h = sec('Dein echtes Gesicht', `<p class="av-p">${a.face ? 'Dein Foto liegt auf der Figur.' : 'Lade ein Foto von dir hoch, dann bekommt die Figur dein Gesicht.'} Am besten von vorne, ohne Brille und Mütze, bei gleichmässigem Licht. Das Foto bleibt auf diesem Gerät.</p><div class="row av-itb"><button type="button" class="btn primary" id="avFace">${AP.ic('camera', 17)} ${a.face ? 'Neues Foto' : 'Foto wählen'}</button>${a.face ? `<button type="button" class="btn" id="avFaceX">${AP.ic('trash', 16)} Foto entfernen</button>` : ''}</div>`) + sec('Hautfarbe', sw('skin', SKIN, a.skin, 'Hautfarbe', 1)) + (a.face ? '' : sec('Augenfarbe', sw('eyeC', EYEC, a.eyeC, 'Augenfarbe')) + look('mouth')) + look('beard') + look('body') + (AP.mytour?.profile?.().avatar ? `<button type="button" class="btn soft block" id="avUse">${AP.ic('user', 16)} Avatar statt Foto als Profilbild</button>` : '');
+      if (!edit && tab === 'hair') h = sec('Haarfarbe', sw('hairC', HAIRC, a.hairC, 'Haarfarbe', 1)) + look('hair') + (g().head !== 'ohne' ? '<p class="av-p">Zum Anschauen ist der Kopf hier frei. Unter Helm, Mütze und Hut sieht man nur einen Teil der Frisur.</p>' : '');
+      if (!edit && tab === 'wear') h = `<p class="av-p">Kleider für <b>${SPORTS[a.sport][0]}</b></p>` + ['top', 'bottom', 'shoes', 'gloves'].map(gear).join('');
+      if (!edit && tab === 'gear') { h = `<p class="av-p">Ausrüstung für <b>${SPORTS[a.sport][0]}</b></p>` + ['head', 'eyes', 'pack', 'feet', 'hand'].map(gear).join(''); Object.keys(EXTRA).forEach((k) => q.push({ id: `extra-${k}`, a: { ...a, fits: { ...a.fits, [a.sport]: copy(g(), { extra: [k] }) } }, cam: { y: 1.02, h: 0.86, yaw: 0.25 } })); h += sec('Am Körper', tiles('extra', EXTRA, g().extra, true)) + gear('mate') + (g().feet === 'ohne' ? sec('Farbe Stöcke, Seil und Gurt', sw('gearC', COL, g().gearC, 'Farbe Gerät')) : ''); }
+      opts.innerHTML = h; opts.scrollTop = keep ? top : 0; ed.classList.toggle('av-sub-on', !!edit); edit?.bind?.(opts); thumbs(ed, q);
+    }
+    // Nach einer Wahl nur die Markierung und die kleinen Bilder auffrischen, der Fokus bleibt auf dem Knopf
+    const redo = (b) => { const id = b && [b.dataset.k || b.dataset.c, b.dataset.v]; draw(true); if (id) AP.$(`[data-${b.dataset.k ? 'k' : 'c'}="${id[0]}"][data-v="${id[1]}"]`, opts)?.focus({ preventScroll: true }); };
+    opts.onclick = (e) => {
+      const b = e.target.closest('button'); if (!b) return;
+      if (b.id === 'avBack') { a.fits[a.sport] = AV.clean({}).fits[a.sport]; put(); draw(true); AP.toast('Ausrüstung zurückgesetzt'); return; }
+      if (b.id === 'avUse') { const p = AP.mytour.profile(); p.avatar = ''; AP.mytour.saveProfile(p); b.remove(); AP.toast('Dein Avatar ist jetzt das Profilbild'); return; }
+      if (edit) return;
+      if (b.id === 'avFace') return choose((cv) => faceEdit(cv));
+      if (b.id === 'avFaceX') { a.face = false; AP.avfoto.put('face', ''); put(); draw(true); return; }
+      if (b.dataset.fav) { const k = b.dataset.fav; a.fav = a.fav.includes(k) ? a.fav.filter((x) => x !== k) : [...a.fav, k]; if (a.fav.length && !a.fav.includes(a.sport)) a.sport = a.fav[0]; put(); draw(true); AP.$(`[data-fav="${k}"]`, opts)?.focus({ preventScroll: true }); return; }
+      if (b.dataset.add) return itemEdit(null, b.dataset.add);
+      if (b.dataset.ed) return itemEdit(a.items.find((z) => z.id === b.dataset.ed));
+      if (b.dataset.del) { const q = a.items.find((z) => z.id === b.dataset.del); if (b.dataset.sure) { a.items = a.items.filter((z) => z !== q); for (const f of Object.values(a.fits)) if (f.own[q.slot] === q.id) drop(f, q.slot); AP.avfoto.put(q.id, ''); put(); draw(true); AP.toast('Gelöscht'); } else { b.dataset.sure = '1'; b.textContent = 'Wirklich löschen?'; } return; }
+      if (b.dataset.own) { const q = a.items.find((z) => z.id === b.dataset.own); AP.haptic?.(5); AV.fit(AV.wear(g(), q), q.slot); tidy(a, g()); put(); s?.turn(q.slot === 'pack' ? 2.9 : 0.4); draw(true); AP.$(`[data-own="${q.id}"]`, opts)?.focus({ preventScroll: true }); return; }
+      const v = b.dataset.v, k = b.dataset.k, c = b.dataset.c; if (!v) return; AP.haptic?.(5);
+      if (c) { if (c in a) a[c] = v; else g()[c] = v; } else if (k === 'sport') a.sport = v; else if (k === 'extra') g().extra = g().extra.includes(v) ? g().extra.filter((x) => x !== v) : [...g().extra, v]; else if (k in GEAR) { if (SLOT[k]) drop(g(), k); g()[k] = v; AV.fit(g(), k); tidy(a, g()); } else if (k in LOOK) a[k] = v; else return;
+      const cam = k === 'body' ? null : k === 'head' || k === 'eyes' || c === 'hatC' || c === 'glassC' ? { y: 1.35, h: 1.25, w: 0.9 } : undefined; put(cam); if (k === 'pack' || c === 'packC') s?.turn(2.6); else if (k) s?.turn(0.4); redo(b);
+    };
+    opts.addEventListener('change', (e) => { const c = e.target.dataset?.pick, v = e.target.value?.toUpperCase(); if (edit || !c || !isC(v)) return; if (c in a) a[c] = v; else g()[c] = v; put(); draw(true); });
+    // ---------- Foto wählen und Punkte setzen ----------
+    const choose = (then) => { const f = document.createElement('input'); f.type = 'file'; f.accept = 'image/*'; f.id = 'avFile'; f.hidden = true; ed.appendChild(f); f.onchange = async () => { const x = f.files[0]; f.remove(); if (!x) return; try { then(await AP.avfoto.read(x)); } catch { AP.toast('Dieses Bild kann die App nicht lesen. Nimm ein JPG oder PNG.'); } }; f.oncancel = () => f.remove(); f.click(); };
+    const back = () => { edit = null; delete a._live; put(); draw(); };
+    const bar = (ok) => `<div class="av-save"><button type="button" class="btn" id="avNo">Abbrechen</button><button type="button" class="btn primary" id="avYes">${AP.ic('check', 16)} ${ok}</button></div>`;
+    async function faceEdit(cv) {
+      const FT = AP.avfoto, g0 = await FT.guessFace(cv), near = FT.near(cv, g0), full = cv; let pts = (near ? near.pts : g0).map((p) => [...p]); if (near) cv = near.cv; const was = { skin: a.skin, hairC: a.hairC, face: a.face, beard: a.beard }; let out = null, n = 0; a.beard = 'ohne';
+      const go = () => { const w = FT.warp('face', cv, pts, a.skin); if (!w) return; const c = FT.faceColors(w); a.skin = c.skin; a.hairC = c.hair; out = FT.warp('face', cv, pts, c.skin); out._n = ++n; a._live = { face: out }; s?.set(bare(), { y: 1.52, h: 0.62, w: 0.5 }); };
+      edit = { html: () => `<section><h3>Gesicht ausrichten</h3>${FT.pinsHtml('face')}${near && cv !== full ? '<button type="button" class="btn" id="avFull">Ganzes Foto zeigen</button>' : ''}</section>${bar('Übernehmen')}`, bind: (r) => { FT.pins(r, cv, pts, go); s?.turn(0.15); const fb = AP.$('#avFull', r); if (fb) fb.onclick = () => { cv = full; pts = g0.map((p) => [...p]); draw(); };
+        AP.$('#avNo', r).onclick = () => { Object.assign(a, was); back(); }; AP.$('#avYes', r).onclick = () => { if (!out) return; if (FT.put('face', out.toDataURL('image/jpeg', 0.86))) a.face = true; else Object.assign(a, was); back(); AP.toast('Dein Gesicht ist auf der Figur'); }; } };
+      tab = 'face'; draw();
+    }
+    // ---------- Eigenes Stück: Art, Marke, Modell, Farben, Foto ----------
+    function itemEdit(it, slot) {
+      const FT = AP.avfoto, q = it ? { ...it } : { id: 'k' + Date.now().toString(36).slice(-6) + Math.random().toString(36).slice(2, 5), slot, type: g()[slot] !== 'ohne' ? g()[slot] : Object.keys(GEAR[slot][1])[1], brand: '', model: '', c1: g()[SLOT[slot][1]], c2: '', pic: false }, [name, col, onFig] = SLOT[q.slot], types = Object.fromEntries(Object.entries(GEAR[q.slot][1]).filter(([k]) => k !== 'ohne')), cam = GEAR[q.slot][2], was = a.fits[a.sport], on = new Set(it ? Object.keys(SPORTS).filter((k) => a.fits[k].own[q.slot] === q.id) : [a.sport]); let cv = null, pts = null, mask = null, out = null, n = 0;
+      const shots = { face: { y: 1.5, h: 0.7, w: 0.5 }, hair: { y: 1.5, h: 0.8, w: 0.5 } }, view3 = () => { a.items = [...a.items.filter((z) => z.id !== q.id), q]; a.fits[a.sport] = AV.fit(AV.wear(copy(was), q), q.slot); if (out) a._live = { [q.slot]: out }; else delete a._live; s?.set(a, shots[cam] || { y: cam.y, h: Math.max(0.8, cam.h * 1.15), w: 0.8 }); };
+      const items0 = a.items, warp = () => { out = FT.warp(q.slot, cv, pts, q.c1, mask); if (out) { out._n = ++n; if (q.slot === 'top') q.c3 = FT.sleeve(out, q.c1); } view3(); };
+      const field = (id, l, v, ph, list) => `<label class="av-f"><span>${l}</span><input type="text" id="${id}" value="${AP.esc(v)}" placeholder="${ph}" maxlength="${id === 'avB' ? 24 : 40}" autocomplete="off" ${list ? 'list="avBr"' : ''}></label>`;
+      const PH = { top: 'z. B. Name der Jacke', bottom: 'z. B. Name der Hose', shoes: 'z. B. Name vom Schuh', feet: 'z. B. Name vom Ski' };
+      edit = {
+        html: () => `<section><h3>${name}: mein eigenes Stück</h3>${field('avB', 'Marke', q.brand, 'z. B. Mammut', 1)}<datalist id="avBr">${BRANDS.map((b) => `<option value="${b}">`).join('')}</datalist>${field('avM', 'Modell', q.model, PH[q.slot] || 'Name vom Modell')}</section>
+          ${sec('Art', tiles('type', types, q.type))}
+          ${sec('Foto von deinem Stück', `${cv && onFig ? '' : `<p class="av-p">${onFig ? 'Mit einem Foto sieht es auf der Figur aus wie dein echtes Stück. Leg es flach hin oder nimm ein Produktbild, von ' + (q.slot === 'pack' ? 'aussen' : 'vorne') + ' und auf einfarbigem Grund.' : 'Aus dem Foto nimmt die App die echten Farben.'} Marke und Modell allein reichen nicht, die App kennt das Aussehen der Modelle nicht.</p>`}${cv && onFig ? FT.pinsHtml(q.slot) : ''}<div class="row av-itb"><button type="button" class="btn" id="avPh">${AP.ic('camera', 17)} ${cv || q.pic ? 'Anderes Foto' : 'Foto wählen'}</button>${cv || q.pic ? `<button type="button" class="btn ghost" id="avPhX">Ohne Foto</button>` : ''}</div>`)}
+          ${sec('Farben', `<div class="av-two"><label class="av-pick big"><input type="color" data-p="c1" value="${q.c1.toLowerCase()}"><span>Hauptfarbe</span></label><label class="av-pick big"><input type="color" data-p="c2" value="${(q.c2 || q.c1).toLowerCase()}"><span>Zweite Farbe</span></label></div>`)}
+          ${sec('Anziehen für', `<div class="av-favs">${Object.entries(SPORTS).map(([k, l]) => `<button type="button" aria-pressed="${on.has(k)}" class="${on.has(k) ? 'on' : ''}" data-for="${k}">${AP.ic(on.has(k) ? 'check' : 'plus', 16)} ${l[0]}</button>`).join('')}</div>`)}${bar('Speichern')}`,
+        thumbs: (L) => Object.keys(types).forEach((v) => L.push({ id: 'type-' + v, a: { ...a, _live: undefined, fits: { ...a.fits, [a.sport]: AV.fit(AV.wear(copy(was, { mate: 'ohne' }), { ...q, type: v, pic: false }), q.slot) } }, cam })),
+        bind: (r) => {
+          const re = () => draw(true); let t = 0; const typed = (k, n) => (e) => { q[k] = e.target.value.slice(0, n); clearTimeout(t); t = setTimeout(view3, 250); };
+          AP.$('#avB', r).oninput = typed('brand', 24); AP.$('#avM', r).oninput = typed('model', 40); if (cv && onFig) FT.pins(r, cv, pts, warp);
+          AP.$$('[data-k="type"]', r).forEach((b) => (b.onclick = () => { q.type = b.dataset.v; view3(); re(); AP.$(`[data-k="type"][data-v="${q.type}"]`, opts)?.focus({ preventScroll: true }); }));
+          AP.$$('[data-p]', r).forEach((b) => (b.onchange = () => { q[b.dataset.p] = b.value.toUpperCase(); if (cv && onFig) warp(); else view3(); }));
+          AP.$$('[data-for]', r).forEach((b) => (b.onclick = () => { const k = b.dataset.for; if (on.has(k)) on.delete(k); else on.add(k); re(); AP.$(`[data-for="${k}"]`, opts)?.focus({ preventScroll: true }); }));
+          AP.$('#avPh', r).onclick = () => choose((c) => { cv = c; mask = FT.background(c); const L = FT.colors(c, mask); if (L[0]) { q.c1 = L[0]; q.c2 = L[1] || ''; } pts = FT.KIND[q.slot]?.guess.map((p) => [...p]); if (pts && mask) pts = FT.fromMask(q.slot, mask, c.width, c.height) || pts; if (onFig) { q.pic = true; warp(); } else view3(); re(); });
+          const x = AP.$('#avPhX', r); if (x) x.onclick = () => { cv = out = null; q.pic = false; view3(); re(); };
+          AP.$('#avNo', r).onclick = () => { a.items = items0; a.fits[a.sport] = was; back(); };
+          AP.$('#avYes', r).onclick = () => {
+            const old = it && a.items.find((z) => z.id === q.id); if (out && !FT.put(q.id, out.toDataURL('image/jpeg', 0.86))) return; if (!q.pic && old) FT.put(q.id, '');
+            const safe = AV.clean({ items: [q] }).items[0]; a.items = [...items0.filter((z) => z.id !== q.id), safe]; a.fits[a.sport] = was;
+            for (const k of Object.keys(SPORTS)) { const f = a.fits[k]; if (on.has(k)) { AV.fit(AV.wear(f, safe), q.slot); tidy(a, f); } else if (f.own[q.slot] === q.id) drop(f, q.slot); }
+            back(); AP.toast(`${nameOf(safe)} gespeichert`);
+          };
+        }
+      };
+      view3(); if (q.slot === 'pack') s?.turn(2.9); else s?.turn(0.3); draw();
+    }
+    const tabs = AP.$$('[data-at]', ed); tabs.forEach((b, i) => { b.onclick = () => { if (edit) { AP.$('#avNo', opts)?.click(); } tab = b.dataset.at; s?.set(bare(), camFor()); draw(); const row = b.parentElement; row.scrollLeft = b.offsetLeft - row.clientWidth / 2 + b.offsetWidth / 2; }; b.onkeydown = (e) => { const d = { ArrowRight: 1, ArrowLeft: -1 }[e.key]; if (d) { const n = tabs[(i + d + tabs.length) % tabs.length]; n.click(); n.focus(); e.preventDefault(); } }; });
+    let before = null; const undo = AP.$('#avUndo', ed); undo.onclick = () => { if (!before) return; const q = JSON.parse(before); before = null; for (const k of Object.keys(a)) a[k] = q[k]; undo.classList.add('hidden'); put(); draw(true); AP.$('#avRnd', ed).focus(); };
+    AP.$('#avRnd', ed).onclick = () => { before = before || JSON.stringify(a); undo.classList.remove('hidden'); const any = (L) => L[Math.floor(Math.random() * L.length)]; if (!a.face) a.skin = any(SKIN); a.hairC = any(HAIRC.slice(0, 7)); a.eyeC = any(EYEC); a.hair = any(Object.keys(LOOK.hair[1])); a.beard = Math.random() < 0.7 ? 'ohne' : any(Object.keys(LOOK.beard[1])); a.mouth = any(Object.keys(LOOK.mouth[1])); a.body = any(Object.keys(LOOK.body[1])); for (const [c, k] of [['topC', 'top'], ['botC', 'bottom'], ['hatC', 'head'], ['packC', 'pack'], ['gearC', 'feet']]) if (!g().own[k]) g()[c] = any(COL); put(); draw(true); };
+    const close = (e) => { if (!ed.isConnected) return; if (edit) { AP.$('#avNo', opts)?.click(); if (e === true) return; } job++; AP.avfoto.keep(a.items.map((q) => q.id)); keepPic(a, done); AP.layerDone(close); document.removeEventListener('keydown', key); removeEventListener('resize', place); ed.remove(); document.body.classList.remove('av-on'); if (opener?.isConnected) opener.focus({ preventScroll: true }); };
+    const key = (e) => { if (e.key === 'Escape' && !AP.$('#modal:not(.hidden)')) close(true); };
+    AP.$('#avOk', ed).onclick = close; AP.layerPush(close); document.addEventListener('keydown', key);
+    AV.save(a); s = AV.stage(AP.$('#avEdStage', ed), a, { yaw: 0.4, tilt: true }); s?.set(bare(), camFor()); draw(); AP.$('#avOk', ed).focus({ preventScroll: true });
+  };
+})();

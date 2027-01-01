@@ -55,9 +55,9 @@
       wrz: ['shield', 'Wildruhe\u00adzonen', 'Schutz für Wildtiere', () => V.wrz === true, over('wrz', 'Für Wildruhezonen näher zoomen.', 9)],
       pistes: ['ski', 'Pistenplan', 'Im Skigebiet', () => V.pistes === true, over('pistes', 'Pisten siehst du, wenn du in ein Skigebiet zoomst.', 12.2)],
       cams: ['camera', 'Webcams', `${AP.webcams.list?.length || 414} Kameras`, () => !!AP.webcams.on, (v) => AP.webcams.toggle(v)],
-      water: ['drop', 'Trinkwasser', 'Brunnen & Quellen', () => !!AP.water?.on, (v) => AP.water?.toggle?.(v)],
-      reports: ['flag', 'Weg-Meldungen', 'Community-Hinweise', () => !!AP.reports?.on, (v) => AP.reports?.toggle?.(v)],
-      sun: ['sun', 'Sonne & Schatten', '3D-Sonnenstand-Slider', () => !!AP.sun?.on, (v) => AP.sun?.toggle?.(v)],
+      water: ['drop', 'Trinkwasser', 'Brunnen, Quellen, Hütten', () => !!AP.water?.on, (v) => AP.water?.toggle?.(v)],
+      reports: ['flag', 'Wegmeldungen', 'Schnee, Schäden und Sperrungen, die du gemeldet hast', () => !!AP.reports?.on, (v) => AP.reports?.toggle?.(v)],
+      sun: ['sun', 'Sonne & Schatten', 'Wo wann Sonne ist', () => !!AP.sun?.on, (v) => AP.sun?.toggle?.(v)],
       pins: ['sun', 'Wetter\u00adsymbole', 'Bei den grossen Orten', () => AP.weather.pinPref(), (v) => AP.weather.pins(AP.weather.pinPref(v))],
       regs: ['map', 'Gebiete', 'In Wetterfarben', () => AP.store.get('wxReg', true), (v) => { AP.store.set('wxReg', v); AP.wxview.regions(); }]
     };
@@ -95,8 +95,8 @@
   MO.mapView = async (el) => {
     const winter = AP.settings.season === 'winter', M = AP.map;
     const MAIN = winter ? ['trails', 'summerTrails', 'oev', 'slf'] : ['trails', 'oev', 'radar', 'cams'];
-    const MORE = winter ? [['Wetter', ['snow', 'radar', 'clouds', 'fog', 'sun']], ['Wintersport & Gelände', ['ski', 'pistes', 'slope', 'wrz']], ['Orte, Wasser & Community', ['cams', 'water', 'reports']]]
-      : [['Wetter & Licht', ['sun', 'clouds', 'fog', 'snow']], ['Unterwegs & Community', ['water', 'reports', 'slope', 'wrz']]];
+    const MORE = winter ? [['Wetter', ['snow', 'radar', 'clouds', 'fog', 'sun']], ['Wintersport & Gelände', ['ski', 'pistes', 'slope', 'wrz']], ['Orte und Wasser', ['cams', 'water', 'reports']]]
+      : [['Wetter & Licht', ['sun', 'clouds', 'fog', 'snow']], ['Unterwegs', ['water', 'reports', 'slope', 'wrz']]];
     const bases = [['modern', 'compass', 'Modern', 'Einfach und klar'], ['photo', 'camera', 'Luftbild', 'Foto von oben'], ['map', 'map', 'Landeskarte', 'Wanderkarte']];
     const keptT = AP.app.kept?.t || null;
     el.innerHTML = `
@@ -123,8 +123,8 @@
       </details>
       <div class="mv-quick-grid">
         <button type="button" class="mv-qtile" id="mvPlan"><span class="me-ic">${AP.ic('pen', 20)}</span><b>Route zeichnen</b><small>Eigene Tour planen</small></button>
-        <button type="button" class="mv-qtile" id="mvAr"><span class="me-ic">${AP.ic('peak', 20)}</span><b>Gipfel-AR${AP.pro ? AP.pro.badge('ar') : ''}</b><small>Kamera &amp; Kompass</small></button>
-        <button type="button" class="mv-qtile" id="mvRep"><span class="me-ic">${AP.ic('flag', 20)}</span><b>Weg melden</b><small>Schnee, Brunnen, Hinweis</small></button>
+        <button type="button" class="mv-qtile" id="mvAr"><span class="me-ic">${AP.ic('peak', 20)}</span><b>Gipfel-Finder${AP.pro ? AP.pro.badge('ar') : ''}</b><small>Rundblick mit Namen</small></button>
+        <button type="button" class="mv-qtile" id="mvRep"><span class="me-ic">${AP.ic('flag', 20)}</span><b>Weg melden</b><small>Schnee, Schaden, Sperrung</small></button>
         <button type="button" class="mv-qtile" id="mvOff"><span class="me-ic">${AP.ic('dl', 20)}</span><b>Offline speichern${AP.pro ? AP.pro.badge('offline') : ''}</b><small>Diesen Ausschnitt</small></button>
       </div>`;
     // 3.63: Liste «Touren hier» zu den Linien: Zeigen/Antippen hebt die Linie hervor, andere werden blass
@@ -217,7 +217,7 @@
     return `
         ${row('mPro', 'spark', proSt.active ? `All in Alps Pro (${proSt.label})` : 'All in Alps Pro', proSt.active ? 'Alle Pro-Funktionen aktiv · verwalten' : 'Offline-Karten, 3D, Profi-Wetter, KI · 7 Tage gratis')}
         ${row('mSummits', 'peak', 'Gipfelbuch & Badges (GPS-verifiziert)', sumCnt ? `${sumCnt} verifizierte Gipfel · Anti-Fake Peak-Collector` : 'Gipfel automatisch per GPS sammeln · kein manuelles Abhaken')}
-        ${row('mAuth', 'user', authUser ? `Konto: ${AP.esc(authUser.email || 'Angemeldet')}` : 'Konto & Cloud-Sync (freiwillig)', authUser ? 'Pro-Status & Merkliste synchronisiert · verwalten' : 'Mit E-Mail, Google oder Apple anmelden – App geht auch ohne')}
+        ${AP.auth?.configured?.() ? row('mAuth', 'user', authUser ? `Konto: ${AP.esc(authUser.email || 'Angemeldet')}` : 'Konto & Cloud-Sync (freiwillig)', authUser ? 'Pro-Status & Merkliste synchronisiert · verwalten' : 'Mit E-Mail, Google oder Apple anmelden – App geht auch ohne') : ''}
         ${AP.i18n ? AP.i18n.pickerHtml() : ''}
         ${row('mOrigin', 'home', 'Startort', AP.esc(AP.home()?.name || 'nicht gewählt'))}
         ${row('mSetup', 'walk', 'Können und Anreise', AP.esc(AP.setup.brief()))}
@@ -286,7 +286,7 @@
           const ks = await caches.keys();
           await Promise.all(ks.filter((k) => /^ap2-(offline|img|geo|last|tiles|style)/.test(k)).map((k) => caches.delete(k)));
         }
-        if (window.indexedDB?.deleteDatabase) indexedDB.deleteDatabase('ap2-logbook');
+        if (window.indexedDB?.deleteDatabase) indexedDB.deleteDatabase('ap2-logbuch');
       } catch {}
       close();
       AP.toast('Alle lokalen Daten gelöscht');

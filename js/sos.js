@@ -91,8 +91,8 @@
 
   S.open = () => {
     AP.modal(`
-      <div class="row" style="justify-content:space-between;margin-bottom:8px"><div class="row" style="gap:8px;align-items:center"><h2 style="margin:0">Notruf</h2><span class="tag green">100 % offline bereit</span></div><button class="icon-btn" data-close aria-label="Schliessen">${AP.ic('close')}</button></div>
-      <p class="muted" style="margin:0 0 8px;font-size:14px">Funktioniert ohne Internet. Antippen ruft sofort an.</p>
+      <div class="row" style="justify-content:space-between;margin-bottom:8px"><div class="row" style="gap:8px;align-items:center"><h2 style="margin:0">Notruf</h2></div><button class="icon-btn" data-close aria-label="Schliessen">${AP.ic('close')}</button></div>
+      <p class="muted" style="margin:0 0 8px;font-size:14px">Antippen ruft sofort an. Dafür brauchst du Handyempfang, aber kein Internet.</p>
       <a class="sos-big" href="tel:1414">${AP.ic('sos', 30)}<div><b>1414</b><small>Rega · Rettung in den Bergen (Unfall, verletzt, blockiert)</small></div></a>
       <a class="sos-big" href="tel:112">${AP.ic('sos', 30)}<div><b>112</b><small>Europäischer Notruf, geht auch über fremde Handynetze. Ganz ohne Empfang geht kein Anruf.</small></div></a>
       <div class="row" style="gap:8px;flex-wrap:wrap">

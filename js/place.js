@@ -249,6 +249,7 @@
         <button data-act="oev">${AP.ic('train')}<span>ÖV</span></button>
         <button data-act="orbit">${AP.ic('globe')}<span>3D-Blick</span></button>
         <button data-act="ai">${AP.ic('spark')}<span>Berg-KI</span></button>
+        <button data-act="report">${AP.ic('flag')}<span>Weg melden</span></button>
         <button data-act="share">${AP.ic('share')}<span>Teilen</span></button>
       </div>
       ${p.type === 'hut' ? `<div class="card hut-data">
@@ -296,6 +297,7 @@
     // Aktionen
     AP.$$('[data-act]', el).forEach((b) => (b.onclick = async () => {
       const a = b.dataset.act;
+      if (a === 'report') return AP.reports.openCreate(ll);
       if (a === 'route') AP.plan.start({ to: ll, toName: name });
       if (a === 'orbit') { AP.panel.set('peek'); AP.map.orbit(ll); }
       if (a === 'ai') AP.ai.open(`Welche Touren rund um ${name || 'diesen Ort'} passen am besten?`, { place: { ll, name, ele: p.ele || null } });

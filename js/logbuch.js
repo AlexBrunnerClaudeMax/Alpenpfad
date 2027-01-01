@@ -20,11 +20,11 @@
   // Einträge aus Dateien und Sicherungen nie ungeprüft übernehmen (Bilder nur als eingebettetes Bild)
   LB.clean = (x) => {
     if (!x || typeof x !== 'object' || typeof x.id !== 'string' || !/^[\w-]{1,60}$/.test(x.id) || !Number.isFinite(+x.start)) return null;
-    const pts = Array.isArray(x.pts) ? x.pts.filter(okLL).map((p) => [p[0], p[1], Number.isFinite(p[2]) ? p[2] : null, Number.isFinite(p[3]) ? p[3] : null]) : [];
+    const pts = Array.isArray(x.pts) ? x.pts.filter(okLL).map((p) => [p[0], p[1], Number.isFinite(p[2]) ? p[2] : null, Number.isFinite(p[3]) ? p[3] : null, ...(p[4] === 'g' ? ['g'] : [])]) : [];
     return {
       id: x.id, key: typeof x.key === 'string' ? x.key.slice(0, 80) : null, name: String(x.name || 'Tour').slice(0, 80), kind: LB.kindName(x.kind) ? x.kind : '',
       start: +x.start, end: Number.isFinite(+x.end) ? +x.end : +x.start, km: +n0(x.km, 1000).toFixed(2), up: Math.round(n0(x.up, 20000)), min: Math.round(n0(x.min, 60 * 24 * 30)),
-      pts: pts.length > 1 ? pts : [], s: okLL(x.s) ? [x.s[0], x.s[1]] : null, note: String(x.note || '').slice(0, 500),
+      pts: pts.length > 1 ? pts : [], photoLocs: (Array.isArray(x.photoLocs) ? x.photoLocs : []).slice(0, 6).map((q) => (okLL(q) ? [q[0], q[1]] : null)), s: okLL(x.s) ? [x.s[0], x.s[1]] : null, note: String(x.note || '').slice(0, 500),
       photos: (Array.isArray(x.photos) ? x.photos : []).filter((p) => typeof p === 'string' && /^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/.test(p)).slice(0, 6),
       src: ['GPX', 'hand'].includes(x.src) ? x.src : '', noTime: !!x.noTime, timeHand: !!x.timeHand
     };
@@ -115,13 +115,13 @@
   LB.fromTrack = (rec, extra = {}) => {
     const MT = AP.mytour, p = rec?.pts; if (!p || p.length < 2) return null;
     const t0 = p[0][3] || rec.start || Date.now(), t1 = p[p.length - 1][3] || Date.now();
-    return LB.clean({ id: 'h_' + t0.toString(36), key: rec.key || null, name: rec.name || 'Freie Tour', kind: LB.kindOf(rec.key && AP.data?.get?.(rec.key)), start: t0, end: t1, km: MT.trackKm(p), up: MT.trackClimb(p), min: Math.max(1, Math.round((t1 - t0) / 60e3)), pts: p, photos: [], src: '', ...extra });
+    return LB.clean({ id: 'h_' + t0.toString(36), key: rec.key || null, name: rec.name || 'Freie Tour', kind: LB.kindOf(rec.key && AP.data?.get?.(rec.key)), start: t0, end: t1, km: MT.trackKm(p), up: MT.trackClimb(p), min: Math.max(1, Math.round((t1 - t0 - AP.rec.pauseMs(p)) / 60e3)), pts: p, photos: [], src: '', ...extra });
   };
   // Aufzeichnung beendet. Wurde die gleiche Spur weitergeschrieben, wird der Eintrag ergänzt statt doppelt angelegt
   LB.addTrack = async (rec) => {
     const it = LB.fromTrack(rec); if (!it) return null;
     const old = LB.get(it.id) || mem.find((x) => !x.src && x.start === it.start && x.key === it.key);
-    if (old) Object.assign(it, { id: old.id, name: old.name, kind: old.kind || it.kind, note: old.note, photos: old.photos });
+    if (old) Object.assign(it, { id: old.id, name: old.name, kind: old.kind || it.kind, note: old.note, photos: old.photos, photoLocs: old.photoLocs });
     return (await LB.put(it)) ? it : null;
   };
 

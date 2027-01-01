@@ -85,7 +85,14 @@
       const startH = r.p[0], endH = r.p[r.p.length - 1];
       const endsAtSummit = endH >= pTop - pSpan * 0.15 && startH < pTop - 200;
       const noEndStop = !r.es || (r.es.d || 0) > 800;
-      if (endsAtSummit && noEndStop) r.back = true;
+      // Zu einer Hütte ist es ein Weg in einer Richtung. Gipfel und Pässe: Die Rohdaten zählen nur den Hinweg, also den Rückweg dazurechnen
+      const toHut = !!r.z?.eh || /\b(CAS|SAC|CAF|CAI)\b|h[üu]tte|cabane|refuge|rifugio|capanna|biva?k|bivouac|chalet|chamonna|camona/i.test(String(r.t));
+      if (endsAtSummit && noEndStop && !toHut) {
+        r.back = true;
+        const all = (r.up || 0) + (r.dn || 0);
+        r.min += Math.round((all / 1000) * 60); r.km = Math.round(r.km * 20) / 10; r.up = r.dn = all;
+        if (r.z) { r.z = { ...r.z }; delete r.z.e; delete r.z.qe; }
+      }
     }
     // Hin und zurück, die Linie endet am Gipfel: Rückweg auf derselben Route anhängen, Rückreise ab Start-Haltestelle
     if ((sk || half) && r.back && open) {

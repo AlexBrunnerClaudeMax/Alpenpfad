@@ -556,7 +556,7 @@
       <div class="day-strip t-days" id="tDays" role="group" aria-label="Tag wählen"></div>
       ${late ? `<p class="t-late" id="tLate">${AP.ic('clock', 16)}<span>Für heute ist es zu spät, du kämst erst im Dunkeln an. Alles gilt darum für <b>morgen</b>.</span></p>` : ''}
       <div id="tGlance"></div>
-      <div id="tClosures"></div>
+      <div id="tClosures"></div><div id="tReps"></div>
       <div id="tFlow"></div>
       ${sec('tsWay', 'route', 'Strecke', `${t.loop ? 'Rundtour' : t.back || t.retour ? 'Hin und zurück' : 'Von A nach B'}, ${T.hm(t)}`, `
         <div id="tMiniBox"></div>
@@ -575,6 +575,8 @@
       ${sec('tsTravel', 'train', 'Anreise und Kosten', '', `<div id="tTravel">${o ? '<div class="skeleton" style="height:150px"></div>' : `<p class="muted">Mit einem Startort siehst du Verbindungen, Fahrzeit und Kosten.</p><button class="btn" id="tPickOrigin">${AP.ic('home', 18)} Startort wählen</button>`}</div>`)}
       ${sec('tsWx', 'sun', 'Wetter', 'lädt …', `<div id="tWx"><div class="skeleton" style="height:180px"></div></div>${winter ? '' : '<div id="tSnow"></div>'}`)}
       ${winter ? sec('tsSnow', 'avalanche', 'Schnee und Lawinen', 'lädt …', `<div id="tAva"><div class="skeleton" style="height:90px"></div></div><div id="tSnow"></div><div id="tWrz"></div>${AP.judge.off(t) ? `<button type="button" class="btn sm" id="tSlope" style="margin-top:10px">${AP.ic('map', 16)} Steile Hänge auf der Karte zeigen</button>` : ''}`) : ''}
+      ${sec('tsWater', 'drop', 'Trinkwasser', 'Wo am Weg und wie viel mitnehmen', '<div id="tWater"></div>')}
+      ${sec('tsSun', 'sun', 'Sonne und Schatten', 'Wo und wann auf dem Weg', '<div id="tSun"></div>')}
       ${sec('tsPics', 'camera', 'Fotos und Webcams', 'So sieht es dort aus', '<div id="tHero"></div><div id="tStreet"></div><div id="tCams"></div>')}
       ${sec('tsMore', 'dl', 'Speichern und anpassen', 'Offline, GPX, 3D, ähnliche Tour', `
         <div class="t-tools">
@@ -668,6 +670,14 @@
     const drawWay = () => { const cv = AP.$('#tProfile', el), n = (t.p || []).length, p = C.prof || (n > 1 ? t.p.map((h, i) => ({ d: (i / (n - 1)) * t.km * 1000, h, ll: t.g[Math.round((i / (n - 1)) * (t.g.length - 1))] })) : null); if (p && cv.clientWidth) drawProfile(cv, p); };
     onOpen('tsWay', () => { T.drawMini(el, t, C.coords); drawWay(); profile().then(() => live() && drawWay()); });
     if (winter) onOpen('tsSnow', () => profile().then(() => live() && T.drawSnow(el, t)));
+    // Trinkwasser und Schatten: beim Aufklappen, danach bei jedem anderen Tag neu
+    const line = () => (C.coords?.length > 1 ? C.coords : t.g), small = (id, x) => { const s = AP.$(`#${id} > summary small`, el); if (s && x) s.textContent = x; };
+    // Wasser sofort zeigen, das genaue Höhenprofil verfeinert danach nur die Gehzeit
+    const waterNow = () => live() && AP.water.tourCard(AP.$('#tWater', el), t, line(), C.prof, date).then((x) => live() && small('tsWater', x?.text));
+    const water = () => { const had = C.prof?.length > 2; waterNow(); if (!had) profile().then(() => C.prof?.length > 2 && waterNow()); };
+    const shade = () => profile().then(() => live() && AP.sun.tourCard(AP.$('#tSun', el), t, line(), C.prof, date, C.plan?.date === date ? C.plan.start : null));
+    onOpen('tsWater', () => geo.then(water, water)); onOpen('tsSun', () => geo.then(shade, shade));
+    const byDay = () => { if (AP.$('#tsWater', el)?._ran) water(); if (AP.$('#tsSun', el)?._ran) shade(); };
     onOpen('tsPics', () => pictures(el, t, () => C.coords));
 
     // ---------- Wetter, Sperrungen, Anreise, Schnee und Lawinen für den gewählten Tag ----------
@@ -686,7 +696,7 @@
     const load = () => { weather(el, t, date); if (o) chooseTravel(el, t, o, date); if (winter) avaCard(); T.drawSnow(el, t); };
     dayStrip(el, t, (d) => {
       date = C.date = d; C.plan = null; T.glance(el, t);
-      AP.$('#tLate', el)?.remove(); load();
+      AP.$('#tLate', el)?.remove(); load(); byDay();
     });
     load();
 
@@ -710,20 +720,18 @@
       if (twoDayCand) {
         const sleep = huts.slice().sort((a, b) => Math.abs((a.at || 0.5) - 0.52) - Math.abs((b.at || 0.5) - 0.52))[0];
         if (sleep) {
-          const frac = Math.max(0.25, Math.min(0.75, sleep.at || 0.5));
-          const totMin = AP.data.time(t) || 360, totKm = t.km || 0, totUp = t.up || 0, totDn = t.dn || 0;
-          const m1 = Math.round(totMin * frac), m2 = Math.max(30, totMin - m1);
-          const k1 = (totKm * frac).toFixed(1), k2 = Math.max(0.5, totKm - +k1).toFixed(1);
-          const u1 = Math.round(totUp * frac), u2 = Math.max(0, totUp - u1);
-          const d1 = Math.round(totDn * frac), d2 = Math.max(0, totDn - d1);
-          twoDayHtml = `<div class="card" style="margin-bottom:10px;border-left:3px solid var(--accent)">
-            <div class="row" style="justify-content:space-between;margin-bottom:4px"><b>2-Tage-Plan mit Hüttenübernachtung</b><span class="tag green">Max. 2 Tage</span></div>
-            <p class="muted" style="margin:0 0 8px">Übernachtung: <b>${AP.esc(sleep.name)}</b>${sleep.ele ? ` (${AP.fmtNum(sleep.ele)} m)` : ''}</p>
+          // Aufstieg pro Tag nur aus dem Höhenprofil. Fehlt es, stehen nur Kilometer und Zeit da
+          const frac = sleep.at, totMin = AP.data.time(t), totKm = t.km || 0;
+          const pr = T.cur?.t === t ? T.cur.prof : null, L = pr?.length ? pr[pr.length - 1].d : 0;
+          const climb = (a, b) => { if (!L) return ''; let up = 0, ref = null; for (const q of pr) { const u = q.d / L; if (u < a || u > b) continue; if (ref == null) ref = q.h; const d = q.h - ref; if (d >= 4) { up += d; ref = q.h; } else if (d <= -4) ref = q.h; } return ` · ↑ ${AP.fmtNum(Math.round(up / 10) * 10)} m`; };
+          if (frac >= 0.2 && frac <= 0.8) twoDayHtml = `<div class="card" style="margin-bottom:10px;border-left:3px solid var(--accent)">
+            <b>Idee: auf zwei Tage verteilen</b>
+            <p class="muted" style="margin:4px 0 8px">Übernachten: <b>${AP.esc(sleep.name)}</b>${sleep.ele ? ` (${AP.fmtNum(sleep.ele)} m)` : ''}</p>
             <div class="muted" style="font-size:13px;line-height:1.55">
-              <div><b>Tag 1 (bis Hütte):</b> ca. ${k1} km · ↑ ${AP.fmtNum(u1)} m · ↓ ${AP.fmtNum(d1)} m · ${AP.fmtDur(m1)}</div>
-              <div><b>Tag 2 (ab Hütte ins Tal):</b> ca. ${k2} km · ↑ ${AP.fmtNum(u2)} m · ↓ ${AP.fmtNum(d2)} m · ${AP.fmtDur(m2)}</div>
+              <div><b>Tag 1 bis zur Hütte:</b> etwa ${(totKm * frac).toFixed(1)} km${climb(0, frac)} · ${AP.fmtDur(Math.round(totMin * frac / 10) * 10)}</div>
+              <div><b>Tag 2 ab der Hütte:</b> etwa ${(totKm * (1 - frac)).toFixed(1)} km${climb(frac, 1)} · ${AP.fmtDur(Math.round(totMin * (1 - frac) / 10) * 10)}</div>
             </div>
-            <p class="muted" style="font-size:12px;margin:8px 0 0">Tipp: Schlafplatz in der Hütte vorab reservieren und Wetter für beide Tage prüfen.</p>
+            <p class="muted" style="font-size:12.5px;margin:8px 0 0">Grob geschätzt. Ob die Hütte offen ist und Schlafplätze hat, weiss die App nicht. Frag dort nach und reserviere.</p>
           </div>`;
         }
       }
@@ -734,6 +742,16 @@
     const open = huts.filter((h) => h.type !== 1 && h.d <= 200), inn = open.find((h) => h.at > 0.08 && h.at < 0.92) || open[0], sm = AP.$('#tsWay > summary small', el); if (inn && sm) sm.textContent += `, am Weg: ${inn.name}`;
     if (winter) wildlife(el, t, coords);
   };
+
+  // Eigene Wegmeldungen auf dieser Route, der Reihe nach mit Kilometer ab Start
+  async function reps(el, t) {
+    const box = AP.$('#tReps', el), cur = T.cur; if (!box || !AP.reports) return;
+    await AP.data.fineLoad([t]).catch(() => {}); if (T.cur !== cur || !box.isConnected) return;
+    const line = AP.data.fineNow(t) || t.g || [], L = AP.reports.along(line), bad = L.filter((o) => o.x.cat !== 'good'), no = bad.some((o) => o.x.pass === 2);
+    box.innerHTML = !L.length ? '' : `<div class="card rep-on ${no ? 'r' : bad.length ? 'y' : 'g'}"><b>${no ? 'Auf dieser Route kommt man nach deiner Meldung nicht durch' : bad.length === 1 ? 'Auf dieser Route hast du eine Stelle gemeldet' : bad.length ? `Auf dieser Route hast du ${bad.length} Stellen gemeldet` : 'Du hast diese Route als gut begehbar gemeldet'}</b>${L.slice(0, 6).map((o) => AP.reports.row(o.x, `Kilometer ${(o.at / 1000).toFixed(1)}. `)).join('')}</div>`;
+    AP.reports.bindRows(box);
+  }
+  AP.on('reports', () => { if (T.cur?.t) reps(AP.$('#view'), T.cur.t); });
 
   // Meldungen zu Sperrungen: was auf der Route liegt, steht oben. Was nur in der Nähe ist, steht klein bei der Strecke.
   function closures(el, t) {
@@ -1051,7 +1069,7 @@
     const { wxErr } = await CK.load([t], date);
     if (!CK.facts(t, date).hours) { const w = (await AP.offline?.tourPack(t.key).catch(() => null))?.wx; if (w?.hours?.length && w.date === date) CK.set(t, date, { hours: w.hours, at: w.at, stale: w.at }); }
     if (T.cur !== cur || cur.date !== date || !box.isConnected) return;
-    drawWx(el, t, date); closures(el, t); T.glance(el, t);
+    drawWx(el, t, date); closures(el, t); reps(el, t); T.glance(el, t);
     // War der Wetterdienst nur ausgelastet, geht es von allein weiter, sobald er wieder antwortet (höchstens dreimal)
     if (!CK.facts(t, date).hours && wxErr?.wait && (cur.tries = (cur.tries || 0) + 1) <= 3) setTimeout(() => { if (T.cur === cur && cur.date === date) wxAgain(el); }, wxErr.wait + 800);
     else if (CK.facts(t, date).hours) cur.days?.();

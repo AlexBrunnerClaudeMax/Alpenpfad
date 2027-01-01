@@ -214,21 +214,22 @@
     const date = day || (AP.tour.cur?.t?.key === t.key && AP.tour.cur.date) || AP.isoDate(AP.discover.date());
     const hp = AP.discover.highPoint(t);
     const extra = async () => {
-      const [prof, wx, ava] = await Promise.all([
+      const [prof, wx, ava, wa] = await Promise.all([
         (T.cur?.t === t && T.cur.prof) || T.profile(coords).catch(() => null),
         AP.weather.hourly(hp, t.max, date).catch(() => null),
-        t.winter || /^(ww|sn|sx|sk)/.test(String(t.key)) ? AP.avalanche.along(t, { minEle: t.mn, maxEle: t.max, date }).catch(() => null) : null
+        t.winter || /^(ww|sn|sx|sk)/.test(String(t.key)) ? AP.avalanche.along(t, { minEle: t.mn, maxEle: t.max, date }).catch(() => null) : null,
+        AP.water?.forTour(t, coords).catch(() => null)
       ]);
-      return { prof, wx, ava };
+      return { prof, wx, ava, wa };
     };
     const res = await run(el, `«${t.name}» offline speichern`, urls, extra);
     if (!res) return;
     const id = 'tour-' + String(t.key).replace(/[^\w-]/g, '_');
     const tc = JSON.parse(JSON.stringify({ ...t, g: t.g }));
     const entry = { id, kind: 'tour', key: t.key, name: t.name, at: Date.now(), tiles: urls.length, bytes: res.bytes, bbox: bb, fail: res.fail };
-    await savePack(entry, { v: 1, t: tc, coords, prof: res.more.prof || null, wx: res.more.wx ? { ...res.more.wx, date, at: Date.now() } : null, ava: res.more.ava || null, cl: t._cl && !t._cl.failed ? t._cl : null, urls, at: Date.now() });
+    await savePack(entry, { v: 1, t: tc, coords, prof: res.more.prof || null, wx: res.more.wx ? { ...res.more.wx, date, at: Date.now() } : null, ava: res.more.ava || null, water: res.more.wa?.pts ? { pts: res.more.wa.pts, at: res.more.wa.at } : null, cl: t._cl && !t._cl.failed ? t._cl : null, urls, at: Date.now() });
     // nur nennen, was wirklich gespeichert ist
-    const got = [res.more.wx && 'Wetter', res.more.ava && 'Lawinen'].filter(Boolean).join(' und ');
+    const got = [res.more.wx && 'Wetter', res.more.ava && 'Lawinen', res.more.wa?.pts && 'Wasserstellen'].filter(Boolean).join(' und ');
     el.innerHTML = `<div class="notice ok">${AP.ic('check')}<span><b>Offline gespeichert</b> (${mb(res.bytes)}).${res.fail ? ' Ein kleiner Teil der Karte fehlt noch, unter «Profil» kannst du ihn nachladen.' : ''} ${res.more.prof ? 'Karte, Linie und Profil' : 'Karte und Linie'} gehen jetzt auch ohne Netz.${got ? ` ${got}: Stand ${AP.fmtTime(new Date())} Uhr.` : ' Das Wetter war gerade nicht abrufbar.'}</span></div>`;
     const b = AP.$('#tOff span'); if (b) b.textContent = 'Gespeichert';
     AP.toast('Tour offline gespeichert');

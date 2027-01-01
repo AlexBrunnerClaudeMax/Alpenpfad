@@ -13,7 +13,7 @@
   MT.over = (p) => { const d = AP.store.get('trkDone', null); return !!p?.date && !MT.active && p.date < AP.isoDate(new Date()) && d?.key === p.key && d.pts?.length > 1 && AP.isoDate(new Date(d.start)) >= p.date; };
   MT.next = () => { const p = MT.get(); return p && !MT.over(p) ? p : null; };
   MT.dot = () => AP.$('#myTourDot').classList.toggle('hidden', !MT.next());
-  Object.defineProperty(MT, 'active', { get: () => MT.watch != null });
+  Object.defineProperty(MT, 'active', { get: () => MT.watch != null && !MT.armed });
 
   MT.choose = (t, date) => {
     const old = MT.get();
@@ -33,6 +33,7 @@
     if (AP.tour.cur?.t === t && AP.tour.cur.way?.mode === 'auto' && AP.tour.cur.plan) plan.carAt = AP.fmtTime(AP.tour.cur.plan.leave);
     MT.save(plan);
     AP.haptic(12);
+    MT.profTab = 'active';
     AP.app.go('mytour');
     if (old && old.key !== t.key) {
       const nm = AP.data.get(old.key)?.name;
@@ -123,7 +124,7 @@
   const LB = AP.logbook;
   MT.history = () => LB.all();
   setTimeout(() => LB.start(), 0);
-  AP.on('logbook', () => { if (AP.app.view === 'mytour' && MT.profTab !== 'settings' && MT.profTab !== 'friends') MT.render(AP.$('#view')); });
+  AP.on('logbook', () => { if (AP.app?.view === 'mytour' && MT.profTab !== 'settings' && MT.profTab !== 'friends') MT.render(AP.$('#view')); });
   // ---------- 4.40: Ausgebautes Profil (Avatar, Name, Alpen-Rang, Aktivität, Abzeichen, Regionen, Monats-Chart & GPX-Import) ----------
   MT.profTab = 'stats';
   const ACT_OPTS = ['Alles', 'Wandern', 'Bergwandern', 'Schneeschuh', 'Skitour'];
@@ -208,7 +209,6 @@
     inp.click();
   };
   const MOTIV_OPTS = ['Gipfelglück & Aussicht', 'Fitness & Höhenmeter', 'Ruhe & Natur', 'Fotografie & Sonnenaufgänge', 'Genuss & Hütten'];
-  const PRIV_OPTS = [['private', 'Privat'], ['friends', 'Nur Freunde'], ['public', 'Öffentlich']];
   MT.editProfile = (cb) => {
     const p = MT.profile();
     AP.modal(`<div class="row" style="justify-content:space-between;margin-bottom:10px"><h2 style="margin:0">Profil &amp; Ziele bearbeiten</h2><button class="icon-btn" data-close aria-label="Schliessen">${AP.ic('close')}</button></div>
@@ -223,7 +223,7 @@
         <div class="pl-name-box"><label class="pl-name-lbl" for="pfGoalKm">Distanz (km)</label><input id="pfGoalKm" class="pl-name-in" type="number" min="10" max="5000" step="10" value="${+p.goalKm || 200}" /></div>
         <div class="pl-name-box"><label class="pl-name-lbl" for="pfGoalPk">Gipfel (GPS)</label><input id="pfGoalPk" class="pl-name-in" type="number" min="1" max="200" value="${+p.goalPk || 10}" /></div>
       </div>
-      <div class="pl-name-box" style="margin-top:10px"><label class="pl-name-lbl">Sichtbarkeit (Privatsphäre)</label><div class="chips" id="pfPrivChips" style="margin-top:4px">${PRIV_OPTS.map(([k, l]) => `<button type="button" class="chip sm ${(p.privacy || 'friends') === k ? 'on' : ''}" data-priv="${k}">${l}</button>`).join('')}</div></div>
+      <p class="muted" style="margin:10px 2px 0;font-size:13px">Dein Profil liegt nur auf diesem Gerät. Freunde sehen nur, was du im Konto selbst freigibst.</p>
       <div class="row" style="gap:8px;margin-top:12px">
         <button type="button" class="btn grow" id="pfPhoto">${AP.ic('camera', 16)} Profilbild wählen</button>
         ${p.avatar ? `<button type="button" class="btn ghost" id="pfPhotoDel" aria-label="Profilbild entfernen">${AP.ic('trash', 15)}</button>` : ''}
@@ -231,10 +231,8 @@
       <button type="button" class="btn primary block" id="pfSave" style="margin-top:12px">${AP.ic('check', 17)} Speichern</button>`, (c, close) => {
       let chosenAct = p.favAct || 'Alles';
       let chosenMot = p.motiv || '';
-      let chosenPriv = p.privacy || 'friends';
       AP.$$('[data-act]', c).forEach((b) => (b.onclick = () => { chosenAct = b.dataset.act; AP.$$('[data-act]', c).forEach((x) => x.classList.toggle('on', x.dataset.act === chosenAct)); }));
       AP.$$('[data-mot]', c).forEach((b) => (b.onclick = () => { chosenMot = chosenMot === b.dataset.mot ? '' : b.dataset.mot; AP.$$('[data-mot]', c).forEach((x) => x.classList.toggle('on', x.dataset.mot === chosenMot)); }));
-      AP.$$('[data-priv]', c).forEach((b) => (b.onclick = () => { chosenPriv = b.dataset.priv; AP.$$('[data-priv]', c).forEach((x) => x.classList.toggle('on', x.dataset.priv === chosenPriv)); }));
       AP.$('#pfPhoto', c).onclick = () => {
         const inp = document.createElement('input'); inp.type = 'file'; inp.accept = 'image/*'; inp.style.display = 'none'; document.body.appendChild(inp);
         inp.onchange = async () => {
@@ -256,7 +254,6 @@
         p.goalUp = Math.max(500, Math.min(200000, Math.round(+AP.$('#pfGoalUp', c).value || 15000)));
         p.goalKm = Math.max(10, Math.min(5000, Math.round(+AP.$('#pfGoalKm', c).value || 200)));
         p.goalPk = Math.max(1, Math.min(200, Math.round(+AP.$('#pfGoalPk', c).value || 10)));
-        p.privacy = chosenPriv;
         p.favAct = chosenAct;
         MT.saveProfile(p); AP.toast('Profil & Ziele gespeichert'); close(); cb?.();
       };
@@ -273,7 +270,7 @@
     AP.map.fit(allPts);
     AP.toast(`Meine Schweiz: ${h.length} ${h.length === 1 ? 'Tour' : 'Touren'} auf der Karte`);
   };
-  MT.profileHeadHtml = () => {
+  MT.profileHeadHtml = (slim) => {
     const p = MT.profile(), h = MT.history();
     const totKm = h.reduce((a, x) => a + (+x.km || 0), 0);
     const totUp = h.reduce((a, x) => a + (+x.up || 0), 0);
@@ -282,10 +279,18 @@
     const acc = AP.social?.account?.(), frCount = AP.social?.friends?.()?.length || 0, ask = AP.social?.open?.() || 0;
     const tab = (id, ic, lbl, cnt) => `<button type="button" class="prof-tab ${MT.profTab === id ? 'on' : ''}" data-ptab="${id}">${AP.ic(ic, 15)}<span>${lbl}${cnt ? ` (${cnt})` : ''}</span></button>`;
     const proSt = AP.pro?.status?.() || { active: false, label: 'Gratis' };
+    const tabs = `<div class="prof-tabs prof-tabs-5" role="tablist" aria-label="Profil-Bereiche">
+      ${tab('stats', 'compass', 'Übersicht', '')}
+      ${tab('active', 'walk', 'Unterwegs', MT.busy ? '●' : '')}
+      ${tab('collection', 'flag', 'Logbuch', h.length || '')}
+      ${tab('friends', 'user', 'Freunde', ask ? `${ask} neu` : frCount || '')}
+      ${tab('settings', 'sliders', 'App', '')}
+    </div>`;
+    if (slim) return tabs;
     return `<div class="prof-head prof-hero prof-compact">
       <div class="row" style="justify-content:space-between;align-items:center;gap:10px">
         <div class="row" style="gap:11px;align-items:center;min-width:0">
-          <button type="button" class="prof-av ${proSt.active ? 'pro-ring' : ''}" id="pfEditAv" title="Profil bearbeiten" aria-label="Profil bearbeiten">${p.avatar ? `<img src="${p.avatar}" alt="Profilbild" />` : AP.ic('user', 22)}</button>
+          <button type="button" class="prof-av ${proSt.active ? 'pro-ring' : ''}" id="pfEditAv" title="Profil bearbeiten" aria-label="Profil bearbeiten">${p.avatar || AP.avatar?.photo?.() ? `<img src="${p.avatar || AP.avatar.photo()}" alt="Profilbild" />` : AP.ic('user', 22)}</button>
           <div style="min-width:0">
             <div class="row" style="gap:6px;align-items:center"><h1 style="margin:0;font-size:18.5px;color:#fff;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${AP.esc(p.name || 'Mein Alpen-Profil')}</h1>${proSt.active ? '<span class="pro-tag on">PRO</span>' : ''}</div>
             <div class="hero-sub">${AP.esc([acc?.handle, rk.name].filter(Boolean).join(' · '))}</div>
@@ -303,13 +308,7 @@
         <div class="ps-box"><b>${totMin >= 60 ? Math.round(totMin / 60) + ' h' : totMin + ' min'}</b><small>unterwegs</small></div>
       </div>
     </div>
-    <div class="prof-tabs prof-tabs-5" role="tablist" aria-label="Profil-Bereiche">
-      ${tab('stats', 'compass', 'Übersicht', '')}
-      ${tab('active', 'walk', 'Unterwegs', MT.active ? '●' : '')}
-      ${tab('collection', 'flag', 'Logbuch', h.length || '')}
-      ${tab('friends', 'user', 'Freunde', ask ? `${ask} neu` : frCount || '')}
-      ${tab('settings', 'sliders', 'App', '')}
-    </div>`;
+    ${tabs}`;
   };
   MT.statsTabHtml = () => {
     const p = MT.profile(), h = MT.history(), goal = Math.max(1, +p.goal || 20), y = LB.sel(), ly = LB.of(y), sum = LB.sum(ly), kinds = LB.byKind(ly);
@@ -320,24 +319,23 @@
     const totUpAll = h.reduce((a, x) => a + (+x.up || 0), 0), mhorn = (totUpAll / 4478).toFixed(totUpAll >= 4478 ? 1 : 2);
     // Ein Jahr: zwölf Monate. Alle Jahre: ein Balken pro Jahr
     const bars = y ? LB.months(y) : LB.years().slice(0, 12).reverse().map((q) => ({ lbl: String(q), full: String(q), ...LB.sum(LB.of(q)) })), top = Math.max(1, ...bars.map((m) => m.km));
-    const best = (k) => ly.reduce((a, x) => ((x[k] || 0) > (a?.[k] || 0) ? x : a), null), rec = [['Längste Tour', best('km'), (x) => x.km.toFixed(1) + ' km'], ['Meister Aufstieg', best('up'), (x) => '↑ ' + AP.fmtNum(x.up) + ' m'], ['Längste Zeit', best('min'), (x) => LB.dur(x.min)]].filter((r) => r[1]);
+    const best = (k) => ly.reduce((a, x) => ((x[k] || 0) > (a?.[k] || 0) ? x : a), null), rec = [['Längste Tour', best('km'), (x) => x.km.toFixed(1) + ' km'], ['Grösster Aufstieg', best('up'), (x) => '↑ ' + AP.fmtNum(x.up) + ' m'], ['Längste Zeit', best('min'), (x) => LB.dur(x.min)]].filter((r) => r[1]);
     const nY = LB.of(LB.thisYear()).length, gp = Math.min(100, Math.round((nY / goal) * 100));
     const thisY = LB.sum(LB.of(LB.thisYear()));
     const gUp = Math.max(500, +p.goalUp || 15000), gKm = Math.max(10, +p.goalKm || 200), gPk = Math.max(1, +p.goalPk || 10);
     const pkNow = AP.summits?.verified?.()?.length || 0;
-    const privLbl = { private: 'Privat', friends: 'Nur Freunde', public: 'Öffentlich' }[p.privacy || 'friends'] || 'Nur Freunde';
     const gRow = (lbl, cur, target, unit) => {
       const pct = Math.min(100, Math.round((cur / target) * 100));
       return `<div style="margin-top:8px"><div class="row" style="justify-content:space-between;font-size:12.5px"><b>${lbl}</b><span class="num muted">${AP.fmtNum(Math.round(cur))} / ${AP.fmtNum(target)} ${unit} (${pct} %)</span></div><div class="progress" style="margin-top:4px;height:7px"><i style="width:${pct}%"></i></div></div>`;
     };
     return `
+      ${AP.avatar?.cardHtml?.() || ''}
       <div class="card" style="margin-bottom:12px">
         <div class="row" style="justify-content:space-between;align-items:flex-start;gap:8px">
           <div class="grow">
             <b style="font-size:15px">Über mich &amp; Jahresziele ${LB.thisYear()}</b>
             ${p.bio ? `<p class="muted" style="margin:4px 0 0;font-size:13px">${AP.esc(p.bio)}</p>` : `<p class="muted" style="margin:4px 0 0;font-size:13px">Tippe auf das Stift-Symbol oben, um dein Motto, deine Motivation und Ziele einzutragen.</p>`}
           </div>
-          <span class="tag">${privLbl}</span>
         </div>
         <div class="row" style="gap:6px;flex-wrap:wrap;margin-top:8px">
           ${p.favAct && p.favAct !== 'Alles' ? `<span class="tag green">${AP.esc(p.favAct)}</span>` : ''}
@@ -402,6 +400,7 @@
   const bindProfileHead = (el) => {
     const eb = AP.$('#pfEditBtn', el), av = AP.$('#pfEditAv', el), pb = AP.$('#pfProBtn', el);
     const hm = AP.$('#pfHeatmap', el), gf = AP.$('#pfGoFriends', el), lp = AP.$('#pfLoginPill', el);
+    AP.avatar?.bindCard?.(el, () => MT.render(el));
     if (eb) eb.onclick = () => MT.editProfile(() => MT.render(el));
     if (av) av.onclick = () => MT.editProfile(() => MT.render(el));
     if (pb) pb.onclick = () => AP.pro?.open?.(null, () => MT.render(el));
@@ -506,7 +505,7 @@
     return { ll: null, t: file.lastModified || null };
   };
 
-  // Passende GPS-Koordinate für ein Foto auf dem Track bestimmen (EXIF GPS -> EXIF-Zeit -> Live-GPS -> Track-Mitte)
+  // Passende GPS-Koordinate für ein Foto auf dem Track bestimmen (zuerst der Ort im Bild, sonst die Aufnahmezeit)
   function matchPhotoLoc(meta, pts) {
     if (meta?.ll) return meta.ll;
     if (Array.isArray(pts) && pts.length) {
@@ -517,12 +516,10 @@
           const d = Math.abs(p[3] - meta.t);
           if (d < bestD) { bestD = d; best = p; }
         }
-        if (best && bestD < 2 * 3600e3) return [best[0], best[1]];
+        if (best && bestD < 10 * 60e3) return [best[0], best[1]];
       }
-      const mid = pts[Math.floor(pts.length / 2)];
-      if (mid) return [mid[0], mid[1]];
     }
-    return last?.ll ? [+last.ll[0].toFixed(5), +last.ll[1].toFixed(5)] : null;
+    return null; // Ort nicht bekannt: lieber keinen Ort zeigen als einen erfundenen
   }
 
   let photoPins = [];
@@ -533,7 +530,7 @@
     if (!map || !it?.photos?.length) return;
     const locs = Array.isArray(it.photoLocs) ? it.photoLocs : [];
     it.photos.forEach((src, i) => {
-      const ll = locs[i] || (it.pts?.length ? [it.pts[Math.min(it.pts.length - 1, Math.round(((i + 1) / (it.photos.length + 1)) * (it.pts.length - 1)))][0], it.pts[Math.min(it.pts.length - 1, Math.round(((i + 1) / (it.photos.length + 1)) * (it.pts.length - 1)))][1]] : null);
+      const ll = locs[i];
       if (!ll) return;
       const el = document.createElement('button');
       el.type = 'button';
@@ -565,7 +562,7 @@
         const prevLocs = Array.isArray(it.photoLocs) ? it.photoLocs.slice() : new Array(it.photos?.length || 0).fill(null);
         prevLocs.push(loc);
         if (!(await LB.put({ ...it, photos: [...(it.photos || []), dataUrl], photoLocs: prevLocs }))) return AP.toast('Speicher voll. Lösche bitte ältere Fotos oder Touren.', 5000);
-        AP.toast(loc ? 'Foto mit GPS-Pin auf der Route gespeichert' : 'Foto zur Tour hinzugefügt');
+        AP.toast(loc ? 'Foto gespeichert, mit Ort auf der Karte' : 'Foto gespeichert. Im Bild steht kein Ort, darum fehlt es auf der Karte.');
         cb?.();
       } catch { AP.toast('Foto konnte nicht geladen werden'); }
     };
@@ -923,6 +920,11 @@
   let renderSeq = 0;
   // Geplante Tour als Linie: bleibt beim Wechsel zur Karte oder zum Wetter liegen
   MT.line = () => { const k = MT.get()?.key, t = k && AP.data.get(k), c = MT.coords?.length > 1 ? MT.coords : t?.g; return t && MT._lineKey === k && c?.length > 1 ? { t, coords: c } : null; };
+  // Laufende Aufnahme auf der Profil-Seite: Stand, Knöpfe und der Weg zurück zur grossen Ansicht
+  const liveCard = () => `<div class="card mt-live-head"><span class="live ${MT.armed ? 'armed' : MT.paused || MT.auto ? 'paused' : ''}"><i></i> ${MT.armed ? 'Bereit' : MT.paused ? 'Pause' : MT.auto ? 'Angehalten' : 'Aufnahme läuft'}</span><div id="mtLive"></div>
+    <button type="button" class="btn primary block" id="mtOpenRec" style="margin-top:12px">${AP.ic('map', 17)} Zur Aufnahme</button>
+    <div class="row" style="gap:8px;margin-top:8px">${MT.armed ? '' : `<button type="button" class="btn grow" id="mtPause">${MT.paused ? AP.ic('play', 16) + ' Weiter' : AP.ic('pause', 16) + ' Pause'}</button>`}<button type="button" class="btn grow" id="mtEnd">${MT.armed ? 'Abbrechen' : AP.ic('flag', 16) + ' Beenden'}</button></div></div>`;
+  const bindLive = (el) => { AP.$('#mtOpenRec', el).onclick = () => { AP.haptic(6); MT.openRec(); }; const p = AP.$('#mtPause', el); if (p) p.onclick = () => MT.setPause(!MT.paused); AP.$('#mtEnd', el).onclick = () => MT.askStop(); MT.updateLive(); };
   MT.render = async (el) => {
     const my = ++renderSeq;
     const plan = MT.next(), last0 = !plan && AP.store.get('trkDone', null)?.pts?.length;
@@ -932,29 +934,15 @@
     if (my !== renderSeq) return;
     if (AP.app.view !== 'mytour' && AP.app.view !== 'more') return;
     if (!MT.active) checkFavs();
-    if (MT.profTab !== 'active' && !MT.active) {
+    if (MT.profTab !== 'active') {
       el.innerHTML = `${MT.profileHeadHtml()}${restHtml(favs, true)}`;
       bindProfileHead(el); MT.bindOwn(el); bindCollection(el); bindFolds(el); AP.social?.bindTab?.(el, () => MT.render(el)); AP.offline.bindList(el, () => MT.render(el)); AP.more.bindSettings(el, () => MT.render(el));
       return;
     }
     if (!t) {
-      if (MT.active && MT.t?.free) {
-        el.innerHTML = `${MT.profileHeadHtml()}
-          <div class="card mt-live-head">
-            <div class="row" style="justify-content:space-between;align-items:center">
-              <span class="live"><i></i> Freie Aufzeichnung läuft</span>
-              <span class="muted" style="font-size:12px">${MT.nativeTracker() ? 'Hintergrund-GPS &amp; Statusleiste aktiv' : 'GPS aktiv'}</span>
-            </div>
-            <div id="mtLive" style="margin-top:8px"></div>
-            <div class="row" style="gap:8px;margin-top:12px">
-              <button type="button" class="btn grow" id="mtPause">${MT.paused ? AP.ic('play', 16) + ' Weiter' : AP.ic('pause', 16) + ' Pause'}</button>
-              <button type="button" class="btn danger grow" id="mtStopFree">${AP.ic('check', 16)} Speichern &amp; Beenden</button>
-            </div>
-          </div>`;
-        AP.$('#mtPause', el).onclick = () => { MT.paused = !MT.paused; AP.toast(MT.paused ? 'Aufzeichnung pausiert' : 'Aufzeichnung läuft weiter'); MT.render(el); };
-        AP.$('#mtStopFree', el).onclick = () => MT.stop();
-        bindProfileHead(el); MT.bindOwn(el); bindCollection(el); bindFolds(el);
-        MT.updateLive();
+      if (MT.busy && MT.t?.free) {
+        el.innerHTML = `${MT.profileHeadHtml(true)}${liveCard()}`;
+        bindProfileHead(el); bindLive(el);
         return;
       }
       const off = plan && AP.data.unloaded(plan.key), nm = plan?.name ? `«${AP.esc(plan.name)}»` : 'Deine Tour';
@@ -967,12 +955,12 @@
       bindProfileHead(el); MT.bindOwn(el); bindCollection(el); bindFolds(el);
       return;
     }
-    const going = MT.active;
+    const going = MT.busy;
     const past = !going && !!plan.date && plan.date < AP.isoDate(new Date()), dn = AP.store.get('trkDone', null), did = !going && dn?.key === plan.key && dn.pts?.length > 1 && isToday(AP.isoDate(new Date(dn.start)));
     const now0 = !going && !did && !past && isToday(plan.date), fin = did && MT.trackKm(dn.pts) >= t.km * 0.8;
-    el.innerHTML = `${MT.profileHeadHtml()}
+    el.innerHTML = `${MT.profileHeadHtml(going)}
       <div class="row mt-head"><h2 class="grow">${going ? 'Unterwegs' : fin ? 'Geschafft' : did ? 'Tour gespeichert' : 'Nächste Tour'}</h2>${going ? '' : `<button type="button" class="btn ghost sm" id="mtDrop" aria-label="Diese Tour entfernen">${AP.ic('trash', 16)} Entfernen</button>`}</div>
-      ${going ? `<div class="card mt-live-head"><div class="row" style="justify-content:space-between;align-items:center"><span class="live"><i></i> ${MT.paused ? 'Pausiert' : 'Aufzeichnung aktiv'}</span><span class="muted" style="font-size:12px">${MT.nativeTracker() ? 'Hintergrund-GPS &amp; Statusleiste aktiv' : 'GPS aktiv'}</span></div><div id="mtLive"></div><div class="row" style="gap:8px;margin-top:10px"><button type="button" class="btn sm grow" id="mtPause">${MT.paused ? AP.ic('play', 15) + ' Weiter' : AP.ic('pause', 15) + ' Pause'}</button></div></div>` : ''}
+      ${going ? liveCard() : ''}
       <button class="tcard" id="mtTour"${going ? ' style="margin-top:12px"' : ''}>
         <div class="t-title" style="padding-right:0">${AP.esc(t.name)}</div>
         <div class="t-from">${[AP.data.sub(t), AP.fmtDay(plan.date)].filter(Boolean).map(AP.esc).join(' · ')}</div>
@@ -980,7 +968,7 @@
         ${did ? '' : '<div id="mtWx"></div>'}
         <div class="muted" style="margin-top:8px">Antippen für Strecke, Anreise und Wetter</div>
       </button>
-      ${now0 ? `<button class="btn primary block" id="mtGo" style="margin-top:12px">${AP.ic('walk', 18)} Aufzeichnung starten</button>` : ''}
+      ${now0 ? `<button class="btn primary block" id="mtGo" style="margin-top:12px">${AP.ic('walk', 18)} Tour starten</button>` : ''}
       ${going || did || past ? '' : '<div class="card mt-bar" id="mtBar"></div>'}
       ${going || did ? '' : '<div id="mtBetter"></div>'}
       ${past ? `<div class="notice warn" style="margin-top:8px">${AP.ic('clock')}<span>Der geplante Tag (${AP.esc(AP.fmtDay(plan.date))}) ist vorbei.</span></div>
@@ -989,9 +977,9 @@
       ${going || did || past ? '' : `<h3>${AP.ic('flag')} Vorbereitung</h3>
       <div class="card mt-ready"><div id="mtTrip"></div><div id="mtOffRow"></div><div id="mtOffBox"></div>${row('watch', 'Auf Sportuhr / GPX', 'Für Garmin, Apple Watch, Polar & Suunto', '<button type="button" class="btn sm" id="mtWatchGpx">GPX laden</button>')}${row('share', 'Jemandem Bescheid geben', 'Tour, Rückkehr und Notfall-Zeit', '<button type="button" class="btn sm" id="mtTell">Teilen</button>')}${row('clock', 'In den Kalender', overnight(t, plan.date) ? 'Tag und Tour' : 'Mit Abfahrt und Umkehrzeit', '<button type="button" class="btn sm" id="mtCal">Eintragen</button>')}</div>`}
       ${going ? `<label class="switch-row"><input type="checkbox" id="mtWake" ${MT.wakeOn() ? 'checked' : ''}><span><b>Display wachhalten</b><small>Bildschirm bleibt an, solange «Unterwegs» läuft</small></span></label>` : ''}
-      ${going ? '' : (past ? '' : fold('mtPackF', 'backpack', 'Packliste', '', '<div id="mtPack"></div>', true)) + restHtml(favs)}
-      ${fin ? `<button class="btn ghost block" id="mtGo" style="margin-top:12px">${AP.ic('walk', 18)} Doch weiter aufzeichnen</button>` : now0 || past ? '' : `<div class="cta-space" aria-hidden="true"></div>
-      <div class="sticky-cta"><button class="btn ${going ? 'danger' : ''} block" id="mtGo">${going ? AP.ic('close', 18) + ' Speichern &amp; Beenden' : AP.ic('walk', 18) + (did ? ' Weiter aufzeichnen' : ' Schon heute starten')}</button></div>`}`;
+      ${going ? '' : (past ? '' : fold('mtPackF', 'backpack', 'Packliste', '', '<div id="mtPack"></div>', true)) + (going ? '' : restHtml(favs))}
+      ${fin ? `<button class="btn ghost block" id="mtGo" style="margin-top:12px">${AP.ic('walk', 18)} Doch weiter aufzeichnen</button>` : now0 || past || going ? '' : `<div class="cta-space" aria-hidden="true"></div>
+      <div class="sticky-cta"><button class="btn block" id="mtGo">${AP.ic('walk', 18) + (did ? ' Weiter aufnehmen' : ' Schon heute starten')}</button></div>`}`;
     AP.$('#mtTour', el).onclick = () => { const i = Math.round((new Date(plan.date + 'T12:00') - new Date(AP.isoDate(new Date()) + 'T12:00')) / 864e5); if (i >= 0 && i < 10) AP.discover.setDay(i); AP.tour.open(t.key); };
     // Passt es am geplanten Tag? Gleiche Prüfung wie in der Liste und auf der Tour-Seite, dazu ein besserer Tag, wenn es einen gibt
     const CK = AP.check, showFit = () => {
@@ -1013,14 +1001,13 @@
       const wg = AP.$('#mtWatchGpx', el);
       if (wg) wg.onclick = () => AP.pro.require('gpx', async () => { const c = MT.coords || (await AP.tour.geometry(t).catch(() => t.g)); if (c?.length > 1) { AP.tour.download(t.name, AP.tour.gpxXml(t.name, c)); AP.toast('GPX für Sportuhr geladen'); } });
     }
-    const pb = AP.$('#mtPause', el);
-    if (pb) pb.onclick = () => { MT.paused = !MT.paused; AP.toast(MT.paused ? 'Aufzeichnung pausiert' : 'Aufzeichnung läuft weiter'); MT.render(el); };
+    if (going) bindLive(el);
     if (did) drawBack();
     bindProfileHead(el); bindFolds(el); bindMeGrid(el); bindCollection(el); if (!going) AP.more.bindSettings(el, () => MT.render(el));
     const ask = (title, yes, fn) => AP.modal(`<h2 style="margin:0 0 8px">${title}</h2><p class="muted">Die Aufzeichnung deiner Spur hört dann auf.</p><div class="row" style="gap:8px;margin-top:14px"><button class="btn grow" data-close>Weiter unterwegs</button><button class="btn danger grow" id="askYes">${yes}</button></div>`, (c, close) => { AP.$('#askYes', c).onclick = () => { close(); fn(); }; });
     // Aus Versehen beendet: am gleichen Track weiterschreiben
-    const more = () => { track = dn.pts.slice(); along = null; MT.startAt = dn.start; AP.store.set('going', t.key); MT.start(t, true); };
-    const gb = AP.$('#mtGo', el); if (gb) gb.onclick = () => (MT.active ? ask('Unterwegs beenden?', 'Beenden', () => MT.stop()) : did ? more() : begin());
+    const more = () => { track = dn.pts.map((p) => p.slice()); along = null; const z = track[track.length - 1][3] || Date.now(); MT.startAt = track[0][3] || dn.start; MT.gapMs = R.pauseMs(track) + Math.max(0, Date.now() - z); MT.armed = MT.paused = false; MT.auto = ''; MT.pausedAt = 0; fed = z; gapNext = true; AP.store.set('going', t.key); MT.start(t, true); };
+    const gb = AP.$('#mtGo', el); if (gb) gb.onclick = () => (did ? more() : begin());
     // Für einen anderen Tag geplant: kurz nachfragen, sonst stimmen Tag, Wetter und Rückfahrt nicht
     const begin = () => {
       const td0 = AP.isoDate(new Date());
@@ -1048,54 +1035,40 @@
   MT.bgGeo = () => (MT._bg !== undefined ? MT._bg : (MT._bg = plug('BackgroundGeolocation')));
   MT.keepAwake = () => (MT._ka !== undefined ? MT._ka : (MT._ka = plug('KeepAwake')));
 
-  async function syncNativePoints() {
-    const nt = MT.nativeTracker();
-    if (!nt || !MT.active) return;
-    try {
-      const res = await nt.getPoints();
-      const pts = res?.points || [];
-      let added = 0;
-      for (const p of pts) {
-        if (!Number.isFinite(p.lon) || !Number.isFinite(p.lat)) continue;
-        if (p.acc != null && p.acc > BAD_ACC) continue;
-        const prev = track[track.length - 1];
-        if (prev && p.t && prev[3] && p.t <= prev[3]) continue;
-        if (!prev || AP.dist(prev, [p.lon, p.lat]) > 4 || (p.t && prev[3] && p.t - prev[3] > 30000)) {
-          track.push([+p.lon.toFixed(6), +p.lat.toFixed(6), Number.isFinite(p.alt) ? Math.round(p.alt) : null, p.t || Date.now()]);
-          added++;
-        }
-        last = { ll: [p.lon, p.lat], acc: p.acc ?? 12, alt: Number.isFinite(p.alt) ? p.alt : null, at: p.t || Date.now() };
-      }
-      if (added) { drawTrack(); persist(true); MT.updateLive(); }
-    } catch {}
-  }
-
-  function updateNativeBanner(subtitle, alertLvl) {
-    // 1. Android-Statusleiste (bleibt oben sichtbar, auch wenn App geschlossen / im Hintergrund)
-    const nt = MT.nativeTracker();
-    const title = MT.t?.name ? `All in Alps · ${MT.t.name}` : 'All in Alps · Aufzeichnung aktiv';
-    if (nt && MT.active) nt.update({ title, subtitle }).catch(() => {});
-    // 2. Browser-/PWA-Tab-Titel
-    document.title = MT.active ? `● ${subtitle} · All in Alps` : 'All in Alps';
-    // 3. Maps-ähnliche schwebende Live-Statusleiste oben in der App (über alle Tabs sichtbar)
+  const slimBar = (cls, txt, go) => {
     let bar = document.getElementById('liveTrackBar');
-    if (!MT.active) { if (bar) bar.remove(); return; }
+    document.body.classList.toggle('rec-bar', !!cls);
+    if (!cls) { bar?.remove(); return; }
     if (!bar) {
-      bar = document.createElement('button');
-      bar.id = 'liveTrackBar';
-      bar.type = 'button';
-      bar.setAttribute('aria-label', 'Aktive Aufzeichnung öffnen');
-      bar.onclick = () => { AP.haptic?.(6); AP.app.go('mytour'); };
+      bar = document.createElement('button'); bar.id = 'liveTrackBar'; bar.type = 'button';
+      bar.innerHTML = '<i class="ltb-dot"></i><span class="ltb-txt"></span><span class="ltb-go"></span>';
+      bar.onclick = () => { AP.haptic?.(6); MT.openRec(); };
       document.body.appendChild(bar);
     }
-    bar.className = 'live-track-bar' + (alertLvl === 'danger' ? ' danger' : alertLvl === 'warn' ? ' warn' : '');
-    bar.innerHTML = `<i class="ltb-dot"></i><span class="ltb-txt">${AP.esc(subtitle)}</span><span class="ltb-go">Öffnen</span>`;
+    bar.className = 'live-track-bar ' + cls;
+    bar.children[1].textContent = txt; bar.children[2].textContent = go;
+    bar.setAttribute('aria-label', `${txt}. Aufnahme öffnen`);
+  };
+  let shownTitle = document.title;
+  function updateNativeBanner(subtitle, alertLvl) {
+    // 1. Android-Statusleiste: sichtbar, auch wenn die App zu ist
+    const nt = MT.nativeTracker(), name = MT.t?.name && !MT.t.free ? MT.t.name : '';
+    if (nt && MT.busy) nt.update({ title: MT.armed ? `Bereit${name ? ': ' + name : ''}` : `Aufnahme läuft${name ? ': ' + name : ''}`, subtitle }).catch(() => {});
+    // 2. Titel des Browser-Tabs
+    if (MT.busy) { if (!/^[●○]/.test(document.title)) shownTitle = document.title; document.title = `${MT.armed ? '○' : '●'} ${subtitle}`; }
+    else if (/^[●○]/.test(document.title)) document.title = shownTitle || 'All in Alps';
+    // 3. Balken in der App, wenn die Aufnahme verkleinert ist
+    if (!MT.busy || MT.recOpen) slimBar(); else slimBar((MT.armed ? 'armed' : MT.paused || MT.auto ? 'paused' : 'live') + (alertLvl ? ' ' + alertLvl : ''), subtitle, 'Öffnen');
   }
 
   // ---------- Unterwegs ----------
+  const R = AP.rec;
   let gpsMsg = 0, cum = null, track = [], last = null, along = null, offWarned = false, eles = null, lastSave = 0;
-  let gpsErr = '', tick = null, wantFollow = false, backTry = 0, lateWarned = false, turnWarned = false;
-  MT.trackKm = (pts) => { let s = 0; for (let i = 1; i < pts.length; i++) s += AP.dist(pts[i - 1], pts[i]); return s / 1000; };
+  let gpsErr = '', tick = null, clockT = null, wantFollow = false, backTry = 0, lateWarned = false, turnWarned = false, offN = 0;
+  let armSt = {}, armInfo = null, win = [], gapNext = false, fed = 0, noDrive = false, water = null, driveSt = {};
+  Object.defineProperty(MT, 'busy', { get: () => MT.watch != null });
+  MT.armed = false; MT.recOpen = false; MT.auto = '';
+  MT.trackKm = (pts) => R.km(pts);
   MT.wakeOn = () => AP.store.get('wake', true) !== false;
   const releaseWake = () => { try { MT.lock?.release(); } catch {} MT.lock = null; try { MT.keepAwake()?.allowSleep(); } catch {} };
   MT.setWake = (on) => { AP.store.set('wake', !!on); if (on && MT.active) lockScreen(); else releaseWake(); };
@@ -1105,77 +1078,165 @@
     if (ka) { try { await ka.keepAwake(); return; } catch {} }
     try { if (navigator.wakeLock && !MT.lock) { MT.lock = await navigator.wakeLock.request('screen'); MT.lock.addEventListener?.('release', () => { MT.lock = null; }); } } catch { MT.lock = null; }
   }
-  document.addEventListener('visibilitychange', () => { if (!document.hidden && MT.active) { lockScreen(); syncNativePoints(); } });
+  document.addEventListener('visibilitychange', () => { if (!document.hidden && MT.busy) { lockScreen(); syncNativePoints(true); MT.updateLive(); } });
 
-  const drawTrack = () => AP.map.setData('track', AP.map.fc(track.length > 1 ? [{ type: 'Feature', geometry: { type: 'LineString', coordinates: track.map((p) => [p[0], p[1]]) }, properties: {} }] : []));
+  const drawTrack = () => AP.map.setData('track', AP.map.fc(R.segs(track).map((s) => ({ type: 'Feature', geometry: { type: 'LineString', coordinates: s }, properties: {} }))));
+  MT.redrawTrack = drawTrack;
   const persist = (force) => {
     if (!force && Date.now() - lastSave < 10000) return;
     lastSave = Date.now();
-    AP.store.set('trk', { key: MT.t?.key, name: MT.t?.name, start: MT.startAt, pts: track, along });
+    AP.store.set('trk', { key: MT.t?.key, name: MT.t?.name, free: !!MT.t?.free, start: MT.startAt, pts: track, along, armed: MT.armed, paused: MT.paused, pausedAt: MT.pausedAt || 0, gapMs: MT.gapMs || 0, auto: MT.auto, noDrive, at: Date.now() });
   };
+  // Dauer ohne Pausen
+  MT.recMs = () => Math.max(0, (MT.paused || MT.auto ? MT.pausedAt || Date.now() : Date.now()) - (MT.startAt || Date.now()) - (MT.gapMs || 0));
   function prep(t) {
-    const c = MT.coords || t.g;
+    // Die genaue Linie dieser Tour holen, falls sie noch nicht da ist (nie die einer anderen Tour nehmen)
+    if (MT._lineKey !== t.key) {
+      MT.coords = null;
+      AP.tour.geometry(t).then((g) => { if (MT.t !== t || !(g?.length > 1)) return; MT.coords = g; MT._lineKey = t.key; prep(t); if (MT.recOpen) AP.map.showRoute(g, t); MT.updateLive(); }).catch(() => {});
+    }
+    const c = MT.coords?.length > 1 ? MT.coords : t.g;
     cum = AP.data.cum(c);
     // Höhen entlang der Route für die verbleibenden Höhenmeter
     eles = null;
     const pr = AP.tour.cur?.t?.key === t.key ? AP.tour.cur.prof : null;
     if (pr) eles = AP.tour.elevations(c, pr);
     else AP.tour.profile(c).then((p) => { if (MT.t === t) eles = AP.tour.elevations(c, p); }).catch(() => AP.offline.tourPack(t.key).then((pk) => { if (pk?.prof && MT.t === t) eles = AP.tour.elevations(c, pk.prof); }).catch(() => {}));
+    // Wasserstellen am Weg gleich jetzt holen, solange es noch Empfang gibt
+    if (!water || water.key !== t.key) { water = null; if (!AP.water?.isDry(null, t)) AP.water?.list(t, c).then((l) => { if (MT.t === t) { l.key = t.key; water = l; MT.updateLive(); } }).catch(() => {}); }
   }
-  const BAD_ACC = 80; // schlechter als ±80 m: zeigen, aber nicht aufzeichnen und nicht als «abseits» werten
-  function onFix(p) {
-    last = { ll: [p.coords.longitude, p.coords.latitude], acc: p.coords.accuracy, alt: p.coords.altitude, at: Date.now() };
-    gpsErr = '';
-    AP.map.setMe(last.ll);
-    // Beim Losgehen folgt die Karte dir, sobald du in der Nähe der Route bist (von zu Hause aus bleibt die Route im Bild)
-    if (wantFollow && last.acc <= BAD_ACC && MT.t && AP.app.view === 'mytour') {
-      const c = MT.coords || MT.t.g;
-      if (c && c.reduce((m, q) => Math.min(m, AP.dist(q, last.ll)), Infinity) < 1500) {
-        wantFollow = false;
-        if (AP.map.follow || !AP.map.watch()) return MT.updateLive();
-        AP.map.setFollow('follow');
-        AP.map.gl?.flyTo({ center: last.ll, zoom: Math.max(AP.map.gl.getZoom(), 15), padding: AP.map.padding(), duration: 1200 });
+  const BAD_ACC = R.BAD; // schlechter als ±80 m: zeigen, aber nicht aufzeichnen und nicht als «abseits» werten
+  const routeOf = () => (MT.t?.free ? null : MT.coords?.length > 1 ? MT.coords : MT.t?.g);
+
+  // Jeder neue Standort läuft hier durch, ob vom Browser oder vom Android-Dienst
+  function feed(q) {
+    if (q.at <= fed) return false;
+    fed = q.at;
+    if (MT.armed) {
+      armInfo = R.arm(armSt, q, routeOf());
+      if (armInfo.go) goLive(armInfo.pts);
+      return true;
+    }
+    if (MT.paused || !(q.acc <= BAD_ACC)) return false;
+    if (MT.auto) { // nach einer Fahrt: weiter, sobald wieder zu Fuss
+      const a = R.arm(driveSt, q, null); if (!a.go) return false;
+      endPause(a.pts[0].at); AP.haptic(120); AP.toast('Du gehst wieder zu Fuss. Die Aufnahme läuft weiter.', 4500);
+      gapNext = true; a.pts.forEach(put); return true;
+    }
+    win.push(q); while (win.length > 2 && q.at - win[0].at > 150e3) win.shift();
+    if (!noDrive) {
+      const since = R.drive(win);
+      if (since) {
+        if (R.fast(MT.t)) { if (MT.t.free && !MT.askDrive) { MT.askDrive = since; AP.haptic(120); } }
+        else { pauseDrive(since); return true; }
       }
     }
-    if (MT.paused) { MT.updateLive(); return; }
-    const c0 = MT.t?.free ? null : (MT.coords || MT.t?.g), near = MT.t?.free || along != null || !c0?.length || c0.reduce((m, q) => Math.min(m, AP.dist(q, last.ll)), Infinity) < 1500;
-    const prev = track[track.length - 1];
-    if (near && last.acc <= BAD_ACC && (!prev || AP.dist(prev, last.ll) > 4 || last.at - (prev[3] || 0) > 30000)) {
-      track.push([+last.ll[0].toFixed(6), +last.ll[1].toFixed(6), last.alt != null ? Math.round(last.alt) : null, last.at]);
-      drawTrack(); persist(track.length <= 2);
-    }
+    return put(q);
+  }
+  const put = (q) => {
+    const ok = R.add(track, [+q.ll[0].toFixed(6), +q.ll[1].toFixed(6), q.alt != null ? Math.round(q.alt) : null, q.at], q.acc, gapNext);
+    if (ok) gapNext = false;
+    return ok;
+  };
+  function pauseDrive(since) {
+    track = track.filter((p) => p[3] < since || p === track[0]);
+    MT.auto = 'drive'; MT.askDrive = 0; MT.pausedAt = since; driveSt = {}; win = [];
+    AP.haptic(200); drawTrack(); persist(true);
+  }
+  const endPause = (at) => { if (MT.pausedAt) MT.gapMs = (MT.gapMs || 0) + Math.max(0, at - MT.pausedAt); MT.pausedAt = 0; MT.auto = ''; MT.paused = false; win = []; persist(true); };
+  MT.setPause = (on) => {
+    if (!MT.active || MT.paused === on) return;
+    AP.haptic(12);
+    if (on) { MT.paused = true; if (!MT.auto) MT.pausedAt = Date.now(); MT.auto = ''; } else { endPause(Date.now()); gapNext = track.length > 0; }
+    persist(true); MT.updateLive(); if (AP.app.view === 'mytour' && !MT.recOpen) MT.render(AP.$('#view'));
+  };
+  // Aus «Bereit» wird «Aufnahme läuft»
+  function goLive(pts) {
+    MT.armed = false; armInfo = null; armSt = {}; win = [];
+    MT.startAt = pts?.length ? pts[0].at : Date.now(); MT.gapMs = 0; MT.pausedAt = 0; track = []; along = null; gapNext = false;
+    pts?.forEach(put);
+    AP.store.set('going', MT.t.key);
+    AP.haptic(200); AP.toast('Los geht es. Die Aufnahme läuft.', 4000);
+    wantFollow = true; lockScreen(); drawTrack(); persist(true); setTicks();
+    if (AP.app.view === 'mytour' && !MT.recOpen) MT.render(AP.$('#view'));
     MT.updateLive();
   }
+  MT.recordNow = () => { if (MT.armed) goLive(last && Date.now() - last.at < 60e3 && last.acc <= BAD_ACC ? [last] : null); };
+
+  let syncing = null, nativeAt = 0, syncAt = 0;
+  function syncNativePoints(force) {
+    const nt = MT.nativeTracker();
+    if (!nt || !MT.busy) return Promise.resolve();
+    if (syncing) return syncing;
+    if (!force && Date.now() - syncAt < 4000) return Promise.resolve();
+    syncAt = Date.now();
+    syncing = nt.getPoints().then((res) => {
+      let ch = false, l = null;
+      for (const p of res?.points || []) {
+        if (!Number.isFinite(p.lon) || !Number.isFinite(p.lat) || !p.t) continue;
+        nativeAt = Math.max(nativeAt, p.t); if (p.t <= fed) continue;
+        l = { ll: [p.lon, p.lat], acc: p.acc ?? 25, alt: Number.isFinite(p.alt) ? p.alt : null, at: p.t };
+        ch = feed(l) || ch;
+      }
+      if (l && (!last || l.at >= last.at)) last = l;
+      if (ch && MT.active) { drawTrack(); persist(true); }
+      if (l) MT.updateLive();
+    }).catch(() => {}).finally(() => { syncing = null; });
+    return syncing;
+  }
+  async function onFix(p) {
+    const q = { ll: [p.coords.longitude, p.coords.latitude], acc: p.coords.accuracy, alt: p.coords.altitude, at: Math.min(Date.now(), p.timestamp > 1e12 ? p.timestamp : Date.now()) };
+    if (last && q.at < last.at) q.at = Date.now();
+    last = q; gpsErr = '';
+    AP.map.setMe(last.ll);
+    if (AP.map.me) { AP.map.me.ll = last.ll; AP.map.me.acc = last.acc; AP.map.me.t = Date.now(); }
+    if (wantFollow && last.acc <= BAD_ACC && MT.t && MT.recOpen && !MT.armed) {
+      wantFollow = false;
+      if (AP.map.follow || AP.map.watch()) { AP.map.setFollow('follow'); AP.map.gl?.flyTo({ center: last.ll, zoom: Math.max(AP.map.gl.getZoom(), 15), padding: AP.map.padding(), duration: 1200 }); }
+    }
+    // In der Android-App zählen die Punkte des Dienstes: Er läuft auch bei gesperrtem Bildschirm. Der Browser springt nur ein, wenn von dort nichts kommt
+    if (MT.nativeTracker()) { await syncNativePoints(); if (!MT.busy) return; if (Date.now() - nativeAt < 45e3) { MT.updateLive(); return; } }
+    if (feed(q) && MT.active) { drawTrack(); persist(track.length <= 2); }
+    MT.updateLive();
+  }
+  const setTicks = () => {
+    clearInterval(tick); clearInterval(clockT);
+    tick = setInterval(() => { if (!document.hidden) MT.updateLive(); syncNativePoints(true); }, 15e3);
+    clockT = setInterval(() => { if (document.hidden || !MT.recOpen || !MT.active) return; const e = AP.$('#rvClock'); if (e) e.textContent = R.clock(MT.recMs()); }, 1000);
+  };
   MT.startFree = () => {
     const dt = new Date().toLocaleDateString('de-CH', { day: 'numeric', month: 'short' });
     MT.start({ key: 'free:' + Date.now().toString(36), name: `Wanderung ${dt}`, free: true, g: [], km: 0, up: 0, dn: 0, min: 0 });
   };
+  /* Start heisst zuerst «Bereit»: Die Aufnahme beginnt von allein, sobald jemand am Start der Tour losgeht.
+     resume = eine Aufnahme (oder das Warten) weiterführen, zum Beispiel nach dem Neuladen. */
   MT.start = (t, resume) => {
     if (!navigator.geolocation && !MT.nativeTracker()) return AP.toast('GPS nicht verfügbar');
+    if (MT.busy && !resume) { MT.openRec(); return; }
     MT.t = t;
-    MT.paused = false;
-    if (!resume) { track = []; along = null; MT.startAt = Date.now(); AP.store.set('going', t.key); }
-    if (!t.free) prep(t);
-    offWarned = false; lateWarned = false; turnWarned = false; gpsErr = ''; backTry = 0; wantFollow = !resume || AP.app.view === 'mytour';
-    clearInterval(tick); tick = setInterval(() => { if (!document.hidden && AP.app.view === 'mytour') MT.updateLive(); syncNativePoints(); }, 15e3);
+    if (!resume) { track = []; along = null; MT.startAt = 0; MT.gapMs = 0; MT.pausedAt = 0; MT.paused = false; MT.auto = ''; MT.askDrive = 0; noDrive = false; MT.armed = true; armSt = {}; armInfo = null; fed = 0; AP.store.set('going', t.key); }
+    MT.profTab = 'active';
+    if (!t.free) prep(t); else { cum = null; water = null; }
+    offWarned = false; lateWarned = false; turnWarned = false; offN = 0; gpsErr = ''; backTry = 0; win = []; wantFollow = true;
+    setTicks();
     const webWatch = () => navigator.geolocation.watchPosition(onFix, (e) => {
       if (e.code === 1) { gpsErr = 'denied'; MT.updateLive(); return; }
-      if (Date.now() - gpsMsg > 180000 && (!last || Date.now() - last.at > 60000)) { gpsMsg = Date.now(); AP.toast('Gerade kein GPS-Signal. Ich versuche es weiter.'); }
-    }, { enableHighAccuracy: true, maximumAge: 5000, timeout: 30000 });
+      if (Date.now() - gpsMsg > 180000 && (!last || Date.now() - last.at > 60000)) { gpsMsg = Date.now(); MT.updateLive(); }
+    }, { enableHighAccuracy: true, maximumAge: 2000, timeout: 30000 });
     const nt = MT.nativeTracker();
     const bg = MT.bgGeo();
     if (nt) {
       const w = (MT.watch = { nt: true, web: null });
-      nt.start({ title: `All in Alps · ${t.name || 'Tour'}`, subtitle: 'GPS-Aufzeichnung aktiv · Tippen zum Öffnen' }).catch(() => {});
+      nt.start({ title: MT.armed ? `Bereit: ${t.free ? 'Aufnahme' : t.name}` : `Aufnahme läuft: ${t.name || 'Tour'}`, subtitle: MT.armed ? 'Beginnt, sobald du losgehst' : 'Antippen öffnet die App' }).catch(() => {});
       w.web = webWatch();
     } else if (bg) {
       const w = (MT.watch = { bg: null });
-      bg.addWatcher({ backgroundTitle: 'All in Alps zeichnet deine Tour auf', backgroundMessage: 'Antippen öffnet die App. Beenden unter «Profil».', requestPermissions: true, stale: false, distanceFilter: 5 }, (loc, err) => {
+      bg.addWatcher({ backgroundTitle: 'All in Alps zeichnet deine Tour auf', backgroundMessage: 'Antippen öffnet die App. Beenden in der Aufnahme.', requestPermissions: true, stale: false, distanceFilter: 5 }, (loc, err) => {
         if (err) {
           if (err.code === 'NOT_AUTHORIZED') { gpsErr = 'denied'; MT.updateLive(); AP.toast('Standort nicht freigegeben: in den Einstellungen «Genauer Standort» erlauben', 9000, () => { try { bg.openSettings(); } catch {} }); }
           return;
         }
-        if (loc && MT.watch === w) onFix({ coords: { longitude: loc.longitude, latitude: loc.latitude, accuracy: loc.accuracy, altitude: loc.altitude } });
+        if (loc && MT.watch === w) onFix({ timestamp: loc.time, coords: { longitude: loc.longitude, latitude: loc.latitude, accuracy: loc.accuracy, altitude: loc.altitude } });
       }).then((id) => { if (MT.watch === w) w.bg = id; else bg.removeWatcher({ id }).catch(() => {}); })
         .catch(() => { if (MT.watch === w) MT.watch = webWatch(); });
       if (!AP.store.get('bgHint', false)) { AP.store.set('bgHint', true); setTimeout(() => AP.toast('Tipp: In den Android-Einstellungen bei All in Alps «Akku: nicht eingeschränkt» wählen, damit die Aufzeichnung nie stoppt.', 10000), 2500); }
@@ -1183,28 +1244,30 @@
     lockScreen();
     persist(true);
     drawTrack();
-    AP.toast(resume ? 'Aufzeichnung läuft weiter' : 'Gute Tour! Deine Spur wird aufgezeichnet.');
-    if (!resume) AP.app.go('mytour');
-    else if (AP.app.view === 'mytour') MT.render(AP.$('#view'));
+    MT.openRec();
+    // Der letzte bekannte Standort zeigt sofort, wie weit es noch ist
+    if (MT.armed && !last && AP.map.me && Date.now() - AP.map.me.t < 60e3) last = { ll: AP.map.me.ll, acc: AP.map.me.acc, alt: null, at: AP.map.me.t };
+    MT.updateLive();
   };
-  MT.stop = async (silent) => {
-    const was = MT.active;
-    if (was && MT.nativeTracker()) await syncNativePoints();
-    clearInterval(tick); tick = null; wantFollow = false; MT.paused = false;
-    if (was && AP.map.follow) AP.map.setFollow(null);
+  // discard = nicht speichern (auch, wenn noch gar nichts begonnen hat)
+  MT.stop = async (silent, discard) => {
+    const was = MT.active, wasArmed = MT.armed;
+    if (was && MT.nativeTracker()) await syncNativePoints(true);
+    clearInterval(tick); clearInterval(clockT); tick = clockT = null; wantFollow = false;
+    if (MT.busy && AP.map.follow) AP.map.setFollow(null);
     if (MT.watch != null && typeof MT.watch === 'object') {
       if (MT.watch.nt) MT.nativeTracker()?.stop().catch(() => {});
       if (MT.watch.web != null) navigator.geolocation.clearWatch(MT.watch.web);
       if (MT.watch.bg) MT.bgGeo()?.removeWatcher({ id: MT.watch.bg }).catch(() => {});
     }
     else if (MT.watch != null) navigator.geolocation.clearWatch(MT.watch);
-    MT.watch = null;
+    MT.watch = null; MT.armed = false; MT.paused = false; MT.auto = ''; MT.askDrive = 0; MT.pausedAt = 0; armInfo = null; last = null;
     releaseWake();
     AP.store.set('going', null);
     const few = was && track.length <= 1;
     let saved = null, kept = false;
-    if (few && !silent) AP.toast('Aufzeichnung beendet. Für eine Spur war es zu kurz.', 4500);
-    if (was && track.length > 1) {
+    if (few && !silent && !discard) AP.toast('Aufnahme beendet. Für eine Spur war es zu kurz.', 4500);
+    if (was && !discard && track.length > 1) {
       const doneRec = { key: MT.t?.key, name: MT.t?.name, start: MT.startAt, pts: track };
       kept = AP.store.set('trkDone', doneRec);
       saved = await LB.addTrack(doneRec);
@@ -1212,14 +1275,94 @@
       AP.summits?.verifyTrack?.(track);
       if (!saved) AP.toast(kept ? 'Das Logbuch ist voll. Antippen speichert die Spur als GPX-Datei.' : 'Speichern ging nicht. Antippen sichert die Spur als GPX-Datei.', 20000, () => MT.trackGpx(doneRec));
     }
-    updateNativeBanner('');
     // Die laufende Spur erst löschen, wenn sie woanders sicher liegt
-    if (!was || few || saved || kept) AP.store.set('trk', null);
-    track = []; along = null;
+    if (!was || few || saved || kept || discard) AP.store.set('trk', null);
+    track = []; along = null; water = null;
+    closeRec();
+    updateNativeBanner('');
     AP.map.setData('track', AP.map.fc([]));
     if (saved && !silent) { LB.year = null; AP.toast('Tour im Logbuch gespeichert'); }
-    if (AP.app.view === 'mytour') MT.render(AP.$('#view'));
+    if (wasArmed && !silent) AP.toast('Aufnahme abgebrochen');
+    if (AP.app.view === 'mytour') MT.render(AP.$('#view')); else if (was && !silent) AP.app.go('mytour');
   };
+  MT.askStop = () => {
+    if (MT.armed) return MT.stop();
+    const km = R.km(track);
+    AP.modal(`<h2 style="margin:0 0 6px">Aufnahme beenden?</h2><p class="muted" style="margin:0">${km.toFixed(1)} km in ${AP.fmtMin(Math.max(1, Math.round(MT.recMs() / 60e3)))}. Deine Spur kommt ins Logbuch, nur auf diesem Gerät.</p>
+      <button type="button" class="btn primary block" id="stSave" style="margin-top:14px">${AP.ic('check', 18)} Beenden und speichern</button>
+      <button type="button" class="btn block" data-close style="margin-top:8px">Weiter aufnehmen</button>
+      <button type="button" class="btn ghost block" id="stDrop" style="margin-top:8px">Nicht speichern</button>`, (c, close) => {
+      AP.$('#stSave', c).onclick = () => { close(); MT.stop(); };
+      const d = AP.$('#stDrop', c); d.onclick = () => { if (d._sure) { close(); MT.stop(false, true); return; } d._sure = 1; d.textContent = 'Wirklich verwerfen? Nochmals antippen'; d.classList.add('danger'); };
+    });
+  };
+
+  // ---------- Aufnahme-Ansicht: Karte, drei Zahlen, sonst nichts ----------
+  MT.openRec = () => {
+    if (!MT.busy || MT.recOpen) return;
+    MT.recOpen = true; document.body.classList.add('rec-on');
+    let v = AP.$('#recView');
+    if (!v) { v = document.createElement('section'); v.id = 'recView'; v.setAttribute('aria-label', 'Aufnahme'); document.body.appendChild(v); }
+    v.innerHTML = ''; v._k = '';
+    AP.layerPush(MT.minRec);
+    const c = routeOf(); AP.map.showTours?.([]); if (c?.length > 1) AP.map.showRoute(c, MT.t);
+    slimBar(); MT.updateLive(); setTimeout(() => { AP.map.gl?.resize?.(); if (MT.armed && c?.length > 1) AP.map.fit(last && AP.dist(last.ll, c[0]) < 8000 ? [last.ll, ...c.slice(0, 2)] : c, { maxZoom: 15.5 }); }, 60);
+  };
+  const closeRec = (fromPop) => { if (!MT.recOpen) return; MT.recOpen = false; document.body.classList.remove('rec-on'); AP.$('#recView')?.remove(); if (fromPop !== true) AP.layerDone(MT.minRec); setTimeout(() => AP.map.gl?.resize?.(), 60); };
+  MT.minRec = (fromPop) => { closeRec(fromPop); if (MT.busy) MT.updateLive(); };
+  // «Mehr»: die ausführliche Seite mit Rückfahrt, Umkehrzeit und Einstellungen
+  MT.moreRec = () => { MT.profTab = 'active'; closeRec(); const go = () => (AP.app.view === 'mytour' ? MT.render(AP.$('#view')) : AP.app.go('mytour')); if (!AP.whenSettled(go)) go(); if (!AP.wide()) AP.panel.set('half'); };
+
+  // x = { cls, clock, state, sub, vals: [[Zahl, Wort]], bar, note, alert: { l, ic, t, x, b: [Text, Funktion] }, main: [Text, Symbol, Funktion], stop }
+  function drawRec(x) {
+    const v = AP.$('#recView'); if (!v || !MT.recOpen) return;
+    const k = x.cls;
+    if (v._k !== k) {
+      v._k = k; v.className = k;
+      v.innerHTML = `<div class="rv-top">
+          <div class="rv-state" role="status"><i class="rv-dot"></i><span id="rvState"></span>${k === 'armed' ? '' : '<b class="num" id="rvClock"></b>'}</div>
+          <button type="button" class="rv-min" id="rvMin" aria-label="Aufnahme verkleinern, die App benutzen"><span class="rv-chev">${AP.ic('next', 24)}</span></button>
+          <div class="rv-alert" id="rvAlert" aria-live="assertive"></div>
+        </div>
+        <div class="rv-sheet"><div class="rv-sub" id="rvSub"></div><div class="rv-vals num" id="rvVals"></div><div id="rvBar"></div><p class="rv-note" id="rvNote"></p>
+          <div class="rv-btns"><button type="button" class="btn rv-main" id="rvMain"></button><button type="button" class="btn rv-stop" id="rvStop"></button></div>
+          <div class="rv-foot"><button type="button" class="rv-sos" id="rvSos">${AP.ic('sos', 18)} Notruf</button><button type="button" id="rvLoc" aria-label="Mein Standort">${AP.ic('locate', 18)} Standort</button><button type="button" id="rvRep" aria-label="Weg melden">${AP.ic('flag', 18)} Melden</button><button type="button" id="rvMore">${AP.ic('sliders', 18)} Mehr</button></div></div>`;
+      AP.$('#rvMin', v).onclick = () => { AP.haptic(6); MT.minRec(); };
+      AP.$('#rvSos', v).onclick = () => AP.sos.open();
+      AP.$('#rvLoc', v).onclick = () => { AP.haptic(6); if (!last) return AP.toast('Standort wird noch gesucht'); if (!AP.map.follow && AP.map.watch()) AP.map.setFollow('follow'); AP.map.gl?.flyTo({ center: last.ll, zoom: Math.max(AP.map.gl.getZoom(), 15.5), padding: AP.map.padding(), duration: 700 }); };
+      AP.$('#rvRep', v).onclick = () => { AP.haptic(6); AP.reports.openCreate(last?.ll); };
+      AP.$('#rvMore', v).onclick = () => { AP.haptic(6); MT.moreRec(); };
+    }
+    const put = (id, h) => { const e = AP.$('#' + id, v); if (e && e._h !== h) { e._h = h; e.innerHTML = h; } };
+    put('rvState', AP.esc(x.state)); if (AP.$('#rvClock', v)) AP.$('#rvClock', v).textContent = R.clock(MT.recMs());
+    put('rvSub', AP.esc(x.sub || '')); put('rvVals', (x.vals || []).map(([n, w]) => `<div><b>${n}</b><small>${w}</small></div>`).join(''));
+    put('rvBar', x.bar == null ? '' : `<div class="progress" role="progressbar" aria-label="Geschafft" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${x.bar}"><i style="width:${x.bar}%"></i></div>`);
+    put('rvNote', x.note || '');
+    const a = x.alert; put('rvAlert', a ? `<div class="notice ${a.l}">${AP.ic(a.ic)}<span><b>${a.t}</b>${a.x ? ' ' + a.x : ''}${(a.b || []).map(([l], i) => `<button type="button" class="btn sm" data-ra="${i}">${l}</button>`).join('')}</span></div>` : '');
+    AP.$$('[data-ra]', v).forEach((b) => (b.onclick = () => a?.b?.[+b.dataset.ra]?.[1]()));
+    put('rvMain', `${AP.ic(x.main[1], 20)} ${x.main[0]}`); AP.$('#rvMain', v).onclick = x.main[2]; AP.$('#rvMain', v).classList.toggle('primary', !!x.main[3]);
+    document.body.style.setProperty('--rv-h', `${Math.round(AP.$('.rv-sheet', v)?.offsetHeight || 260)}px`);
+    put('rvStop', x.stop || `${AP.ic('flag', 18)} Beenden`); AP.$('#rvStop', v).onclick = () => { AP.haptic(8); MT.askStop(); };
+  }
+  const denied = () => ({ l: 'danger', ic: 'gps', t: 'Der Standort ist nicht freigegeben.', x: `Erlaube ihn in den Einstellungen (${AP.isNative ? 'Android: Apps, All in Alps, Berechtigungen, Standort' : 'Schloss-Symbol neben der Adresse, Standort'}).`, b: [['Nochmals versuchen', () => MT.retryGps()]] });
+  const driveAlert = () => (MT.auto === 'drive' ? { l: 'warn', ic: 'pause', t: 'Du fährst gerade. Die Aufnahme ist angehalten.', x: 'Sie läuft weiter, sobald du wieder zu Fuss gehst.', b: [['Trotzdem aufnehmen', () => { noDrive = true; endPause(Date.now()); gapNext = true; MT.updateLive(); }]] }
+    : MT.askDrive ? { l: 'warn', ic: 'alert', t: 'Fährst du mit Auto, Bus oder Bahn?', x: 'Dann zählt diese Strecke nicht als Tour.', b: [['Ja, anhalten', () => { pauseDrive(MT.askDrive); MT.updateLive(); }], ['Nein', () => { MT.askDrive = 0; noDrive = true; persist(true); MT.updateLive(); }]] } : null);
+  function drawArmed() {
+    const t = MT.t, a = armInfo, c = routeOf(), far = !t.free && last && c?.length ? AP.dist(last.ll, c[0]) : 0, near = t.free ? !!last : a ? a.near : last && far <= R.START;
+    const place = AP.esc(t.ss?.name || ''), ok = near || t.free;
+    const txt = !last ? 'Bereit. Standort wird gesucht.' : ok ? 'Bereit. Geh einfach los.' : `Bereit. Noch ${R.m(far)} bis zum Start.`;
+    updateNativeBanner(gpsErr === 'denied' ? 'Standort nicht freigegeben' : !last ? 'Bereit, Standort wird gesucht' : ok ? 'Bereit, geh einfach los' : `Bereit, noch ${R.m(far)} bis zum Start`, gpsErr === 'denied' ? 'danger' : '');
+    drawRec({
+      cls: 'armed', state: 'Bereit', sub: t.free ? 'Freie Aufnahme' : t.name,
+      vals: !last ? [['–', 'Standort wird gesucht']] : ok ? [['Los', t.free ? 'Geh, wohin du willst' : 'Du bist beim Start']] : [[R.m(far).replace(' ', '\u00a0'), `bis zum Start${place ? ' ' + place : ''} (Luftlinie)`]],
+      note: `${ok && last ? 'Die Aufnahme beginnt von allein nach etwa 30 Metern zu Fuss.' : t.free ? 'Die Aufnahme beginnt von allein, sobald du zu Fuss losgehst.' : 'Die Aufnahme beginnt von allein, sobald du dort zu Fuss losgehst. Die Anreise zählt nicht.'}${MT.nativeTracker() || MT.bgGeo() ? '' : ' Lass die App dabei offen. Mit gesperrtem Bildschirm kann der Browser nicht aufnehmen.'}`,
+      alert: gpsErr === 'denied' ? denied() : last && last.acc > BAD_ACC ? { l: 'warn', ic: 'gps', t: 'GPS gerade ungenau.', x: 'Freie Sicht zum Himmel hilft.' } : null,
+      main: ok || !last ? ['Jetzt aufnehmen', 'play', () => { AP.haptic(12); MT.recordNow(); }, ok] : ['Weg zum Start', 'walk', () => window.open(`https://www.google.com/maps/dir/?api=1&destination=${c[0][1]},${c[0][0]}`, '_blank', 'noopener'), true],
+      stop: 'Abbrechen'
+    });
+    const v = AP.$('#rvNote'); if (v && !ok && last && !AP.$('#rvForce')) { const b = document.createElement('button'); b.type = 'button'; b.id = 'rvForce'; b.className = 'linkbtn'; b.textContent = 'Trotzdem jetzt aufnehmen'; b.onclick = () => { AP.haptic(12); MT.recordNow(); }; v.after(b); } else if (ok) AP.$('#rvForce')?.remove();
+    const box = AP.$('#mtLive'); if (box) box.innerHTML = `<p class="muted" style="margin:8px 0 0">${txt}</p>`;
+  }
   MT.trackGpx = (d) => AP.tour.download((d.name || 'Tour') + ' gelaufen', AP.tour.gpxXml((d.name || 'Tour') + ' (gelaufen)', d.pts.map((p) => [p[0], p[1]]), d.pts.map((p) => (p[2] == null ? NaN : p[2])), d.pts.map((p) => p[3])));
 
   // Punkt auf die Route legen. Gewählt wird die Stelle, die zum bisherigen Fortschritt passt
@@ -1292,65 +1435,65 @@
     const p = MT.get(), tr = p?.trip; if (!tr || !isToday(tr.date) || MT.mode() === 'auto' || new Date(tr.out.arr) < new Date()) return '';
     return `<div class="card mt-ready mt-back">${row('train', `${new Date(tr.out.dep) > new Date() ? 'Abfahrt' : 'Abgefahren'} ${AP.fmtTime(tr.out.dep)} ab ${AP.esc(tr.out.from || tr.home)}`, `an ${AP.fmtTime(tr.out.arr)} ${AP.esc(tr.out.to || '')} · ${direct(tr.out)}`)}</div>`;
   };
-  MT.retryGps = () => { const t = MT.t; if (!t || !MT.active) return; if (typeof MT.watch === 'number') navigator.geolocation.clearWatch(MT.watch); else if (MT.watch?.bg) MT.bgGeo()?.removeWatcher({ id: MT.watch.bg }).catch(() => {}); MT.watch = null; MT.start(t, true); };
+  MT.retryGps = () => { const t = MT.t; if (!t || !MT.busy) return; if (typeof MT.watch === 'number') navigator.geolocation.clearWatch(MT.watch); else { if (MT.watch?.web != null) navigator.geolocation.clearWatch(MT.watch.web); if (MT.watch?.bg) MT.bgGeo()?.removeWatcher({ id: MT.watch.bg }).catch(() => {}); } MT.watch = null; MT.start(t, true); };
   MT.updateLive = () => {
     const box = AP.$('#mtLive');
     const t = MT.t;
-    if (gpsErr === 'denied') {
-      if (box) {
-        box.innerHTML = `<div class="notice danger" role="alert" style="margin-top:10px">${AP.ic('gps')}<span><b>Der Standort ist nicht freigegeben.</b> Erlaube ihn in den Einstellungen (${AP.isNative ? 'Android: Apps, All in Alps, Berechtigungen, Standort' : 'Schloss-Symbol neben der Adresse, Standort'}). Ohne Standort kann ich deinen Weg nicht aufzeichnen.<br><button type="button" class="btn sm" id="mtGps" style="margin-top:8px">Nochmals versuchen</button></span></div>`;
-        AP.$('#mtGps', box).onclick = MT.retryGps;
-      }
-      return;
+    if (!MT.busy || !t) return;
+    if (MT.armed) return drawArmed();
+    const clock = Math.max(1, Math.round(MT.recMs() / 60e3)), state = MT.paused ? 'Pause' : MT.auto ? 'Angehalten' : 'Aufnahme läuft';
+    const main = MT.paused ? ['Weiter', 'play', () => MT.setPause(false), true] : ['Pause', 'pause', () => MT.setPause(true)];
+    const walkedKm = MT.trackKm(track), upNow = MT.trackClimb(track), cls = MT.paused || MT.auto ? 'paused' : 'runs', quiet = last && Date.now() - last.at > 90e3 && !MT.paused;
+    const common = gpsErr === 'denied' ? denied() : null, noGps = !last || quiet ? { l: 'warn', ic: 'gps', t: last ? `Seit ${Math.round((Date.now() - last.at) / 60e3) || 1} Min. kein GPS-Signal.` : 'Warte auf GPS-Signal.', x: 'Draussen mit freier Sicht zum Himmel geht es am besten. Die Aufnahme läuft weiter.' } : last.acc > BAD_ACC ? { l: 'warn', ic: 'gps', t: 'GPS gerade ungenau', x: `(etwa ${AP.fmtNum(Math.round(last.acc / 10) * 10)} m). Freie Sicht zum Himmel hilft.` } : null;
+    if (box && gpsErr === 'denied') {
+      box.innerHTML = `<div class="notice danger" role="alert" style="margin-top:10px">${AP.ic('gps')}<span><b>${common.t}</b> ${common.x}<br><button type="button" class="btn sm" id="mtGps" style="margin-top:8px">Nochmals versuchen</button></span></div>`;
+      AP.$('#mtGps', box).onclick = MT.retryGps;
     }
-    if (t?.free) {
-      const kmNow = MT.trackKm(track), upNow = MT.trackClimb(track), minNow = Math.max(1, Math.round((Date.now() - (MT.startAt || Date.now())) / 60e3));
-      updateNativeBanner(`${kmNow.toFixed(1)} km · ${AP.fmtMin(minNow)}${upNow ? ` · ↑ ${upNow} m` : ''}`);
-      if (!box) return;
+    if (t.free) {
+      updateNativeBanner(`${state}: ${walkedKm.toFixed(1)} km, ${AP.fmtMin(clock)}`, gpsErr === 'denied' ? 'danger' : '');
+      drawRec({ cls, state, sub: 'Freie Aufnahme', vals: [[walkedKm.toFixed(2), 'km'], [AP.fmtNum(upNow), 'm hinauf'], [last?.alt != null ? AP.fmtNum(Math.round(last.alt)) : '–', 'm Höhe (GPS)']], alert: common || driveAlert() || AP.reports?.alertFor?.(last?.ll) || noGps, main });
+      if (!box || gpsErr === 'denied') return;
       box.innerHTML = `<div class="stats num" style="grid-template-columns:repeat(4,1fr)">
-        <div class="stat"><b>${kmNow.toFixed(1)}</b><small>km</small></div>
-        <div class="stat"><b>${AP.fmtMin(minNow)}</b><small>Dauer</small></div>
+        <div class="stat"><b>${walkedKm.toFixed(1)}</b><small>km</small></div>
+        <div class="stat"><b>${AP.fmtMin(clock)}</b><small>Dauer</small></div>
         <div class="stat"><b>${AP.fmtNum(upNow)}</b><small>m hoch</small></div>
-        <div class="stat"><b>${last?.alt != null ? AP.fmtNum(Math.round(last.alt)) : '–'}</b><small>m Höhe</small></div>
-      </div><p class="muted" style="margin:6px 2px 0;font-size:12.5px">${track.length} GPS-Punkte aufgezeichnet${last?.acc ? ` · Genauigkeit ±${Math.round(last.acc)} m` : ''}</p>`;
+        <div class="stat"><b>${last?.alt != null ? AP.fmtNum(Math.round(last.alt)) : '–'}</b><small>m (GPS)</small></div>
+      </div>${last?.acc ? `<p class="muted" style="margin:6px 2px 0;font-size:12.5px">GPS auf etwa ${Math.round(last.acc)} m genau</p>` : ''}`;
       return;
     }
-    const c = MT.coords || t?.g;
+    const c = routeOf();
     if (cum && c && cum.length !== c.length && MT.t) prep(MT.t);
-    if (!last || !c || !cum) {
-      updateNativeBanner('GPS-Aufzeichnung aktiv · warte auf Signal');
-      if (box) box.innerHTML = `<div class="card muted" style="margin-top:10px">${AP.ic('gps', 18)} Warte auf GPS-Signal …${Date.now() - (MT.startAt || 0) > 25e3 ? ' Draussen mit freier Sicht zum Himmel geht es schneller.' : ''}</div>`;
+    if (!last || !(c?.length > 1) || !cum) {
+      updateNativeBanner(`${state}, warte auf GPS-Signal`);
+      drawRec({ cls, state, sub: t.name, vals: [[walkedKm.toFixed(1), 'km gelaufen']], alert: common || driveAlert() || AP.reports?.alertFor?.(last?.ll) || noGps, main });
+      if (box && gpsErr !== 'denied') box.innerHTML = `<div class="card muted" style="margin-top:10px">${AP.ic('gps', 18)} Warte auf GPS-Signal.</div>`;
       return;
     }
     const pr = MT.project(last.ll, c, cum, along);
     // nur weiterzählen, wenn man auf der Route ist (sonst bleibt der Fortschritt stehen)
-    if (pr.d <= 80) along = pr.along;
+    if (pr.d <= 80 && last.acc <= BAD_ACC && !MT.auto) along = pr.along;
     const total = cum[cum.length - 1] || 1, done = along ?? 0, left = Math.max(0, total - done);
-    const walkedKm = MT.trackKm(track), elapsedMin = Math.max(1, Math.round((Date.now() - (MT.startAt || Date.now())) / 60e3));
     const lc = leftClimb(done);
     // Gesamt und Rest aus derselben Höhenquelle rechnen, sonst passen die Verhältnisse nicht
     const lc0 = lc ? leftClimb(0) : null;
     const lkmTotal = lc0 ? total / 1000 + lc0.up / 100 + lc0.dn / 150 : t.km + t.up / 100 + t.dn / 150;
     const lkmLeft = left / 1000 + (lc ? lc.up / 100 + lc.dn / 150 : ((t.up / 100 + t.dn / 150) * left) / total);
     const minLeft = Math.min(AP.data.time(t), lkmTotal > 0 ? (lkmLeft / lkmTotal) * AP.data.time(t) : (left / total) * AP.data.time(t));
-    // Live Letzter-Bus-Warner direkt in Statusleiste & Android-Benachrichtigung (auch bei geschlossener App)
-    const planNow = MT.get(), trNow = planNow?.trip;
-    let busTxt = '', busLvl = '';
-    if (trNow && isToday(trNow.date) && MT.mode() !== 'auto' && trNow.last?.dep) {
-      const lastDepMs = new Date(trNow.last.dep).getTime();
-      const estAtStopMs = Date.now() + (minLeft * 1.2 + (trNow.wOut || 0)) * 60e3;
-      const bufMin = Math.round((lastDepMs - estAtStopMs) / 60e3);
-      if (bufMin < 0) { busTxt = ` · KNAPP! Letzter ÖV ${AP.fmtTime(trNow.last.dep)}`; busLvl = 'danger'; }
-      else if (bufMin <= 45) { busTxt = ` · Letzter ÖV ${AP.fmtTime(trNow.last.dep)} (${bufMin} Min. Puffer)`; busLvl = 'warn'; }
-      else { busTxt = ` · Letzter ÖV ${AP.fmtTime(trNow.last.dep)}`; }
-    }
-    updateNativeBanner(`${walkedKm.toFixed(1)} km · ${AP.fmtMin(elapsedMin)} · noch ${(left / 1000).toFixed(1)} km${busTxt}`, busLvl);
-    if (!box) return;
     const rough = last.acc > BAD_ACC;
-    // Noch nicht am Start (zu Hause, im Zug, vom Parkplatz her): kein Alarm, sondern der Weg zum Start
+    // Noch nicht am Start (von Hand früher begonnen): kein Alarm, sondern der Weg zum Start
     const before = along == null && pr.d > 80;
-    const off = pr.d > 80 && !before && !rough;
+    // Zwei Messungen hintereinander, damit ein einzelner Ausreisser keinen Alarm auslöst
+    const offNow = pr.d > 80 + Math.max(0, last.acc - 20) && !before && !rough && !MT.auto; if (offNow) { if (MT._offAt !== last.at) { offN++; MT._offAt = last.at; } } else offN = 0;
+    const off = offNow && (offN >= 2 || offWarned);
     const toStart = before ? AP.dist(last.ll, c[0]) : 0;
+    const finished = done / total >= 0.98;
+    // Letzte Fahrt: auch in der Statusleiste, wenn die App zu ist
+    const planNow = MT.get(), trNow = planNow?.trip;
+    let bus = null;
+    if (!finished && trNow && isToday(trNow.date) && MT.mode() !== 'auto' && trNow.last?.dep) {
+      const buf = Math.round((new Date(trNow.last.dep) - Date.now()) / 60e3 - minLeft * 1.2 - (trNow.wOut || 0)), at = AP.fmtTime(trNow.last.dep);
+      bus = buf < 0 ? { l: 'danger', t: `Die letzte Fahrt um ${at} reicht wohl nicht.`, s: `Letzte Fahrt ${at} ist zu knapp` } : buf <= 45 ? { l: 'warn', t: `Letzte Fahrt um ${at}.`, x: `Du hast nur etwa ${AP.fmtMin(Math.max(5, Math.round(buf / 5) * 5))} Reserve.`, s: `Letzte Fahrt ${at}, wenig Reserve` } : null;
+    }
     // Ankunftszeit und Dunkelheit
     // Vor dem Start kommt der Weg dorthin dazu (Luftlinie, zu Fuss gerechnet), aber nur in der Nähe
     // Weit weg vom Start gilt der Tagesplan: die Fahrt dauert länger als die Luftlinie
@@ -1358,20 +1501,41 @@
     // Mit Pausen gerechnet, gleich wie im Tagesplan
     const eta = new Date(Math.max(Date.now() + (minLeft * 1.2 + (before && !far ? toStart / 60 : 0)) * 60e3, +pe || 0)), dark = AP.discover.sunsetHour(eta), etaH = eta.getHours() + eta.getMinutes() / 60;
     const late = done / total < 0.98 && (etaH > dark || eta.toDateString() !== new Date().toDateString());
-    const h = !before && pr.d <= 80 ? eleAt(done) : null, finished = done / total >= 0.98;
+    const h = !before && pr.d <= 80 ? eleAt(done) : null;
     // Umkehren: nur bei Touren, die wieder zum Start führen, und solange man noch nicht oben war
     const sh = AP.dayplan.topShare(t), lastB = MT.get()?.trip, l0 = lastB && isToday(lastB.date) && MT.mode() !== 'auto' && lastB.last ? new Date(lastB.last.dep).getTime() - ((lastB.wOut || 0) + 10) * 6e4 : Infinity;
     const minUp = sh ? minLeft - AP.data.time(t) * (1 - sh) : 0, turnAt = sh && AP.tour.endsAtStart(t) && minUp > 2 ? new Date(Math.min(AP.dayplan.sun(new Date()).set - 30 * 6e4, l0) - AP.dayplan.walk(t) * (1 - sh) * 6e4) : null;
     const topEta = turnAt && new Date(Date.now() + minUp * 1.2 * 6e4), turn = turnAt && !before && !off ? (Date.now() > +turnAt ? 'now' : topEta > turnAt ? 'soon' : 'ok') : '';
     if (turn === 'now' && !turnWarned) { turnWarned = true; AP.haptic(200); }
     if (off && !offWarned) { offWarned = true; AP.haptic(200); }
-    if (!off) offWarned = false;
-    const near = off ? AP.data.along(c, pr.along / total, cum) : null;
+    if (!offNow) offWarned = false;
+    const near = off ? AP.data.along(c, pr.along / total, cum) : null, offM = AP.fmtNum(Math.round(pr.d / 10) * 10);
+    const showWay = () => { AP.haptic(6); AP.map.setFollow(null); if (!MT.recOpen && !AP.wide()) AP.panel.set('half'); setTimeout(() => AP.map.fit([last.ll, near, ...track.slice(-20).map((p) => [p[0], p[1]])], { maxZoom: 16 }), 60); };
+    const banner = off ? `Abseits der Route, ${offM} m` : MT.paused || MT.auto ? `${state}: ${walkedKm.toFixed(1)} km` : finished ? 'Ziel erreicht' : bus?.l === 'danger' ? bus.s : `${before ? `${walkedKm.toFixed(1)} km gelaufen` : `Noch ${(left / 1000).toFixed(1)} km`}, ${AP.fmtMin(clock)} unterwegs${bus ? '. ' + bus.s : ''}`;
+    updateNativeBanner(banner, off || bus?.l === 'danger' || gpsErr === 'denied' ? 'danger' : bus ? 'warn' : '');
+    // Auf dem Aufnahme-Bildschirm steht immer nur die wichtigste Meldung
+    const alert = common || (finished ? { l: 'ok', ic: 'flag', t: 'Ziel erreicht. Gut gemacht!', b: [['Tour beenden', () => MT.stop()]] } : null) || driveAlert()
+      || (off ? { l: 'danger', ic: 'alert', t: 'Abseits der Route.', x: `Der Weg liegt etwa ${offM} m ${side(last.ll, near)} von dir. Geh am besten auf deiner Spur zurück.`, b: [['Auf der Karte zeigen', showWay]] } : null)
+      || (turn === 'now' ? { l: 'danger', ic: 'alert', t: 'Jetzt umkehren.', x: `Bis ganz nach oben brauchst du noch etwa ${AP.fmtMin(minUp)}. Danach reicht die Zeit nicht mehr.` } : null)
+      || AP.reports?.alertFor?.(last?.ll)
+      || (bus?.l === 'danger' ? { l: 'danger', ic: 'train', t: bus.t, x: 'Kürze ab oder kehr um.' } : null) || noGps
+      || (before ? { l: 'info', ic: 'flag', t: `Noch ${R.m(toStart)} bis zum Start (Luftlinie).` } : null)
+      || (late ? { l: 'warn', ic: 'clock', t: `Du kommst etwa um ${AP.fmtTime(eta)} an, dann ist es dunkel.`, x: 'Stirnlampe bereithalten oder abkürzen.' } : null)
+      || (turn === 'soon' ? { l: 'warn', ic: 'clock', t: `Kehr spätestens um ${AP.fmtTime(turnAt)} um.`, x: 'Auch wenn du noch nicht oben bist.' } : null)
+      || (bus ? { l: 'warn', ic: 'train', t: bus.t, x: bus.x } : null);
+    const wn = !before && !finished && AP.water.next(water, done), pct = Math.round((done / total) * 100);
+    drawRec({
+      cls, state, sub: t.name, alert, main, bar: before ? null : pct,
+      vals: before ? [[walkedKm.toFixed(1), 'km gelaufen'], [AP.fmtKm(total / 1000), 'Route'], [AP.fmtMin(minLeft), 'Gehzeit']]
+        : [[(left / 1000).toFixed(1), 'km bis Ziel'], [AP.fmtMin(minLeft), 'noch etwa'], lc ? [AP.fmtNum(Math.round(lc.up / 10) * 10), 'm hinauf'] : [h != null ? AP.fmtNum(Math.round(h)) : last.alt != null ? AP.fmtNum(Math.round(last.alt)) : '–', h != null ? 'm Höhe' : 'm Höhe (GPS)']],
+      note: before || finished ? '' : [`Ankunft etwa ${AP.fmtTime(eta)}`, wn && `${wn.k === 'h' ? AP.esc(wn.name || 'Hütte') : wn.k === 'd' ? 'Trinkwasser' : 'Brunnen (nicht bestätigt)'} in ${R.m(wn.at - done)}`].filter(Boolean).join('. ') + '.'
+    });
+    if (!box || gpsErr === 'denied') return;
     const html = `
       ${finished ? `<div class="card mt-fin"><div class="notice ok">${AP.ic('flag')}<span><b>Ziel erreicht.</b> Gut gemacht!</span></div><button type="button" class="btn primary block" id="mtFin">${AP.ic('check', 18)} Tour beenden</button></div>` : ''}
-      ${off ? `<div class="notice danger off-route" role="alert" style="margin-top:10px">${AP.ic('alert')}<span><b>Abseits der Route</b><br>Der Weg liegt etwa ${AP.fmtNum(Math.round(pr.d / 10) * 10)} m ${side(last.ll, near)} von dir. Geh am besten auf deiner Spur zurück, nicht quer durchs Gelände.<button type="button" class="btn sm" id="mtWay">${AP.ic('map', 16)} Weg auf der Karte zeigen</button></span></div>` : ''}
+      ${off ? `<div class="notice danger off-route" role="alert" style="margin-top:10px">${AP.ic('alert')}<span><b>Abseits der Route</b><br>Der Weg liegt etwa ${offM} m ${side(last.ll, near)} von dir. Geh am besten auf deiner Spur zurück, nicht quer durchs Gelände.<button type="button" class="btn sm" id="mtWay">${AP.ic('map', 16)} Weg auf der Karte zeigen</button></span></div>` : ''}
       ${rough ? `<div class="notice warn" style="margin-top:10px">${AP.ic('gps')}<span><b>GPS gerade ungenau</b> (etwa ${AP.fmtNum(Math.round(last.acc / 10) * 10)} m). Freie Sicht zum Himmel hilft.</span></div>` : ''}
-      ${before ? `<div class="notice info" style="margin-top:10px">${AP.ic('flag')}<span><b>Noch ${toStart >= 1000 ? (toStart / 1000).toFixed(toStart < 10000 ? 1 : 0) + ' km' : AP.fmtNum(Math.round(toStart / 10) * 10) + ' m'} Luftlinie bis zum Start.</b> Sobald du auf der Route bist, zähle ich mit. <a href="https://www.google.com/maps/dir/?api=1&destination=${c[0][1]},${c[0][0]}" target="_blank" rel="noopener">Weg zum Start</a></span></div>` : ''}
+      ${before ? `<div class="notice info" style="margin-top:10px">${AP.ic('flag')}<span><b>Noch ${R.m(toStart)} Luftlinie bis zum Start.</b> Sobald du auf der Route bist, zähle ich mit. <a href="https://www.google.com/maps/dir/?api=1&destination=${c[0][1]},${c[0][0]}" target="_blank" rel="noopener">Weg zum Start</a></span></div>` : ''}
       ${turn === 'now' ? `<div class="notice danger" role="alert" style="margin-top:10px">${AP.ic('alert')}<span><b>Jetzt umkehren.</b> Um ${AP.fmtTime(turnAt)} war die letzte gute Zeit dafür. Bis ganz nach oben brauchst du noch etwa ${AP.fmtMin(minUp)}.</span></div>` : turn === 'soon' ? `<div class="notice warn" style="margin-top:10px">${AP.ic('clock')}<span><b>Es wird knapp bis oben.</b> Kehr spätestens um ${AP.fmtTime(turnAt)} um, auch wenn du noch nicht oben bist.</span></div>` : ''}
       ${late && !turn.match(/now|soon/) ? `<div class="notice warn" style="margin-top:10px">${AP.ic('clock')}<span><b>Du ${before ? 'kämst' : 'kommst'} ${before ? 'frühestens' : 'etwa'} um ${AP.fmtTime(eta)} an, dann ist es dunkel.</b> ${before ? 'Besser an einem anderen Tag früher starten.' : 'Stirnlampe bereithalten oder abkürzen.'}</span></div>` : ''}
       ${(far && outLive()) || backLive(finished ? new Date() : eta, finished)}
@@ -1381,14 +1545,15 @@
         ${lc ? `<div class="stat"><b>${AP.fmtNum(lc.up)}</b><small>m Aufstieg</small></div>` : ''}
         <div class="stat"><b>${h != null ? AP.fmtNum(h) : last.alt ? AP.fmtNum(last.alt) : '–'}</b><small>${h != null ? 'm Höhe' : 'm (GPS)'}</small></div>
       </div>
-      <div class="progress" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${Math.round((done / total) * 100)}"><i style="width:${Math.round((done / total) * 100)}%"></i></div>
-      <p class="muted" style="margin:6px 2px 0;font-size:13px">${Math.round((done / total) * 100)} % geschafft${before || finished ? '' : ` · Ankunft mit Pausen ca. ${AP.fmtTime(eta)}${turn === 'ok' ? ` · umkehren bis ${AP.fmtTime(turnAt)}` : ''}`}${Date.now() - last.at > 180e3 ? ` · Standort von ${AP.fmtTime(last.at)}` : ''}</p>`}`;
+      <div class="progress" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${pct}"><i style="width:${pct}%"></i></div>
+      <p class="muted" style="margin:6px 2px 0;font-size:13px">${pct} % geschafft, ${walkedKm.toFixed(1)} km gelaufen${before || finished ? '' : ` · Ankunft mit Pausen ca. ${AP.fmtTime(eta)}${turn === 'ok' ? ` · umkehren bis ${AP.fmtTime(turnAt)}` : ''}`}${Date.now() - last.at > 180e3 ? ` · Standort von ${AP.fmtTime(last.at)}` : ''}</p>
+      ${water?.length ? `<div class="label" style="margin-top:12px">Wasser und Hütten vor dir</div>${water.filter((p) => p.at > done + 40).slice(0, 4).map((p) => `<p class="mt-wa"><b class="num">${R.m(p.at - done)}</b> ${AP.esc(p.name || AP.water.KIND[p.k].n)}${p.name ? ` <small>${AP.water.KIND[p.k].n}</small>` : ''}</p>`).join('') || '<p class="muted" style="margin:0 2px;font-size:13px">Bis zum Ziel ist nichts mehr eingetragen.</p>'}` : ''}`}`;
     // Am Ziel genügt der Knopf «Tour beenden»
     const stop = AP.$('#mtGo')?.closest('.sticky-cta'); if (stop) stop.hidden = finished;
     // nur neu zeichnen, wenn sich etwas ändert: sonst geht ein Tipp genau beim GPS-Takt verloren
     if (box._html !== html || !box.firstElementChild) { box._html = html; box.innerHTML = html; }
     const fin = AP.$('#mtFin', box); if (fin) fin.onclick = () => MT.stop();
-    const way = AP.$('#mtWay', box); if (way) way.onclick = () => { AP.haptic(6); AP.map.setFollow(null); if (!AP.wide()) AP.panel.set('half'); setTimeout(() => AP.map.fit([last.ll, near, ...track.slice(-20).map((p) => [p[0], p[1]])], { maxZoom: 16 }), 60); };
+    const way = AP.$('#mtWay', box); if (way) way.onclick = showWay;
   };
   // In welcher Richtung liegt b von a aus?
   const side = (a, b) => ['nördlich', 'nordöstlich', 'östlich', 'südöstlich', 'südlich', 'südwestlich', 'westlich', 'nordwestlich'][Math.round((Math.atan2((b[0] - a[0]) * Math.cos((a[1] * Math.PI) / 180), b[1] - a[1]) * 4) / Math.PI + 8) % 8];
@@ -1397,13 +1562,17 @@
   MT.resume = async () => {
     const key = AP.store.get('going', null), saved = AP.store.get('trk', null);
     if (!key || !saved) return;
-    const t = await MT.getTour(key);
+    const t = saved.free || /^free:/.test(key) ? { key, name: saved.name || 'Freie Aufnahme', free: true, g: [], km: 0, up: 0, dn: 0, min: 0 } : await MT.getTour(key);
     // Tour gerade nicht ladbar (z. B. offline nach Update): Aufzeichnung NICHT verwerfen, später nochmals versuchen
     if (!t) { setTimeout(MT.resume, 20000); return; }
     track = Array.isArray(saved.pts) ? saved.pts : [];
     along = Number.isFinite(saved.along) ? saved.along : null;
     MT.startAt = saved.start || Date.now();
-    MT.coords = await AP.tour.geometry(t).catch(() => t.g);
+    MT.armed = !!saved.armed; MT.paused = !!saved.paused; MT.auto = saved.auto || ''; MT.pausedAt = saved.pausedAt || 0; MT.gapMs = saved.gapMs || 0; noDrive = !!saved.noDrive; armSt = {}; driveSt = {};
+    fed = track.length ? track[track.length - 1][3] || 0 : 0;
+    // Wer vor mehr als 18 Stunden «Bereit» war und nie losging: nicht ewig weiter suchen
+    if (MT.armed && Date.now() - (saved.at || 0) > 18 * 36e5) { MT.armed = false; AP.store.set('going', null); AP.store.set('trk', null); return; }
+    MT.coords = t.free ? null : await AP.tour.geometry(t).catch(() => t.g);
     MT.start(t, true);
   };
   if (document.readyState === 'complete') setTimeout(MT.resume, 1500); else window.addEventListener('load', () => setTimeout(MT.resume, 1500));

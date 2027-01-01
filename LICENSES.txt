@@ -44,5 +44,6 @@ Eigene kompakte SVG-Pfade im minimalistischen 24x24-Linien-Stil (angelehnt an Fe
 - Lawinenbulletin: WSL-Institut für Schnee- und Lawinenforschung SLF (CC BY 4.0)
 - Fahrplan: transport.opendata.ch
 - Routing: BRouter.de & OSRM / OpenStreetMap (ODbL), Overpass API
+- Brunnen und Quellen (data/wasser.json): © OpenStreetMap-Mitwirkende (ODbL), Auszug über Overture Maps, Stand 16.12.2026
 - Bilder & Wissen: Wikipedia (CC BY-SA), Wikimedia Commons (freie Lizenzen, Urheber am Bild), Wikidata (CC0), Panoramax (CC BY-SA)
 - Webcams: Roundshot

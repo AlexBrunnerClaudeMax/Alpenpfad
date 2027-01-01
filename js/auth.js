@@ -21,6 +21,7 @@
       key: String(c.key || DEFAULT_KEY || '').trim()
     };
   };
+  A.config = cfg;
   A.configured = () => { const c = cfg(); return !!(c.url && c.key); };
 
   const loadSess = () => AP.store.get(SESS_KEY, null);

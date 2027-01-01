@@ -655,6 +655,8 @@
     // 3D-Terrain ohne ruckartiges Ein-/Ausschalten beim Zoomen (verhindert Flackern!)
     const syncTerrainZoom = () => {};
     map.on('zoomend', syncTerrainZoom);
+    // MapLibre 4.7 lässt nach jeder Kamerafahrt die Höhe des Blickpunkts eingefroren, oft auf 0 m: dann schaut die Karte unter den Berg, also am Ort vorbei
+    map.on('moveend', () => { if (map.terrain && map._elevationFreeze && !map.isMoving()) { map._elevationFreeze = false; map.triggerRepaint(); } });
     // 3D: Kamera hält bei jedem Bild weich Abstand zum Gelände (statt nachträglich zu springen) -> nie mehr durch Berge
     if (!M.noGL) map.transformCameraUpdate = (tr) => {
       const t = map.terrain;
@@ -704,6 +706,7 @@
     });
     // Antippen: immer passende Infos
     map.on('click', (e) => {
+      if (AP.reports?.pickTap?.([e.lngLat.lng, e.lngLat.lat])) return; // gerade wird eine Stelle für eine Wegmeldung gewählt
       if (AP.offline?._closeFrame) return; // gerade wird ein Offline-Ausschnitt gewählt
       if (AP.app.view === 'radar') return AP.emit('radar:tap', [e.lngLat.lng, e.lngLat.lat]);
       if (AP.street?.on) return AP.street.at([e.lngLat.lng, e.lngLat.lat], e.point);
@@ -745,7 +748,7 @@
     });
     // Lange drücken: Ort mit Höhe und Koordinaten (wie swisstopo)
     let lp = null;
-    const lpOpen = (pt) => { if (AP.plan?.active) return; const ll = map.unproject(pt); M.pin([ll.lng, ll.lat]); AP.app.go('place', { ll: [ll.lng, ll.lat], pin: true }); };
+    const lpOpen = (pt) => { if (AP.plan?.active || document.body.classList.contains('rep-pick')) return; const ll = map.unproject(pt); M.pin([ll.lng, ll.lat]); AP.app.go('place', { ll: [ll.lng, ll.lat], pin: true }); };
     map.on('touchstart', (e) => {
       clearTimeout(lp?.t); if (e.originalEvent.touches.length !== 1) { lp = null; return; }
       const pt = e.point; lp = { pt, t: setTimeout(() => { lp = null; navigator.vibrate?.(15); lpOpen(pt); }, 550) };
@@ -1295,6 +1298,12 @@
     const r = AP.$('#panel')?.getBoundingClientRect();
     const sb = AP.$('#searchBar')?.getBoundingClientRect();
     const drawTb = AP.$('#drawToolbar:not(.hidden)')?.getBoundingClientRect();
+    // Während der Aufnahme: zwischen dem Kopf und dem Blatt mit den Zahlen
+    const rv = document.body.classList.contains('rec-on') && AP.$('#recView .rv-sheet')?.getBoundingClientRect();
+    if (rv) {
+      const top = AP.$('#recView .rv-top').getBoundingClientRect(), side = AP.wide();
+      return { top: Math.round((side ? 60 : top.bottom + 24) + extra), bottom: Math.round((side ? 60 : h - rv.top + 24) + extra), left: Math.round((side ? rv.right + 40 : 40) + extra), right: Math.round(40 + extra) };
+    }
     const topBase = Math.max(sb?.bottom || 64, drawTb?.bottom || 0);
     if (AP.wide()) {
       const low = h <= 520;
@@ -1492,7 +1501,7 @@
         ${ck('summerTrails', ov.summerTrails === true, '<i class="ln" style="background:linear-gradient(90deg,#EE8A12 0 42%,#E0362C 42% 76%,#2563EB 76% 100%)"></i>', 'Wanderwege (durchgezogen = schneefrei)')}
         ${ck('oev', ov.oev !== false, '<i class="ln" style="background:#C8102E"></i>', 'ÖV-Haltestellen')}
         ${ck('ski', ov.ski === true, '<i class="ln" style="background:#2563EB"></i>', 'Skigebiete')}
-        ${ck('reports', !!AP.reports?.on, '<i class="ln" style="background:#EA580C"></i>', 'Weg-Meldungen (Community)')}
+        ${ck('reports', !!AP.reports?.on, '<i class="ln" style="background:#EA580C"></i>', 'Wegmeldungen')}
       </div>${ov.summerTrails === true ? '<div class="leg-row" style="margin-top:5px"><span><i class="ln" style="background:#EE8A12"></i><i class="ln" style="background:#E0362C;margin-left:2px"></i>Schneefrei</span><span><i class="ln dash" style="--lc:#E0362C"></i><i class="ln dash" style="--lc:#2563EB;margin-left:2px"></i>Mit Schnee</span></div><small style="display:block;margin-top:3px">Durchgezogen = schneefrei · Rot/Blau gestrichelt = mit Schnee bedeckt</small>' : ''}</div>`;
     } else {
       h += `<div class="leg-box"><b>Wege · antippen zum Ein-/Ausschalten</b><div class="leg-col">
@@ -1501,7 +1510,7 @@
         ${ck('hikeT4', ov.trails && ov.hikeT4 !== false, '<i class="ln dot" style="--lc:#2563EB"></i>', 'Alpinwanderweg T4–T6 (Blau gepunktet)')}
         ${ck('oev', ov.oev !== false, '<i class="ln" style="background:#C8102E"></i>', 'ÖV-Haltestellen')}
         ${ck('water', !!AP.water?.on, '<i class="ln" style="background:#0284C7"></i>', 'Trinkwasser &amp; Brunnen')}
-        ${ck('reports', !!AP.reports?.on, '<i class="ln" style="background:#EA580C"></i>', 'Weg-Meldungen (Community)')}
+        ${ck('reports', !!AP.reports?.on, '<i class="ln" style="background:#EA580C"></i>', 'Wegmeldungen')}
       </div></div>`;
     }
     if (AP.avalanche?.mapOn) h += AP.avalanche.legendHtml();
