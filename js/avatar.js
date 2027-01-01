@@ -112,7 +112,7 @@
   // Ruckelt es beim Drehen, wird etwas gröber gezeichnet
   let slow = false, tard = 0, lastT = 0;
   function paint(now) {
-    if (!st || !view) return; st.raf = 0; if (now && lastT && now - lastT < 400 && now - lastT > 55) { if (++tard > 7) slow = true; } else tard = Math.max(0, tard - 1); lastT = now || 0; const b = st.box; if (!b.isConnected) { st = null; return; }
+    if (!st) return; st.raf = 0; if (!view) return; if (now && lastT && now - lastT < 400 && now - lastT > 55) { if (++tard > 7) slow = true; } else tard = Math.max(0, tard - 1); lastT = now || 0; const b = st.box; if (!b.isConnected) { st = null; return; }
     const w = b.clientWidth, h = b.clientHeight; if (!w || !h) return; const c = st.cam, t = st.to; let go = false;
     for (const k of ['y', 'h', 'w']) { const d = (t[k] || 0) - (c[k] || 0); c[k] = Math.abs(d) < 0.004 || still() ? t[k] : c[k] + d * 0.22; if (c[k] !== t[k]) go = true; }
     if (st.turn != null) { const d = st.turn - st.yaw; st.yaw = Math.abs(d) < 0.01 || still() ? st.turn : st.yaw + d * 0.16; if (st.yaw === st.turn) st.turn = null; else go = true; }
