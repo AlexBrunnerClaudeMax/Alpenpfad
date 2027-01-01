@@ -38,41 +38,6 @@ async function base(z, x, y) {
   const sub = w / k;
   return { e, w, sub, ox0: (x - bx * k) * sub, oy0: (y - by * k) * sub, zz };
 }
-async function fog(z, x, y, top, S, light = false) {
-  const { e, w, sub, ox0, oy0 } = await base(z, x, y);
-  const img = new ImageData(S, S), D = img.data;
-  const size = 40075016.7 / 2 ** z, pxM = size / S;
-  // feines Muster nur, wenn ein Pixel klein genug ist (sonst entsteht ein grobes Punktmuster)
-  const na = smooth(900, 150, pxM), nb = smooth(300, 60, pxM);
-  const lats = new Float32Array(S); for (let py = 0; py < S; py++) lats[py] = tLat(y + (py + 0.5) / S, z);
-  for (let py = 0; py < S; py++) {
-    const lat = lats[py], fy = Math.min(w - 1.001, Math.max(0, oy0 + ((py + 0.5) / S) * sub - 0.5)), sy = Math.floor(fy), ty = fy - sy, sy1 = Math.min(w - 1, sy + 1);
-    for (let px = 0; px < S; px++) {
-      const lon = tLon(x + (px + 0.5) / S, z);
-      const rw = regionW(lat, lon);
-      if (rw <= 0) continue;
-      // Höhe weich (bilinear) statt blockig aus der Höhenkachel
-      const fx = Math.min(w - 1.001, Math.max(0, ox0 + ((px + 0.5) / S) * sub - 0.5)), sx = Math.floor(fx), tx = fx - sx, sx1 = Math.min(w - 1, sx + 1);
-      const h = (e[sy * w + sx] * (1 - tx) + e[sy * w + sx1] * tx) * (1 - ty) + (e[sy1 * w + sx] * (1 - tx) + e[sy1 * w + sx1] * tx) * ty;
-      const wx = (x + px / S) * size, wy = (y + py / S) * size;
-      const n = 0.5 + na * 0.25 * Math.sin(wx * 0.00071 + wy * 0.00043) * Math.cos(wy * 0.00057 - wx * 0.00019) + nb * 0.12 * Math.sin(wx * 0.0021 - wy * 0.0016 + 1.3);
-      const edge = top + (n - 0.5) * 80;
-      const a = smooth(edge + 35, edge - 130, h) * rw;
-      if (a <= 0.01) continue;
-      const o = (py * S + px) * 4, depth = Math.min(1, Math.max(0, (edge - h) / 320));
-      // Nach realer Nebeldicke: am Rand leicht durchscheinend, im tiefen Nebelmeer komplett blickdicht (255)!
-      const thick = depth > 0.45 ? 255 : Math.round(165 + depth * 200);
-      if (light) {
-        const r0 = 154 - depth * 36 + (n - 0.5) * 10;
-        D[o] = r0; D[o + 1] = r0 + 16; D[o + 2] = r0 + 38; D[o + 3] = Math.min(255, Math.round(a * thick * 0.92));
-      } else {
-        const c = 248 - depth * 18 + (n - 0.5) * 10;
-        D[o] = c; D[o + 1] = c + 2; D[o + 2] = c + 5; D[o + 3] = Math.min(255, Math.round(a * thick));
-      }
-    }
-  }
-  return img;
-}
 // Schneehöhe (cm) aus Grundwert d0 + Höhe: d = d0 + GR * h, eingefärbt wie die Messpunkte
 const GR = 0.08;
 const RAMP = [[0, 219, 234, 254, 0], [4, 219, 234, 254, 0.42], [30, 165, 205, 252, 0.52], [60, 96, 165, 250, 0.58], [100, 59, 130, 246, 0.62], [160, 109, 64, 230, 0.64], [260, 76, 29, 149, 0.68]];
@@ -122,7 +87,7 @@ async function encode(img) {
 self.onmessage = async (ev) => {
   const m = ev.data;
   try {
-    const img = m.kind === 'fog' ? await fog(m.z, m.x, m.y, m.top, m.S, !!m.light) : await snow(m);
+    const img = await snow(m);
     const buf = await encode(img);
     self.postMessage({ id: m.id, buf }, [buf]);
   } catch (e) { self.postMessage({ id: m.id, err: String(e) }); }

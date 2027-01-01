@@ -13,7 +13,6 @@
   const MS_SUN = 'https://data.geo.admin.ch/ch.meteoschweiz.messwerte-sonnenscheindauer-10min/ch.meteoschweiz.messwerte-sonnenscheindauer-10min_de.json';
   const PTS = [[46.95, 7.44, 'Bern'], [47.38, 8.54, 'Zürich'], [47.05, 8.31, 'Luzern'], [47.56, 8.9, 'Frauenfeld'], [46.82, 6.94, 'Payerne'], [47.21, 7.54, 'Solothurn']];
   const LEV = [950, 925, 900, 850, 800, 750, 700];
-  const SRC = 'fog-src', LAYER = 'fog-layer';
   // 3.66: Nebel und Wolken lassen die Karte durchscheinen. Drei Stufen, für beide gemeinsam gemerkt.
   const SEE = [['Deckend', 0.95], ['Durchsichtig', 0.72], ['Sehr durchsichtig', 0.48]];
   AP.see = {
@@ -23,7 +22,7 @@
     btn: () => `<button type="button" class="lg-mini see" data-see aria-label="Durchsichtigkeit ändern, jetzt ${SEE[AP.see.i][0]}" title="Durchsichtigkeit"><i class="see-ic s${AP.see.i}"></i></button>`
   };
   document.addEventListener('click', (e) => { if (e.target.closest?.('[data-see]')) AP.see.next(); });
-  AP.on('see', () => { const g = AP.map?.gl; if (F.on && g?.getLayer(LAYER)) g.setPaintProperty(LAYER, 'raster-opacity', AP.see.op); if (F.on) bar(); });
+  AP.on('see', () => { if (F.on) { AP.sky.see(); bar(); } });
 
   // ---------- LIVE-Messung (MeteoSchweiz 10-Min-Stationen: Luftfeuchte + Sonne nach Höhe) ----------
   async function loadLiveFog() {
@@ -117,16 +116,6 @@
   const tLon = (x, z) => (x / 2 ** z) * 360 - 180;
   const tLat = (y, z) => { const n = Math.PI - (2 * Math.PI * y) / 2 ** z; return (180 / Math.PI) * Math.atan(Math.sinh(n)); };
   const smooth = (a, b, v) => { const t = Math.max(0, Math.min(1, (v - a) / (b - a))); return t * t * (3 - 2 * t); };
-  // Sanfter, weicher Auslauf an allen 4 Landesrändern & am Alpenhauptkamm (nie harte Rechteck-Kanten!)
-  const regionW = (lat, lon) => {
-    const west = smooth(5.82, 6.28, lon);
-    const east = smooth(10.58, 10.05, lon);
-    const north = smooth(47.88, 47.46, lat);
-    const crest = 46.18 + smooth(7.2, 9.8, lon) * 0.42;
-    const south = smooth(crest - 0.24, crest + 0.22, lat);
-    return west * east * north * south;
-  };
-  const noise = (wx, wy) => 0.5 + 0.25 * Math.sin(wx * 0.00071 + wy * 0.00043) * Math.cos(wy * 0.00057 - wx * 0.00019) + 0.12 * Math.sin(wx * 0.0021 - wy * 0.0016 + 1.3);
   let scratch = null;
   async function dem(z, x, y, signal) {
     const r = await fetch(`https://tiles.mapterhorn.com/${z}/${x}/${y}.webp`, { signal, mode: 'cors' });
@@ -138,43 +127,6 @@
     cx.drawImage(bmp, 0, 0);
     return { d: cx.getImageData(0, 0, bmp.width, bmp.height).data, w: bmp.width };
   }
-  async function renderTile(z, x, y, top, signal, light = false) {
-    const S = AP.map?.mobile ? 128 : 192, out = document.createElement('canvas');
-    out.width = out.height = S;
-    const ctx = out.getContext('2d'), img = ctx.createImageData(S, S);
-    const zz = Math.min(z, 12), k = 2 ** (z - zz), bx = Math.floor(x / k), by = Math.floor(y / k);
-    const { d, w } = await dem(zz, bx, by, signal);
-    const sub = w / k, ox0 = (x - bx * k) * sub, oy0 = (y - by * k) * sub;
-    const R = 6378137, size = (2 * Math.PI * R) / 2 ** z;
-    for (let py = 0; py < S; py++) {
-      const lat = tLat(y + py / S, z);
-      for (let px = 0; px < S; px++) {
-        const lon = tLon(x + px / S, z);
-        const rw = regionW(lat, lon);
-        if (rw <= 0) continue;
-        const sx = Math.min(w - 1, Math.floor(ox0 + (px / S) * sub)), sy = Math.min(w - 1, Math.floor(oy0 + (py / S) * sub));
-        const p = (sy * w + sx) * 4;
-        const e = d[p] * 256 + d[p + 1] + d[p + 2] / 256 - 32768;
-        const wx = (x + px / S) * size, wy = (y + py / S) * size;
-        const n = 0.5 + (noise(wx, wy) - 0.5) * smooth(600, 120, size / S);
-        const edge = top + (n - 0.5) * 90;
-        const a = smooth(edge + 35, edge - 130, e) * rw;
-        if (a <= 0.01) continue;
-        const o = (py * S + px) * 4, depth = Math.min(1, Math.max(0, (edge - e) / 320));
-        const thick = depth > 0.45 ? 255 : Math.round(165 + depth * 200);
-        if (light) {
-          const r0 = 154 - depth * 36 + (n - 0.5) * 10;
-          img.data[o] = r0; img.data[o + 1] = r0 + 16; img.data[o + 2] = r0 + 38; img.data[o + 3] = Math.min(255, Math.round(a * thick * 0.92));
-        } else {
-          const c = 248 - depth * 18 + (n - 0.5) * 10;
-          img.data[o] = c; img.data[o + 1] = c + 2; img.data[o + 2] = c + 5; img.data[o + 3] = Math.min(255, Math.round(a * thick));
-        }
-      }
-    }
-    ctx.putImageData(img, 0, 0);
-    const blob = await new Promise((res) => out.toBlob(res, 'image/png'));
-    return blob.arrayBuffer();
-  }
   F.dem = dem; F.tLat = tLat; F.tLon = tLon; F.smooth = smooth;
   // Hintergrund-Rechner (Web Worker): hält die Karte flüssig; ohne Worker-Unterstützung wie bisher
   const TW = (AP.tw = { ok: typeof Worker !== 'undefined' && typeof OffscreenCanvas !== 'undefined' });
@@ -183,44 +135,13 @@
     TW.get = () => { if (!w) { w = new Worker(window.__AP_TW ? URL.createObjectURL(new Blob([window.__AP_TW], { type: 'text/javascript' })) : 'js/tilework.js'); w.onmessage = (e) => { const p = wait.get(e.data.id); if (!p) return; wait.delete(e.data.id); e.data.buf ? p.res(e.data.buf) : p.rej(new Error(e.data.err)); }; w.onerror = () => { TW.ok = false; }; } return w; };
     TW.run = (msg, signal) => new Promise((res, rej) => { const id = ++seq; wait.set(id, { res, rej }); TW.get().postMessage({ ...msg, id }); signal?.addEventListener('abort', () => { if (wait.delete(id)) rej(new DOMException('abort', 'AbortError')); }); });
   }
-  let registered = false;
-  function register() {
-    if (registered || !window.maplibregl?.addProtocol) return;
-    registered = true;
-    maplibregl.addProtocol('apfog', async (params, ctl) => {
-      const m = /apfog:\/\/(\d+)\/(\d+)\/(\d+)\/(\d+)(?:\/(\d+))?/.exec(params.url);
-      const S = AP.map?.mobile ? 128 : 192, light = m[5] === '1';
-      // Höhenkachel kurz nicht da: bis zu 3 Versuche, damit keine Löcher im Nebel bleiben
-      for (let a = 0; ; a++) {
-        try {
-          const data = AP.tw.ok ? await AP.tw.run({ kind: 'fog', z: +m[1], x: +m[2], y: +m[3], top: +m[4], S, light }, ctl?.signal) : await renderTile(+m[1], +m[2], +m[3], +m[4], ctl?.signal, light);
-          return { data };
-        } catch (e) {
-          if (a >= 2 || ctl?.signal?.aborted || e?.name === 'AbortError') throw e;
-          await new Promise((r) => setTimeout(r, 700 * (a + 1)));
-        }
-      }
-    });
-  }
 
   // ---------- Ebene und Leiste ----------
   const curTop = () => F.manual ?? (F.idx === 0 && F.live ? (F.live.top ?? F.hours[0]?.top) : F.hours[F.idx]?.top);
   F.curTop = curTop;
   F.nudge = (dz) => { F.manual = Math.max(400, Math.min(3000, (curTop() || 900) + dz)); if (F.on) { bar(); setLayer(); } AP.emit('fog'); };
   F.resetManual = () => { F.manual = null; if (F.on) { bar(); setLayer(); } AP.emit('fog'); };
-  function setLayer() {
-    const map = AP.map.gl;
-    if (!map || !map.isStyleLoaded?.() && !map.getStyle()) return;
-    const top = curTop();
-    if (map.getLayer(LAYER)) map.removeLayer(LAYER);
-    if (map.getSource(SRC)) map.removeSource(SRC);
-    if (!F.on || !top) return;
-    register();
-    const light = AP.map?.base !== 'photo' ? 1 : 0;
-    map.addSource(SRC, { type: 'raster', tiles: [`apfog://{z}/{x}/{y}/${top}/${light}`], tileSize: 256, minzoom: 6, maxzoom: AP.map.mobile ? 11 : 12, bounds: [5.8, 45.75, 10.6, 47.9] });
-    // Über Zoom 11/12 werden die Nebelkacheln weich vergrössert statt neu gerechnet -> keine Kachelkanten und Lücken beim Reinzoomen
-    map.addLayer({ id: LAYER, type: 'raster', source: SRC, paint: { 'raster-opacity': AP.see.op, 'raster-opacity-transition': { duration: 250 }, 'raster-fade-duration': 150, 'raster-resampling': 'linear' } }, AP.map.underLabels());
-  }
+  function setLayer() { if (AP.map.gl) AP.sky.fog(F.on ? curTop() || null : null); }
   AP.on('map:style', () => { if (F.on) setLayer(); });
 
   function fogStop() { clearInterval(F.timer); F.timer = null; const b = AP.$('#fPlay'); if (b) b.innerHTML = AP.ic('play', 18); }
@@ -231,26 +152,17 @@
     const h = F.hours[F.idx], top = curTop();
     const d = isLive ? new Date(F.live.ts) : h ? new Date(h.t) : new Date();
     const today = new Date().toDateString() === d.toDateString();
-    const label = top ? `Nebel bis ca. ${Number(top).toLocaleString('de-CH')} m` : (isLive ? 'Kein Nebelmeer gemessen' : 'Kein Nebelmeer erwartet');
-    const timeTag = isLive
-      ? `<span class="live" style="font-size:11.5px"><i></i> Live ${AP.fmtTime(d)}</span>`
-      : `<span class="rt num">${today ? 'Heute' : AP.fmtDay(d)} ${AP.fmtTime(d)}</span>`;
+    const m = (v) => AP.fmtNum(v) + ' m', label = top ? `Nebel bis ${m(top)}` : isLive ? 'Kein Nebelmeer gemessen' : 'Kein Nebelmeer erwartet';
+    const when = isLive ? `<span class="live"><i></i> Jetzt</span>` : `${today ? 'Heute' : AP.fmtDay(d)} ${AP.fmtTime(d)}`;
+    const o = AP.settings.origin, e = top && o?.ll && AP.dem.B ? AP.dem.reader(AP.dem.B)(o.ll[0], o.ll[1]) : NaN;
+    const mine = Number.isFinite(e) && AP.sky.inRegion(o.ll) ? `${AP.esc(o.name)}: ${e < top - 30 ? 'im Nebel' : e > top + 60 ? 'über dem Nebel' : 'an der Nebelgrenze'}` : '';
+    if (el.contains(document.activeElement) && document.activeElement.id === 'fSlider' && AP.$('#fBig')) { AP.$('#fBig').textContent = label; AP.$('#fWhen').innerHTML = when; AP.$('#fMine').textContent = mine || 'Geschätzt aus der Prognose'; return; }
     el.innerHTML = `
-      <div class="lg-bar-row">
-        <button class="lg-orb primary" id="fPlay" aria-label="${F.timer ? 'Pause' : 'Abspielen'}">${AP.ic(F.timer ? 'pause' : 'play', 18)}</button>
-        <div class="grow" style="min-width:0">
-          <div class="row" style="justify-content:space-between;align-items:center;gap:6px">${timeTag}<span class="fog-badge">${label}${F.manual ? ' · Hand' : ''}</span></div>
-          <input type="range" class="lg-range" id="fSlider" aria-label="Zeitpunkt der Nebelprognose" min="0" max="${Math.max(0, F.hours.length - 1)}" value="${F.idx}">
-          <div class="row" style="gap:6px;margin-top:5px;align-items:center">
-            <span class="muted fog-lbl" style="font-size:11px;font-weight:700">Obergrenze</span>
-            <button type="button" class="lg-mini" id="fDown">−100 m</button>
-            <button type="button" class="lg-mini" id="fUp">+100 m</button>
-            ${F.manual || F.idx > 0 ? '<button type="button" class="lg-mini on" id="fAuto">Live</button>' : ''}
-            <span class="grow"></span>${AP.see.btn()}
-          </div>
-        </div>
-        <button class="lg-orb" id="fClose" aria-label="Schliessen">${AP.ic('close', 17)}</button>
-      </div>`;
+      <div class="sk-top"><button class="lg-orb primary" id="fPlay" aria-label="${F.timer ? 'Pause' : 'Abspielen'}">${AP.ic(F.timer ? 'pause' : 'play', 18)}</button>
+        <div class="sk-t"><b id="fBig">${label}</b><small><span id="fWhen">${when}</span> · <span id="fMine">${mine || (F.manual ? 'Von Hand eingestellt' : 'Geschätzt aus Messung und Prognose')}</span></small></div>
+        ${AP.see.btn()}<button class="lg-orb" id="fClose" aria-label="Schliessen">${AP.ic('close', 17)}</button></div>
+      <input type="range" class="lg-range" id="fSlider" aria-label="Zeitpunkt der Nebelprognose" min="0" max="${Math.max(0, F.hours.length - 1)}" value="${F.idx}">
+      <div class="sk-b"><span>Obergrenze</span><button type="button" class="lg-mini" id="fDown" aria-label="Obergrenze 100 m tiefer">−100 m</button><button type="button" class="lg-mini" id="fUp" aria-label="Obergrenze 100 m höher">+100 m</button>${F.manual || F.idx > 0 ? '<button type="button" class="lg-mini on" id="fAuto">Jetzt</button>' : ''}</div>`;
     AP.$('#fPlay').onclick = () => {
       if (F.timer) { fogStop(); return; }
       if (!F.hours.length) return;
@@ -258,12 +170,12 @@
       AP.$('#fPlay').innerHTML = AP.ic('pause', 18);
       F.timer = setInterval(() => {
         if (!F.on || !F.hours.length) return fogStop();
-        F.idx = (F.idx + 1) % F.hours.length;
+        F.idx = (F.idx + 1) % F.hours.length; AP.$('#fSlider').value = F.idx;
         bar();
         setLayer();
-      }, 650);
+      }, 420);
     };
-    AP.$('#fSlider').oninput = (e) => { fogStop(); F.idx = +e.target.value; F.manual = null; bar(); clearTimeout(F.tm); F.tm = setTimeout(() => { setLayer(); AP.emit('fog'); }, 180); };
+    AP.$('#fSlider').oninput = (e) => { fogStop(); F.idx = +e.target.value; F.manual = null; bar(); setLayer(); clearTimeout(F.tm); F.tm = setTimeout(() => AP.emit('fog'), 180); };
     const nudge = (dz) => { fogStop(); F.nudge(dz); };
     AP.$('#fDown').onclick = () => nudge(-100);
     AP.$('#fUp').onclick = () => nudge(100);
@@ -297,6 +209,6 @@
       if (fresh && F.on) { F.live = fresh; if (F.idx === 0 && !F.manual) { bar(); setLayer(); } }
     }, 10 * 60e3);
     if (!F.hours.length) { F.hours = [{ t: now, top: null }]; F.manual = 1000; AP.toast('Nebelprognose nicht erreichbar. Obergrenze von Hand einstellen.'); }
-    bar(); setLayer(); AP.emit('fog');
+    bar(); setLayer(); AP.emit('fog'); AP.dem.base().then(() => { if (F.on) bar(); }, () => {});
   };
 })();

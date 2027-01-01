@@ -4731,3 +4731,20 @@ body.sv-open .ov-leg, body.pano-open .ov-leg { display: none !important; }
 .ar-compass { border: 0; } .ar-strip { -webkit-mask: linear-gradient(90deg, transparent, #000 12% 88%, transparent); mask: linear-gradient(90deg, transparent, #000 12% 88%, transparent); }
 @media (max-width: 479px) { .sun-seg { min-width: 176px; } .sun-seg button { padding: 0 4px; font-size: 13px; } .sun-opt input { min-width: 0; padding-left: 8px; padding-right: 6px; } }
 .ov-leg .ln.off { opacity: 0.35; } .ov-leg s { opacity: 0.7; }
+/* 4.19: Legende eingeklappt, Leisten für Nebel und Wolken */
+.leg-mini > b { gap: 5px; } .ov-leg.fold .leg-mini { display: flex; align-items: center; padding: 0 11px; } .ov-leg.fold .leg-mini > b { margin: 0; font-size: 12.5px; }
+.fog-bar, .cloud-bar { display: grid; gap: 4px; background: rgba(255, 255, 255, 0.94) !important; } .fog-bar.hidden, .cloud-bar.hidden { display: none; }
+.sk-top { display: flex; align-items: center; gap: 9px; min-width: 0; } .sk-t { flex: 1; min-width: 0; } .sk-t b { display: block; font-size: 14.5px; line-height: 1.25; } .sk-t small { display: block; font-size: 11.5px; line-height: 1.35; color: var(--ink-2); } .sk-t .live { font-size: 11.5px; }
+.sk-top .lg-mini.see { width: 44px; min-width: 44px; height: 44px; } .sk-b { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; font-size: 12px; font-weight: 600; color: var(--ink-2); } .sk-b .lg-mini { height: 36px; } .sk-b .lg-mini::after { inset: -4px -2px; }
+.fog-bar .lg-range, .cloud-bar .lg-range { height: 30px; margin: 0; }
+@media (max-width: 500px) { .sk-top { gap: 6px; } .sk-t b { font-size: 13.5px; letter-spacing: -0.01em; white-space: nowrap; } .sk-b .lg-mini { padding: 0 8px; } .sk-b { gap: 5px; font-size: 11.5px; } .sk-b [data-cj='3'], .sk-b [data-cj='12'], .sk-b [data-cj='24'] { display: none; } }
+/* 4.19: Zeiten nie abgeschnitten */
+.stats { grid-template-columns: repeat(4, minmax(0, 1fr)); } .stat { padding-left: 4px; padding-right: 4px; } .stat b { white-space: nowrap; letter-spacing: 0; } .dt-live { padding-right: 3px; } .dt-live b { font-weight: 800; }
+.rb-main small.fit { letter-spacing: -0.01em; } .t-facts b, .tl-row b { padding-right: 1px; }
+@media (max-width: 500px) { .dt-live .dt-up { display: none; } .dt-live { text-overflow: clip; letter-spacing: -0.01em; } .dt-mode { padding-left: 9px; padding-right: 9px; } }
+/* Webcam: Karte auf Wunsch über dem Livebild */
+.cam-where { position: absolute; inset: 0; z-index: 3; overflow: hidden; background: #E8EDE6; cursor: grab; touch-action: none; color: var(--ink); } .cam-prev .cam-where img { position: absolute; left: 0; top: 0; width: 128px; height: 128px; max-width: none; user-select: none; }
+.cw-pin { position: absolute; left: 0; top: 0; width: 38px; height: 38px; display: grid; place-items: center; border-radius: 50% 50% 50% 6px; background: #7C3AED; color: #fff; border: 2.5px solid #fff; box-shadow: 0 3px 10px rgba(0, 0, 0, 0.35); pointer-events: none; } .cw-pin .ic { stroke: #fff; }
+.cw-n { position: absolute; left: 10px; top: 10px; max-width: calc(100% - 84px); padding: 7px 11px; border-radius: 12px; background: rgba(255, 255, 255, 0.95); font-size: 13px; pointer-events: none; } .cw-n small { display: block; font-size: 11.5px; color: var(--ink-2); }
+.cw-z { position: absolute; right: 10px; top: 10px; display: grid; gap: 6px; } .cw-z button { width: 44px; height: 44px; border-radius: 13px; background: rgba(255, 255, 255, 0.95); font-size: 21px; font-weight: 700; color: var(--ink); box-shadow: 0 2px 8px rgba(0, 0, 0, 0.2); }
+.cw-big { position: absolute; left: 10px; bottom: 10px; min-height: 44px; background: #fff !important; } .cw-c { position: absolute; right: 8px; bottom: 6px; font-size: 10.5px; padding: 1px 6px; border-radius: 6px; background: rgba(255, 255, 255, 0.85); } #camMap.on, #stMap.on { background: var(--accent); color: #fff; }

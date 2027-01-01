@@ -1,6 +1,7 @@
 /* Gipfel-Finder: zeigt, welche Gipfel in welcher Richtung stehen. Auf dem Handy über dem Kamerabild mit den Umrissen der Berge,
    am PC und ohne Kamera als 3D-Rundblick mit Luftbildern (js/rundblick.js), mit der Bahn der Sonne.
    Gipfel: data/peaks.json (Gipfelbuch) und data/gipfel.json (amtliche Namen und Koordinaten, swisstopo).
+   Orte und Seen: data/orte.json (swisstopo), Hütten: data/poi.json. Beim Heranzoomen wird der Ausschnitt feiner nachgerechnet.
    Genauigkeit: Der Kompass wird auf Geografisch-Nord umgerechnet, die Drehung des Handys wird mitgerechnet, und das Kamerabild
    wird am Umriss der Berge ausgerichtet, sobald der Himmelsrand klar zu sehen ist. */
 (function () {
@@ -14,6 +15,7 @@
   let overlay = null, stream = null, raf = 0;
   let heading = 180, smoothH = 180, pitch = 0, smoothP = 0, offset = 0;
   let compass = false, absolute = false, dragging = false, dragX = 0, dragH = 0;
+  let orte = null, sites = [], ground = null, eyeZ = 0, snowAt = null, near = null, nearT = 0, nearKey = ''; // Orte und Seen, Gelände, feiner Ausschnitt
   let here = null, all = [], vis = [], checked = false, seq = 0;
   let airLoad = false, mesh = null, scene = null, camOn = false, fov = 60, tilt = 0, dragY = 0, dragT = 0, dirty = true, sunDots = [], pick = null, moved = false;
   let roll = 0, smoothR = 0, camTilt = 0, fix = null, hold = 0, cam = null;
@@ -45,6 +47,17 @@
     b.forEach((p, i) => { const ll = [p[1], p[2]]; if (!all.some((q) => Math.abs(q.ll[0] - ll[0]) < 0.004 && Math.abs(q.ll[1] - ll[1]) < 0.003 && (q.name === p[0] || AP.dist(q.ll, ll) < 120))) all.push({ id: 'g' + i, name: p[0], ll, ele: p[3] }); });
     return all;
   }
+  // Orte, Seen (amtliche Namen, swisstopo) und Hütten aus der App
+  async function loadSites() {
+    if (orte) return orte; const get = (f) => fetch('./data/' + f).then((r) => (r.ok ? r.json() : null)).catch(() => null), [a, b] = await Promise.all([get('orte.json'), get('poi.json')]);
+    return (orte = [...(a || []).map((p) => ({ name: p[0].split(' / ').pop(), t: p[1], ll: [p[2], p[3]] })), ...(b?.huts || []).map((p) => ({ name: p[0], t: 'hütte', ll: [p[2], p[1]] }))]);
+  }
+  const REACH = { see: 50000, stadt: 40000, dorf: 14000, 'hütte': 12000 }, VAL = { see: 2.6, stadt: 2.2, dorf: 1, 'hütte': 1.5 };
+  AR.sitesFrom = (ll, eye, h, list) => {
+    const out = [], lakes = new Map();
+    for (const p of list) { const mx = REACH[p.t]; if (Math.abs(p.ll[1] - ll[1]) > mx / 111000) continue; const d = AP.dist(ll, p.ll); if (d > mx || d < 250) continue; const q = AP.rund.point(ll, eye, h, p, p.t === 'see' ? 0 : 4); if (!q) continue; const s = { ...p, ...q, v: VAL[p.t] * 9000 / (d + 3000) }; if (p.t === 'see') { const o = lakes.get(p.name); if (!o || o.d > d) lakes.set(p.name, s); } else out.push(s); }
+    return [...out, ...lakes.values()].sort((a, b) => b.v - a.v).slice(0, 220);
+  };
   AR.peaksFrom = (ll, eye, list, max = MAXD) => {
     const out = [];
     for (const p of list) {
@@ -77,7 +90,7 @@
   }
   async function compute() {
     const my = ++seq, from = here.from, alive = () => my === seq && !!overlay, R = AP.rund;
-    checked = false; vis = []; mesh = null; sunDots = []; dirty = true; tilt = lift = 0; byHand = false; fix = null; say(`${from}. Die Berge werden gezeichnet …`);
+    checked = false; vis = []; sites = []; ground = near = null; nearKey = ''; mesh = null; sunDots = []; dirty = true; tilt = lift = 0; byHand = false; fix = null; say(`${from}. Die Berge werden gezeichnet …`);
     AP.$('#arWait', overlay).hidden = false;
     await load(); let h, eye = NaN;
     const level = (f) => { const a = f(here.ll[0], here.ll[1], 0); return Number.isFinite(a) ? Math.max(a, here.ele || -1e9) + 2 : NaN; };
@@ -91,7 +104,7 @@
       const list = AR.peaksFrom(here.ll, eye, all), out = []; let t = performance.now();
       for (const p of list) { if (p.id === here.id) continue; const q = R.spot(here.ll, eye, h, p); if (q?.sees) out.push({ ...p, ang: q.ang, brg: q.brg, clear: q.clear }); if (performance.now() - t > 20) { await new Promise((r) => setTimeout(r)); if (!alive()) return false; t = performance.now(); } }
       if (!alive()) return false; const m = await R.mesh(here.ll, eye, h, snow === undefined ? 720 : big() ? 2160 : 1440, { alive, snow: snow || null, step: snow === undefined ? 0.014 : 0.0068 }); if (!m || !alive()) return false;
-      vis = out.slice(0, 180); checked = true; mesh = m; try { scene?.setMesh(m); } catch { dropScene(); } dirty = true; return true;
+      vis = out.slice(0, 320); checked = true; mesh = m; ground = h; eyeZ = eye; snowAt = snow || null; near = null; nearKey = ''; try { scene?.setMesh(m); } catch { dropScene(); } dirty = true; return true;
     };
     const tell = (x = '') => say(`${from}, ${AP.fmtNum(Math.round(eye - 2))} m. ${vis.length ? `${vis.length} Gipfel im Blick.` : 'Kein bekannter Gipfel ist zu sehen.'}${x}`);
     sunDots = sunPath(here.ll); setLight();
@@ -99,8 +112,22 @@
     const [fine, snow] = await Promise.all([R.ground(here.ll, true).catch(() => null), snowFn()]); if (!alive()) return;
     if (fine) { h = fine; const e = level(h); if (Number.isFinite(e)) eye = e; } if (!(await look(snow))) return;
     tell(fine && !fine.miss ? '' : ' Ohne Netz ist das Bild gröber.');
+    loadSites().then((L) => { if (alive() && ground) { sites = AR.sitesFrom(here.ll, eyeZ, ground, L); dirty = true; } });
     snowOn = !!snow && mesh.V.length > 0 && anySnow(mesh); hint();
     if (scene && !camOn) await photos();
+  }
+  /* Herangezoomt und ruhig: den Ausschnitt mit feineren Höhen und einem scharfen Luftbild neu rechnen.
+     Die Namen darin werden mit den gleichen feinen Höhen gesetzt, damit sie auf der Spitze bleiben */
+  async function closer() {
+    const m = mesh, w = innerWidth, h = innerHeight; if (!scene || !m || camOn || fov > 30 || !ground || !shot) return; const az = smoothH, half = fov * 0.95, key = [Math.round(az / (fov * 0.3)), Math.round(tilt / (fov * 0.3)), Math.round(Math.log2(fov) * 1.5)].join(); if (key === nearKey) return; nearKey = key;
+    const ok = () => mesh === m && nearKey === key && !!overlay && !camOn, R = AP.rund, n = m.hz.length, hz = m.hz[Math.floor((norm(az) / 360) * n) % n], to = R.hit(here.ll, eyeZ, ground, az, Math.min(tilt, hz - fov * 0.06)); if (!to) return;
+    try {
+      const f = to.d > 2500 ? await R.closer(to.ll, to.d, ground) : ground; if (!ok()) return; const nA = Math.min(21600, Math.round(360 / (fov / (w < 700 ? 380 : 900)))), c = Math.round((az / 360) * nA), k = Math.ceil((half / 360) * nA);
+      const g = await R.mesh(here.ll, eyeZ, f, nA, { alive: ok, snow: snowAt, step: 0.004, from: c - k || 1, to: c + k }); if (!g || !ok()) return;
+      const inn = { in: (q) => Math.abs(diff(az, smoothH)) + Math.atan(q.w / 2 / q.f) * DEG < half }; scene.setMesh(g, inn); near = new Map(); near.in = inn.in;
+      for (const p of vis) if (Math.abs(diff(p.brg, az)) < half) { const q = R.spot(here.ll, eyeZ, f, p); if (q) near.set(p.id, q); } dirty = true;
+      await scene.close_up(to.ll, (to.d * fov * RAD) / w / Math.min(2, devicePixelRatio || 1), g, ok, () => { dirty = true; });
+    } catch { if (nearKey === key) nearKey = ''; }
   }
   let snowOn = false, shot = null; const free0 = () => free && moved;
   const anySnow = (m) => { let n = 0; for (let i = 9; i < m.V.length; i += 500) if (m.V[i] > 5) n++; return n > 3; };
@@ -163,20 +190,21 @@
     // Ruhig halten, aber schnell folgen: kleine Zitterer werden stark geglättet, grosse Bewegungen kaum
     const e = diff(aim, smoothH), ease = (v) => Math.min(0.6, 0.07 + Math.abs(v) * 0.05); smoothH = norm(smoothH + e * (dragging ? 0.75 : ease(e)));
     const pa = camOn && (absolute || level) ? pitch : 0, ra = camOn && (absolute || level) ? roll : 0; smoothP += (pa - smoothP) * ease(pa - smoothP); smoothR += diff(ra, smoothR) * ease(diff(ra, smoothR));
-    const key = [smoothH.toFixed(2), smoothP.toFixed(2), smoothR.toFixed(1), tilt.toFixed(2), camTilt.toFixed(2), f.toFixed(0), w, h, camOn, vis.length, pick?.id].join(); if (key === lastKey && !dirty) return; lastKey = key; dirty = false;
+    const key = [smoothH.toFixed(2), smoothP.toFixed(2), smoothR.toFixed(1), tilt.toFixed(2), camTilt.toFixed(2), f.toFixed(0), w, h, camOn, vis.length, pick?.id].join(); if (key === lastKey && !dirty) return; if (key !== lastKey) { clearTimeout(nearT); nearT = setTimeout(closer, 420); } lastKey = key; dirty = false;
     AP.$('#arDeg', overlay).textContent = `${Math.round(smoothH) % 360}°`; AP.$('#arDir', overlay).textContent = DIRS[Math.round(smoothH / 45) % 8];
     cam = camOn ? AP.rund.cam(smoothH, smoothP + camTilt, smoothR, f, w, h) : AP.rund.cam(smoothH, tilt, 0, f, w, h);
     const half = Math.atan(w / 2 / f) * DEG + 3, kx = f * RAD;
     let s = ''; const every = kx < 9 ? 45 : kx > 26 ? 5 : 15;
-    for (let d = 0; d < 360; d += every) { const q = diff(d, smoothH); if (Math.abs(q) > half) continue; const big = d % 45 === 0; s += `<span class="ar-tick ${big ? 'maj' : ''}" style="left:${(w / 2 + Math.tan(q * RAD) * f).toFixed(0)}px">${big ? DIRS[d / 45] : d + '°'}</span>`; }
+    for (let d = 0; d < 360; d += every) { const q = diff(d, smoothH); if (Math.abs(q) > half) continue; const big = d % 45 === 0, tx = w / 2 + Math.tan(q * RAD) * f; if (Math.abs(tx - w / 2) < (big ? 46 : 54)) continue; s += `<span class="ar-tick ${big ? 'maj' : ''}" style="left:${tx.toFixed(0)}px">${big ? DIRS[d / 45] : d + '°'}</span>`; }
     AP.$('#arStrip', overlay).innerHTML = s;
     if (scene && !camOn) try { scene.draw(cam, Math.min(2, devicePixelRatio || 1)); } catch { dropScene(); }
     draw(w, h, half);
     // Namen: die auffälligsten Gipfel zuerst, keiner über einem andern
     const stage = AP.$('#arStage', overlay), put = [], keep = new Set(), top0 = 124, lim = Math.max(6, Math.round((w * h) / 30000));
+    const fine = near && !camOn && near.in(cam) ? near : null;
     for (const p of pick ? [vis.find((q) => q.id === pick.id), ...vis.filter((q) => q.id !== pick.id)].filter(Boolean) : vis) {
       if (Math.abs(diff(p.brg, smoothH)) > half) continue;
-      const q = cam.at(p.brg, p.ang == null ? 0 : p.ang); if (!q) continue; const [x, y] = q, hw = Math.max(54, p.name.length * 3.9 + 12); if (y < top0 + 30 || y > h - 90 || x < hw * 0.7 || x > w - hw * 0.7 - (camOn ? 0 : 56)) continue;
+      const sp = fine?.get(p.id) || p, q = cam.at(sp.brg, sp.ang == null ? 0 : sp.ang); if (!q) continue; const [x, y] = q, hw = Math.max(54, p.name.length * 3.9 + 12); if (y < top0 + 30 || y > h - 90 || x < hw * 0.7 || x > w - hw * 0.7 - (camOn ? 0 : 56)) continue;
       let top = y - 26, ok = false;
       for (let n = 0; n < 8 && !ok; n++) { ok = top - 36 > top0 && !put.some((o) => Math.abs(o.x - x) < o.hw + hw && Math.abs(o.top - top) < 41); if (!ok) top -= 22; }
       if (!ok) continue;
@@ -186,11 +214,25 @@
       el.style.transform = `translate(-50%,-100%) translate(${x.toFixed(1)}px,${top.toFixed(1)}px)`; el.classList.toggle('on', pick?.id === p.id);
       if (put.length >= lim) break;
     }
+    marks(w, h, half, put);
     // Striche und Punkte zu den Gipfeln liegen unter den Namen
     const g = AP.$('#arView', overlay).getContext('2d'); g.lineWidth = 3; g.strokeStyle = 'rgba(12,28,44,.35)'; for (let n = 0; n < 2; n++) { g.beginPath(); for (const q of put) { g.moveTo(q.x, q.top); g.lineTo(q.x, q.y); } g.stroke(); g.lineWidth = 1.3; g.strokeStyle = '#fff'; }
     for (const q of put) { g.beginPath(); g.arc(q.x, q.y, q.on ? 5.5 : 3.6, 0, 7); g.fillStyle = q.on ? '#FFD84D' : '#fff'; g.fill(); g.lineWidth = 1.5; g.strokeStyle = 'rgba(12,28,44,.7)'; g.stroke(); }
     AP.$$('.ar-peak', stage).forEach((e) => { if (!keep.has(e.dataset.arp)) e.remove(); });
     AP.$('#arEmpty', overlay).hidden = keep.size > 0 || !!mesh || !(checked || vis.length);
+  }
+  // Orte, Seen und Hütten: kleiner als die Gipfel und nur dort, wo Platz ist
+  const ICO = { stadt: '#fff', dorf: '#fff', 'hütte': '#FFB36B' };
+  function marks(w, h, half, put) {
+    const g = AP.$('#arView', overlay).getContext('2d'), L = [], lim = Math.max(5, Math.round((w * h) / 45000)), foot = h - 120; g.textAlign = 'center'; g.lineJoin = 'round';
+    for (const p of sites) {
+      if (Math.abs(diff(p.brg, smoothH)) > half) continue; const q = cam.at(p.brg, p.ang); if (!q) continue; const [x, y] = q, lake = p.t === 'see'; g.font = lake ? 'italic 700 12.5px "Plus Jakarta Sans", sans-serif' : `700 ${p.t === 'stadt' ? 12.5 : 11.5}px "Plus Jakarta Sans", sans-serif`;
+      const hw = g.measureText(p.name).width / 2 + 7; if (x < hw || x > w - hw - (camOn ? 0 : 58) || y < 170 || y > foot) continue;
+      if (L.some((o) => Math.abs(o.x - x) < o.hw + hw && Math.abs(o.y - y) < 22) || put.some((o) => (Math.abs(o.x - x) < o.hw + hw && y - 10 < o.top + 6 && y + 20 > o.top - 42) || (Math.abs(o.x - x) < hw && y > o.top - 20 && y < o.y + 12))) continue;
+      L.push({ x, y, hw }); g.lineWidth = 3.2; g.strokeStyle = 'rgba(8,24,40,.78)'; g.fillStyle = lake ? '#BFE6FF' : '#fff'; const ty = lake ? y + 4 : y + 16; g.strokeText(p.name, x, ty); g.fillText(p.name, x, ty);
+      if (!lake) { g.beginPath(); if (p.t === 'hütte') { g.moveTo(x - 5, y + 3); g.lineTo(x - 5, y - 1); g.lineTo(x, y - 5); g.lineTo(x + 5, y - 1); g.lineTo(x + 5, y + 3); g.closePath(); } else g.arc(x, y, p.t === 'stadt' ? 3.4 : 2.6, 0, 7); g.lineWidth = 2.4; g.stroke(); g.fillStyle = ICO[p.t]; g.fill(); }
+      if (L.length >= lim) break;
+    }
   }
   const km = (d) => `${d < 10000 ? (d / 1000).toFixed(1) : Math.round(d / 1000)} km`;
   function draw(w, h, half) {
@@ -252,7 +294,7 @@
     window.removeEventListener('deviceorientationabsolute', onOrient, true); window.removeEventListener('deviceorientation', onOrient, true); document.removeEventListener('keydown', onKey);
     stream?.getTracks().forEach((t) => { try { t.stop(); } catch {} }); stream = null;
     for (const x of ['pointerup', 'pointercancel']) window.removeEventListener(x, up);
-    clearInterval(tryT); dropScene(); overlay?.remove(); overlay = null; mesh = null; camOn = false;
+    clearInterval(tryT); clearTimeout(nearT); dropScene(); overlay?.remove(); overlay = null; mesh = null; camOn = false;
     if (fromPop !== true) AP.layerDone(AR.close);
   };
   let tryT = 0;

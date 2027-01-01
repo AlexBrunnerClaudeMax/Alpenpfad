@@ -259,7 +259,7 @@
     if (!PL.pts.length) return PL.drawing ? 'Tippe Startpunkt auf Karte' : 'Pausiert · keine Punkte';
     if (PL.pts.length === 1) return 'Start A gesetzt · nächsten Punkt tippen';
     const m = currentMetrics();
-    return `${m.km.toFixed(1)} km · ${m.hasEle ? `↑ ${AP.fmtNum(m.up)} m · ` : ''}${AP.fmtMin(m.min)}`;
+    return `${m.km.toFixed(1)} km · ${m.hasEle ? `<span class="dt-up">↑ ${AP.fmtNum(m.up)} m · </span>` : ''}<b>${AP.fmtMin(m.min)}</b>`;
   }
 
   PL.setDrawing = (on) => {
@@ -404,7 +404,7 @@
 
   function updateLiveMetrics(fetchDem = true) {
     const tbLive = toolbarEl && AP.$('#dtLive', toolbarEl);
-    if (tbLive) tbLive.textContent = liveBadgeText();
+    if (tbLive) tbLive.innerHTML = liveBadgeText();
     if (!el) return;
     const sum = AP.$('#plSum', el), box = AP.$('#plStats', el);
     if (!sum || !box) return;
@@ -479,7 +479,7 @@
           if (el && AP.$('#plDn', el)) AP.$('#plDn', el).textContent = AP.fmtNum(lastProf.dn);
           if (el && AP.$('#plT', el)) AP.$('#plT', el).textContent = AP.fmtMin(Math.round(minNow * (AP.settings.tempo || 1)));
           const tb2 = toolbarEl && AP.$('#dtLive', toolbarEl);
-          if (tb2) tb2.textContent = liveBadgeText();
+          if (tb2) tb2.innerHTML = liveBadgeText();
         }
       } catch {
         // Punkt-Schätzung bleibt stehen

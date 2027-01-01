@@ -334,7 +334,6 @@
   // Radar-scharfes MeteoSchweiz ICON-CH Raster (24 x 15 = 360 Punkte schweizweit!) für Regen, Schnee & Wolken
   const GRID = { w: 5.3, e: 11.05, s: 45.4, n: 48.2, dx: 0.25, dy: 0.20 };
   const IMG_ID = 'fc-img';
-  const CLD_ID = 'cld-img';
   let gridCache = null;
 
   async function loadGrid() {
@@ -382,16 +381,6 @@
     [14.0, [220, 38, 38, 248]],
     [22.0, [162, 28, 175, 252]]
   ];
-  // Wolken nach echter optischer Dicke: dünne Schleier durchscheinend, dichte Wolkendecke (90–100%) komplett blickdicht!
-  const CLD_STOPS = [
-    [18, [255, 255, 255, 0]],
-    [35, [250, 253, 255, 78]],
-    [55, [242, 247, 252, 152]],
-    [74, [228, 236, 245, 218]],
-    [88, [212, 222, 235, 248]],
-    [96, [196, 208, 224, 255]],
-    [100, [182, 196, 214, 255]]
-  ];
   const SNOW = [[0.1, [235, 225, 255, 0]], [0.2, [225, 210, 255, 160]], [1, [190, 160, 250, 200]], [3, [150, 100, 235, 220]]];
   function ramp(v, stops) {
     if (v < stops[0][0]) return null;
@@ -400,10 +389,6 @@
   }
   // Wiederverwendbarer Offscreen-Canvas (kein GC-Stottern bei Play/Slider!) + lokale HD-Auflösung beim Reinzoomen
   let gridCanvas = null, localGrid = null, localBounds = null, localZoomT = 0, localTok = 0;
-  // Wolken fein gezeichnet: feste Struktur (Rauschen an Ort gebunden, schwimmt nicht), Licht von oben links, dichte Wolken grauer
-  const nHash = (x, y) => { let h = (x * 374761393 + y * 668265263) | 0; h = Math.imul(h ^ (h >>> 13), 1274126177); return ((h ^ (h >>> 16)) >>> 0) / 4294967295; };
-  const vNoise = (x, y) => { const xi = Math.floor(x), yi = Math.floor(y), xf = x - xi, yf = y - yi, u = xf * xf * (3 - 2 * xf), v = yf * yf * (3 - 2 * yf); const a = nHash(xi, yi), b = nHash(xi + 1, yi), c = nHash(xi, yi + 1), d = nHash(xi + 1, yi + 1); return a + (b - a) * u + (c - a) * v + (a - b - c + d) * u * v; };
-  const fbm = (x, y) => vNoise(x, y) * 0.5 + vNoise(x * 2.03, y * 2.03) * 0.25 + vNoise(x * 4.1, y * 4.1) * 0.15 + vNoise(x * 8.3, y * 8.3) * 0.1;
   // Bildzeilen in Mercator verteilen (wie die Karte), sonst wirkt das Wetterbild leicht verzogen
   const mY = (lat) => Math.log(Math.tan(Math.PI / 4 + (lat * Math.PI) / 360));
   const rowLat = (py, H2) => { const a = mY(GRID.n), b = mY(GRID.s), y = a + (py / (H2 - 1)) * (b - a); return (360 / Math.PI) * Math.atan(Math.exp(y)) - 90; };
@@ -422,78 +407,24 @@
       return [(v(i, j) * (1 - tx) + v(i + 1, j) * tx) * (1 - ty) + (v(i, j + 1) * (1 - tx) + v(i + 1, j + 1) * tx) * ty, wt];
     };
   }
-  let cloudBuf = null;
-  function renderClouds(g, ti, x, img, W2, H2) {
-    const t0 = Math.floor(ti), t1 = Math.min(g.times.length - 1, t0 + 1), tf = ti - t0;
-    const val = (arr, i, j) => { const a = arr[Math.min(g.ny - 1, j) * g.nx + Math.min(g.nx - 1, i)]; return a ? (a[t0] || 0) * (1 - tf) + (a[t1] || 0) * tf : 0; };
-    const bb = [GRID.w, GRID.e, GRID.s, GRID.n], ls = locS(ti), L = localGrid;
-    const N = W2 * H2;
-    if (!cloudBuf || cloudBuf.d.length !== N) cloudBuf = { d: new Float32Array(N), h: new Float32Array(N) };
-    const D = cloudBuf.d, Hh = cloudBuf.h;
-    for (let py = 0; py < H2; py++) {
-      const lat = rowLat(py, H2), fy = Math.max(0, Math.min(g.ny - 1, ((GRID.n - lat) / (GRID.n - GRID.s)) * (g.ny - 1))), j = Math.floor(fy), ty0 = fy - j, ty = ty0 * ty0 * (3 - 2 * ty0);
-      for (let px = 0; px < W2; px++) {
-        const fx = (px / (W2 - 1)) * (g.nx - 1), i = Math.floor(fx), tx0 = fx - i, tx = tx0 * tx0 * (3 - 2 * tx0);
-        const bil = (arr) => val(arr, i, j) * (1 - tx) * (1 - ty) + val(arr, i + 1, j) * tx * (1 - ty) + val(arr, i, j + 1) * (1 - tx) * ty + val(arr, i + 1, j + 1) * tx * ty;
-        let dense = g.cl && g.cm ? Math.max(bil(g.cl), bil(g.cm) * 0.92) : bil(g.c);
-        const lon = bb[0] + (px / (W2 - 1)) * (bb[1] - bb[0]);
-        let lh = null;
-        if (ls) {
-          const a = ls(lon, lat, L.cl), b = ls(lon, lat, L.cm);
-          if (a && a[1] > 0) { const dl = Math.max(a[0], b ? b[0] * 0.92 : 0); dense = dense * (1 - a[1]) + dl * a[1]; lh = ls(lon, lat, L.ch); }
-        }
-        const n = fbm(lon * 9, lat * 12.5);
-        // Struktur vor allem am Wolkenrand (mittlere Dichte), geschlossene Decke bleibt geschlossen
-        const amp = 46 * (1 - Math.min(1, Math.abs(dense - 52) / 62));
-        const k = py * W2 + px;
-        D[k] = dense + (n - 0.5) * amp;
-        let hv = g.ch?.length ? bil(g.ch) : 0;
-        if (lh && lh[1] > 0) hv = hv * (1 - lh[1]) + lh[0] * lh[1];
-        Hh[k] = hv * (0.55 + 0.9 * fbm(lon * 3 + lat * 7, lat * 30));
+  /* Bewölkung einer vollen Stunde als kleines Feld, Zeilen wie auf der Karte. Dazwischen wird nur noch gemischt, das ist beim Abspielen schnell.
+     Tief = tiefe und mittlere Wolken, hoch = Schleier */
+  const cover = {};
+  const coverClear = () => Object.keys(cover).forEach((k) => delete cover[k]);
+  function coverAt(g, t) {
+    if (cover[t]) return cover[t];
+    const nx = 168, ny = 120, lo = new Float32Array(nx * ny), hi = new Float32Array(nx * ny), ls = locS(t), L = localGrid, s2 = (v) => v * v * (3 - 2 * v);
+    const val = (A, i, j) => A?.[Math.min(g.ny - 1, j) * g.nx + Math.min(g.nx - 1, i)]?.[t] || 0;
+    for (let y = 0, k = 0; y < ny; y++) {
+      const lat = rowLat(y, ny), fy = Math.max(0, Math.min(g.ny - 1, ((GRID.n - lat) / (GRID.n - GRID.s)) * (g.ny - 1))), j = Math.floor(fy), v = s2(fy - j);
+      for (let x = 0; x < nx; x++, k++) {
+        const fx = (x / (nx - 1)) * (g.nx - 1), i = Math.floor(fx), u = s2(fx - i), lon = GRID.w + (x / (nx - 1)) * (GRID.e - GRID.w), m = (A) => (val(A, i, j) * (1 - u) + val(A, i + 1, j) * u) * (1 - v) + (val(A, i, j + 1) * (1 - u) + val(A, i + 1, j + 1) * u) * v;
+        let a = g.cl && g.cm ? Math.max(m(g.cl), m(g.cm) * 0.92) : m(g.c), b = g.ch?.length ? m(g.ch) : 0; const p = ls && ls(lon, lat, L.cl);
+        if (p && p[1] > 0) { const q = ls(lon, lat, L.cm), h = ls(lon, lat, L.ch); a = a * (1 - p[1]) + Math.max(p[0], q ? q[0] * 0.92 : 0) * p[1]; if (h) b = b * (1 - h[1]) + h[0] * h[1]; }
+        lo[k] = a; hi[k] = b;
       }
     }
-    const data = img.data;
-    const lightMap = AP.map?.base !== 'photo';
-    for (let py = 0; py < H2; py++) {
-      const ny0 = (py / (H2 - 1)) * 2 - 1;
-      for (let px = 0; px < W2; px++) {
-        const k = py * W2 + px, d = D[k], hi = Hh[k];
-        let a = sstep(24, 82, d), r, gg, b;
-        if (a > 0.004) {
-          // Licht von oben links: Kante zur Sonne heller, Unterseite grauer -> plastische Wolken
-          const dl = D[Math.max(0, py - 2) * W2 + Math.max(0, px - 2)], dr = D[Math.min(H2 - 1, py + 2) * W2 + Math.min(W2 - 1, px + 2)];
-          const lit = Math.max(-1, Math.min(1, (dr - dl) / 26));
-          const thick = sstep(62, 100, d);
-          if (lightMap) {
-            // Auf heller Modern-/Landeskarte: klares Schiefer-/Blaugrau für hohen Kontrast
-            r = 160 - thick * 66; gg = 176 - thick * 62; b = 200 - thick * 52;
-            const sh = lit * 20; r += sh; gg += sh; b += sh * 0.85;
-            a = a * 0.86;
-          } else {
-            r = 252 - thick * 70; gg = 253 - thick * 62; b = 255 - thick * 50;
-            const sh = lit * 22; r += sh; gg += sh; b += sh * 0.8;
-            a = a * 0.93;
-          }
-        }
-        // hohe Schleierwolken: zarte, streifige Bahnen
-        const ha = sstep(22, 100, hi) * (lightMap ? 0.38 : 0.42);
-        if (ha > 0.01) {
-          if (a <= 0.004) {
-            if (lightMap) { r = 148; gg = 168; b = 196; } else { r = 247; gg = 250; b = 255; }
-            a = ha;
-          } else { a = a + ha * (1 - a) * 0.6; }
-        }
-        if (!(a > 0.004)) continue;
-        const nx0 = (px / (W2 - 1)) * 2 - 1;
-        const rad = Math.pow(Math.pow(Math.abs(nx0), 6) + Math.pow(Math.abs(ny0), 6), 1 / 6);
-        const edge = rad > 0.82 ? sstep(0, 1, (1 - rad) / 0.18) : 1;
-        if (edge <= 0.01) continue;
-        const o = k * 4;
-        data[o] = Math.max(0, Math.min(255, r)); data[o + 1] = Math.max(0, Math.min(255, gg)); data[o + 2] = Math.max(0, Math.min(255, b)); data[o + 3] = Math.round(255 * a * edge);
-      }
-    }
-    x.putImageData(img, 0, 0);
-    return gridCanvas.toDataURL();
+    return (cover[t] = { nx, ny, lo, hi });
   }
   function renderGrid(g, ti, mode = 'rain') {
     const W2 = AP.map?.mobile ? 520 : 800, H2 = Math.round(W2 * 0.64);
@@ -502,7 +433,6 @@
     }
     const t0 = Math.floor(ti), t1 = Math.min(g.times.length - 1, t0 + 1), tf = ti - t0;
     const x = gridCanvas.getContext('2d'), img = x.createImageData(W2, H2);
-    if (mode === 'clouds') return renderClouds(g, ti, x, img, W2, H2);
     const val = (arr, i, j) => { const a = arr[Math.min(g.ny - 1, j) * g.nx + Math.min(g.nx - 1, i)]; return a ? (a[t0] || 0) * (1 - tf) + (a[t1] || 0) * tf : 0; };
     const ls = locS(ti), L = localGrid;
     for (let py = 0; py < H2; py++) {
@@ -512,19 +442,7 @@
         const fx = (px / (W2 - 1)) * (g.nx - 1), i = Math.floor(fx), tx0 = fx - i, tx = tx0 * tx0 * (3 - 2 * tx0);
         const bil = (arr) => val(arr, i, j) * (1 - tx) * (1 - ty) + val(arr, i + 1, j) * tx * (1 - ty) + val(arr, i, j + 1) * (1 - tx) * ty + val(arr, i + 1, j + 1) * tx * ty;
         let col = null;
-        if (mode === 'clouds') {
-          const dense = g.cl && g.cm ? Math.max(bil(g.cl), bil(g.cm) * 0.92) : bil(g.c);
-          const high = g.ch?.length ? bil(g.ch) : 0;
-          col = ramp(dense, CLD_STOPS);
-          // Feine, luftige Schleierwolken (Cirrus / hohe Bewölkung) als zarter silberweisser Schleier darüber!
-          if (high > 18) {
-            const wisp = 0.72 + 0.28 * Math.sin(px * 0.17 + py * 0.09);
-            const ha = Math.round(Math.min(108, ((high - 18) / 82) * 102 * wisp));
-            if (!col) col = [246, 250, 255, ha];
-            else if (col[3] < 245) col = [Math.min(255, col[0] + 10), Math.min(255, col[1] + 10), Math.min(255, col[2] + 12), Math.min(255, col[3] + Math.round(ha * 0.65))];
-          }
-        }
-        else {
+{
           let p = bil(g.p), sn = bil(g.s);
           if (ls) { const lon = GRID.w + (px / (W2 - 1)) * (GRID.e - GRID.w), a = ls(lon, lat, L.p); if (a && a[1] > 0) { const b = ls(lon, lat, L.s); p = p * (1 - a[1]) + a[0] * a[1]; if (b) sn = sn * (1 - b[1]) + b[0] * b[1]; } }
           col = sn > 0.05 && sn / 0.7 >= p * 0.5 ? ramp(p, SNOW) : ramp(p, STOPS); }
@@ -579,7 +497,7 @@
     };
     localBounds = [[w, n], [e, n], [e, s], [w, s]];
     Object.keys(dataUrls).forEach((k) => delete dataUrls[k]);
-    Object.keys(cldUrls).forEach((k) => delete cldUrls[k]);
+    coverClear();
     if (R.on && R.frames[R.idx]?.future) R.show(R.idx);
     if (CL.on && CL.frames[CL.idx]) CL.show(CL.idx);
   }
@@ -670,7 +588,7 @@
           else if (localGrid) {
             localGrid = null; localBounds = null;
             Object.keys(dataUrls).forEach((k) => delete dataUrls[k]);
-            Object.keys(cldUrls).forEach((k) => delete cldUrls[k]);
+            coverClear();
             if (R.on && R.frames[R.idx]?.future) R.show(R.idx);
             if (CL.on && CL.frames[CL.idx]) CL.show(CL.idx);
           }
@@ -757,36 +675,24 @@
 
   // ---------- Neues Feature: Hochauflösende Wolken-Ebene (MeteoSchweiz ICON-CH, 48h Prognose) ----------
   const CL = (AP.clouds = { on: false, frames: [], idx: 0, timer: null });
-  const cldUrls = {};
-  function addCloudLayer() {
-    const map = AP.map.gl;
-    if (!map || !map.getStyle?.()) return;
-    if (!map.getSource(CLD_ID)) {
-      map.addSource(CLD_ID, { type: 'image', url: 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=', coordinates: fcCoords() });
-      map.addLayer({ id: CLD_ID, type: 'raster', source: CLD_ID, paint: { 'raster-opacity': 0, 'raster-resampling': 'linear', 'raster-fade-duration': 0 } }, AP.map.underLabels());
-    }
-  }
-  AP.on('map:style', () => { if (CL.on) { addCloudLayer(); CL.show(CL.idx); } });
+  AP.on('map:style', () => { if (CL.on && CL.grid) CL.show(CL.idx); });
   function cldStop() { clearInterval(CL.timer); CL.timer = null; const b = AP.$('#cPlay'); if (b) b.innerHTML = AP.ic('play', 18); }
   CL.stop = () => cldStop();
-  AP.on('see', () => { const g = AP.map?.gl; if (CL.on && g?.getLayer(CLD_ID)) { g.setPaintProperty(CLD_ID, 'raster-opacity', AP.see.op); const b = AP.$('.cloud-bar [data-see]'); if (b) b.outerHTML = AP.see.btn(); } });
+  AP.on('see', () => { if (CL.on) { AP.sky.see(); const b = AP.$('.cloud-bar [data-see]'); if (b) b.outerHTML = AP.see.btn(); } });
   CL.show = (i) => {
     const map = AP.map.gl;
     CL.idx = i;
     const f = CL.frames[i];
     if (!f || !CL.grid) return;
-    if (map.getLayer(CLD_ID)) {
-      const useLocal = !!(localGrid?.c && localBounds);
-      const theme = AP.map?.base !== 'photo' ? 'LT:' : 'DK:';
-      const key = theme + (useLocal ? 'L:' : 'G:') + f.ti;
-      const url = cldUrls[key] || (cldUrls[key] = renderGrid(CL.grid, f.ti, 'clouds'));
-      map.getSource(CLD_ID).updateImage({ url, coordinates: fcCoords() });
-      map.setPaintProperty(CLD_ID, 'raster-opacity', AP.see.op);
-    }
+    const t0 = Math.floor(f.ti), u = f.ti - t0, A = coverAt(CL.grid, t0), Z = u ? coverAt(CL.grid, t0 + 1) : A, mix = (p, q) => (u ? p.map((v, k) => v * (1 - u) + q[k] * u) : p), F = { nx: A.nx, ny: A.ny, lo: mix(A.lo, Z.lo), hi: mix(A.hi, Z.hi) };
+    const day = AP.sun.pos(new Date(f.time), 46.8, 8.2).alt > 0; AP.sky.cover(F, GRID, day); if (CL.day !== day) { CL.day = day; AP.legende?.soon(); }
+    const b = AP.$('#cBig');
+    if (b) { let n = 0, s = 0; const v = AP.map.visibleBounds?.() || map.getBounds(), x0 = ((v.getWest() - GRID.w) / (GRID.e - GRID.w)) * A.nx, x1 = ((v.getEast() - GRID.w) / (GRID.e - GRID.w)) * A.nx; for (let y = 0; y < A.ny; y++) { const la = rowLat(y, A.ny); if (la > v.getNorth() || la < v.getSouth()) continue; for (let x = Math.max(0, Math.floor(x0)); x < Math.min(A.nx, x1); x++) { s += F.lo[y * A.nx + x]; n++; } }
+      const c = n ? s / n : 0; b.textContent = `${c < 15 ? (day ? 'Meist sonnig' : 'Meist klar') : c < 45 ? 'Leicht bewölkt' : c < 75 ? 'Bewölkt' : 'Fast bedeckt'}, ${Math.round(c / 10) * 10} %`; }
     const t = AP.$('#cTime');
     if (t) {
       const d = new Date(f.time), today = new Date().toDateString() === d.toDateString();
-      t.innerHTML = `${today ? 'Heute ' : barDay(d)}${AP.fmtTime(f.time)} <small class="tag">Wolken</small>`;
+      t.textContent = `${today ? 'Heute ' : barDay(d)}${AP.fmtTime(f.time)}`;
     }
     const s = AP.$('#cSlider'); if (s) s.value = i;
   };
@@ -800,21 +706,17 @@
     const bar = AP.$('#cloudBar');
     if (!bar) return;
     bar.innerHTML = `
-      <div class="lg-bar-row">
-        <button class="lg-orb primary" id="cPlay" aria-label="Abspielen">${AP.ic('play', 18)}</button>
-        <div class="grow" style="min-width:0">
-          <div class="row" style="justify-content:space-between;align-items:center;gap:6px"><span class="rt num" id="cTime"></span><div class="row" style="gap:4px"><button type="button" class="lg-mini" data-cj="0">Jetzt</button><button type="button" class="lg-mini" data-cj="3">+3h</button><button type="button" class="lg-mini" data-cj="12">+12h</button></div></div>
-          <input type="range" class="lg-range" id="cSlider" aria-label="Zeitpunkt der Wolkenprognose" min="0" max="${Math.max(0, CL.frames.length - 1)}" value="${CL.idx}">
-          <div class="row muted" style="justify-content:space-between;font-size:11px;margin-top:2px"><span>klar</span><span>aufgelockert</span><span>dicht</span>${AP.see.btn()}</div>
-        </div>
-        <button class="lg-orb" id="cClose" aria-label="Schliessen">${AP.ic('close', 17)}</button>
-      </div>`;
+      <div class="sk-top"><button class="lg-orb primary" id="cPlay" aria-label="Abspielen">${AP.ic('play', 18)}</button>
+        <div class="sk-t"><b id="cBig">Wolken</b><small><span id="cTime"></span></small></div>
+        ${AP.see.btn()}<button class="lg-orb" id="cClose" aria-label="Schliessen">${AP.ic('close', 17)}</button></div>
+      <input type="range" class="lg-range" id="cSlider" aria-label="Zeitpunkt der Wolkenprognose" min="0" max="${Math.max(0, CL.frames.length - 1)}" value="${CL.idx}">
+      <div class="sk-b"><button type="button" class="lg-mini" data-cj="0">Jetzt</button><button type="button" class="lg-mini" data-cj="3">+3 h</button><button type="button" class="lg-mini" data-cj="12">+12 h</button><button type="button" class="lg-mini" data-cj="24">+24 h</button><span>Menge laut Prognose, Form gezeichnet</span></div>`;
     AP.$('#cSlider', bar).oninput = (e) => { cldStop(); CL.show(+e.target.value); };
     AP.$('#cClose', bar).onclick = () => CL.toggle(false);
     AP.$('#cPlay', bar).onclick = () => {
       if (CL.timer) return cldStop();
       AP.$('#cPlay', bar).innerHTML = AP.ic('pause', 18);
-      CL.timer = setInterval(() => CL.show((CL.idx + 1) % CL.frames.length), 240);
+      CL.timer = setInterval(() => CL.show((CL.idx + 1) % CL.frames.length), 200);
     };
     AP.$$('[data-cj]', bar).forEach((b) => (b.onclick = () => { AP.haptic(6); CL.jump(Date.now() + (+b.dataset.cj) * 36e5); }));
   }
@@ -825,8 +727,7 @@
     const map = AP.map.gl, bar = AP.$('#cloudBar');
     if (!on) {
       cldStop();
-      if (map?.getLayer?.(CLD_ID)) map.removeLayer(CLD_ID);
-      if (map?.getSource?.(CLD_ID)) map.removeSource(CLD_ID);
+      AP.sky.off();
       bar?.classList.add('hidden');
       AP.emit('clouds', false);
       return;
@@ -840,10 +741,9 @@
       return;
     }
     CL.grid = grid;
-    Object.keys(cldUrls).forEach((k) => delete cldUrls[k]);
+    coverClear();
     const now = Date.now();
     CL.frames = grid.times.flatMap((t, i) => [0, 1].filter((k) => k === 0 || i < grid.times.length - 1).map((k) => ({ time: t + k * 30 * 60e3, ti: i + k * 0.5 }))).filter((f) => f.time >= now - 30 * 60e3 && f.time <= now + 48 * 36e5);
-    addCloudLayer();
     if (!R._zoomBound && map && !AP.map.noGL) {
       R._zoomBound = true;
       map.on('moveend', () => {
@@ -854,7 +754,7 @@
           else if (localGrid) {
             localGrid = null; localBounds = null;
             Object.keys(dataUrls).forEach((k) => delete dataUrls[k]);
-            Object.keys(cldUrls).forEach((k) => delete cldUrls[k]);
+            coverClear();
             if (R.on && R.frames[R.idx]?.future) R.show(R.idx);
             if (CL.on && CL.frames[CL.idx]) CL.show(CL.idx);
           }

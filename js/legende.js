@@ -1,9 +1,11 @@
-/* Legende oben links auf der Karte. Sie ist immer da und zeigt nur, was gerade wirklich auf der Karte liegt.
-   Antippen öffnet die grosse Fassung: dort lassen sich die Wege einzeln ein- und ausschalten. */
+/* Legende oben links auf der Karte. Sie ist immer da: bei den normalen Wegen als kleiner Knopf, bei Schnee, Nebel, Sonne
+   und Ähnlichem direkt offen. Sie zeigt nur, was gerade wirklich auf der Karte liegt. Antippen öffnet die grosse Fassung: dort lassen sich die Wege einzeln ein- und ausschalten. */
 (function () {
   'use strict';
   const AP = window.AP;
   const L = (AP.legende = { open: false });
+  // Diese Ebenen versteht man ohne Legende nicht: dann ist sie von selbst offen, sonst eingeklappt
+  L.special = (s) => !!(s.snow || s.clouds || s.fog || s.sun || s.slope || s.wrz || s.ava || s.pistes || s.regions || s.water);
   let el = null, bound = false, timer = 0, last = '';
 
   const ln = (c, t) => [`<i class="ln" style="background:${c}"></i>`, t];
@@ -47,8 +49,8 @@
     if (s.cams) r.push(pt('#7C3AED', 'Webcam'));
     if (s.regions) r.push(['<i class="bx wide" style="background:linear-gradient(90deg,#94A6B8,#F0E0A0 45%,#FFB020 85%)"></i>', 'grau bis sonnig'], box('#6DA2EC', 'Regen'), box('#A9B6F7', 'Schnee'), box('#8B6FE8', 'Sturm'));
     if (s.snow) r.push(['<i class="bx wide" style="background:linear-gradient(90deg,#DBEAFE,#A5CDFC 15%,#60A5FA 35%,#3B82F6 55%,#6D40E6 75%,#4C1D95)"></i>', '5 bis 250 cm Schnee'], pt('#2563EB', 'gemessen'), box('#A5CDFC', 'geschätzt'));
-    if (s.clouds) r.push(box('linear-gradient(135deg,#fff,#AEBBC7)', 'Wolken'));
-    if (s.fog) r.push(box('#CBD5DD', 'Nebel'));
+    if (s.clouds) r.push(box('linear-gradient(135deg,#fff 40%,#B9C6D8)', 'Wolken'), ...(s.day ? [box('#FFE9B0', 'Sonne')] : [box('#EDF1F5', 'klar')]));
+    if (s.fog) r.push(box(s.photo ? '#DCE4EC' : '#93A0B2', 'im Nebel'), box('#FFE2A8', 'über dem Nebel'));
     return { rows: r, far };
   };
 
@@ -58,7 +60,7 @@
     return {
       vis, z: g?.getZoom?.() || 8, winter, off: o, route: !!M.hasRoute?.(), tours: !!M.toursShown?.length, circle: !!AP.where?.hasCircle?.(),
       snowDash: vis('vtrail-snow-dash'), ski: vis('ski-pt'), pistes: vis('ov-pistes'), slope: !!o.slope, wrz: o.wrz === true, ava: AP.avalanche?.mapOn ? AP.avalanche.legendRows() : null,
-      sun: AP.sun?.on ? AP.sun.mode || 'now' : null, water: !!AP.water?.on, reports: !!AP.reports?.on, cams: !!AP.webcams?.on, regions: !!AP.where?.on, snow: !!AP.snow?.on, clouds: !!AP.clouds?.on, fog: !!AP.fog?.on
+      sun: AP.sun?.on ? AP.sun.mode || 'now' : null, water: !!AP.water?.on, reports: !!AP.reports?.on, cams: !!AP.webcams?.on, regions: !!AP.where?.on, snow: !!AP.snow?.on, clouds: !!AP.clouds?.on, day: AP.clouds?.on && AP.sun.pos(new Date(AP.clouds.frames[AP.clouds.idx]?.time || Date.now()), 46.8, 8.2).alt > 0, fog: !!AP.fog?.on, photo: M.base === 'photo'
     };
   };
 
@@ -80,14 +82,14 @@
   L.draw = () => {
     if (!AP.map || AP.map.noGL) { el?.remove(); el = null; return; }
     if (!el) { el = document.createElement('div'); el.id = 'ovLeg'; el.className = 'map-leg ov-leg'; el.setAttribute('role', 'region'); el.setAttribute('aria-label', 'Legende der Karte'); document.body.appendChild(el); last = ''; }
-    const { rows, far } = L.rows(state());
+    const st = state(), { rows, far } = L.rows(st), fold = !L.open && !L.special(st);
     const list = rows.map(([i, t]) => `<span>${i}${t}</span>`).join('') + (far ? `<em>${rows.length ? 'Näher zoomen für Wege' : 'Zoome näher, dann siehst du die Wege.'}</em>` : rows.length ? '' : '<em>Nur die Karte, keine Ebene ist ein.</em>');
     const html = L.open
       ? `<div class="ml-head"><b>Legende</b><button type="button" id="legX" aria-label="Legende verkleinern">${AP.ic('close', 16)}</button></div><div class="leg-mini-l">${list}</div>${AP.map.legendHtml()}`
-      : `<button type="button" class="leg-mini" aria-expanded="false" title="Antippen für mehr"><b>Legende${AP.ic('next', 12)}</b><span class="leg-mini-l">${list}</span></button>`;
+      : `<button type="button" class="leg-mini" aria-expanded="false" title="Antippen für mehr"><b>${AP.ic('layers', 15)}Legende${AP.ic('next', 12)}</b>${fold ? '' : `<span class="leg-mini-l">${list}</span>`}</button>`;
     if (html !== last) {
       const was = el.contains(document.activeElement) ? document.activeElement.dataset.legOv : ''; // Fokus behalten, wenn neu gezeichnet wird
-      last = html; el.classList.toggle('open', L.open); el.innerHTML = html;
+      last = html; el.classList.toggle('open', L.open); el.classList.toggle('fold', fold); el.innerHTML = html;
       if (L.open) { AP.map.bindLegendToggles(el); if (was) el.querySelector(`[data-leg-ov="${was}"]`)?.focus({ preventScroll: true }); el.querySelector('#legX').onclick = () => { AP.haptic?.(4); L.open = false; L.draw(); el.querySelector('button')?.focus({ preventScroll: true }); }; }
       else el.firstElementChild.onclick = () => { AP.haptic?.(4); L.open = true; L.draw(); el.querySelector('#legX')?.focus({ preventScroll: true }); };
     }

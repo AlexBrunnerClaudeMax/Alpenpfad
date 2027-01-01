@@ -75,8 +75,9 @@
   const ALPINE = ['alpine_hiking', 'demanding_alpine_hiking', 'difficult_alpine_hiking'];
   M.overlays = AP.store.get('overlays6', null) || { trails: true, wtrails: true, snowshoe: true, skitours: true, slope: false, oev: false, sights: false };
   if (!AP.store.get('oevDef384', false)) { M.overlays.oev = false; AP.store.set('overlays6', M.overlays); AP.store.set('oevDef384', 1); }
-  // 4.18.1: einmal alle drei Wegarten wieder einschalten. Ausgeschaltete standen vorher als graue Striche ohne Eintrag in der Legende da
-  if (!AP.store.get('hikeDef4181', false)) { for (const k of ['hikeT1', 'hikeT2', 'hikeT4']) delete M.overlays[k]; AP.store.set('overlays6', M.overlays); AP.store.set('hikeDef4181', 1); }
+  // Im Sommer sind die drei Wegarten beim Start und beim Wechsel auf Sommer immer eingeschaltet. Ausschalten gilt nur, bis die App neu startet
+  const summerWays = () => { if (AP.settings.season === 'winter') return; M.overlays.trails = true; for (const k of ['hikeT1', 'hikeT2', 'hikeT4']) delete M.overlays[k]; };
+  summerWays();
   if (!AP.store.get('winWaysDef452', false)) {
     M.overlays.trails = true;
     M.overlays.wtrails = true;
@@ -871,7 +872,7 @@
       AP.on('view', setMode);
       setMode(AP.app?.view);
     }
-    AP.on('season', () => M.applyStyle());
+    AP.on('season', () => { summerWays(); M.applyStyle(); });
   };
 
   M.whenReady = (fn) => (M.loaded ? fn() : AP.on('map:ready', fn));

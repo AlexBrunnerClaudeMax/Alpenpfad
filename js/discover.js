@@ -1672,7 +1672,7 @@
       <div class="res-bar">
         <button type="button" class="rb-main" id="editSetup" aria-label="Plan ändern: ${AP.esc(h.name)}, ${AP.esc(sumTxt)}">
           <span class="rb-ic">${AP.ic('compass', 19)}</span>
-          <span class="grow"><b>${AP.esc(h.name)}</b><small class="fit">${sumTxt.split(' · ').map((x, i) => `<span>${i ? ' · ' : ''}${AP.esc(x)}</span>`).join('')}</small></span>
+          <span class="grow"><b>${AP.esc(h.name)}</b><small class="fit">${sumTxt.split(' · ').map((x, i) => `<span>${i ? ' · ' : ''}${AP.esc(x.replace(/(\d+)\. (Jan|Feb|Mär|Apr|Mai|Jun|Jul|Aug|Sep|Okt|Nov|Dez)[a-zä]*\.?$/, (m, t, k) => `${t}.${'JanFebMärAprMaiJunJulAugSepOktNovDez'.indexOf(k) / 3 + 1}.`))}</span>`).join('')}</small></span>
           <span class="rb-edit" title="Plan ändern"><span class="rb-et">Plan ändern</span>${AP.ic('edit', 16)}</span>
         </button>
         ${rg ? '' : home ? `<div class="rb-rad" role="group" aria-label="Umkreis">${radTo(-1)}<span><small>Umkreis</small><b class="num">${st.radius >= 999 ? 'ganze CH' : st.radius + ' km'}</b></span>${radTo(1)}</div>`

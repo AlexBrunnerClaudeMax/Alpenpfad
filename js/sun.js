@@ -236,6 +236,7 @@
   const seeOf = (g) => { const D = AP.dem, b = AP.map.visibleBounds?.() || AP.map.gl.getBounds(); return [D.mx(b.getWest(), g.z) * SZ - g.x0, D.my(b.getNorth(), g.z) * SZ - g.y0, D.mx(b.getEast(), g.z) * SZ - g.x0, D.my(b.getSouth(), g.z) * SZ - g.y0]; };
 
   S._t = () => ({ far, near });
+  S.grid = { near: nearGrid, sharpen, corners, hole: holeOf }; // auch für Nebel (js/himmel.js)
   function paint(az, alt, fast) {
     if (!far || !AP.map.gl.getSource('sun-far')) return null; const D = AP.dem;
     const fs = D.shade(far.H, far.w, far.h, az, alt, far.cell), n = near && (fast && near.w * near.h > 3e5 ? light(near) : near);

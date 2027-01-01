@@ -8,12 +8,12 @@
   const RAD = Math.PI / 180, DEG = 180 / Math.PI, FAR = 80000;
   const pause = () => new Promise((r) => setTimeout(r));
 
-  /* Höhen: nah sehr fein (rund 7 m), dann 13 m, 52 m und ganz weit weg das Grundrelief (210 m). Zurück: h(lon, lat, Entfernung) */
+  /* Höhen: nah sehr fein (rund 7 m), dann 13 m, 26 m, 52 m und ganz weit weg das Grundrelief (210 m). Zurück: h(lon, lat, Entfernung) */
   P.ground = async (ll, fine) => {
     const D = AP.dem, base = D.reader(await D.base()); if (!fine) { const h = (lon, lat) => base(lon, lat); h.miss = 0; return h; }
-    const A = (r, z) => D.area(D.bbox([ll], r), z).catch(() => null), [a, b, c] = await Promise.all([A(1500, 13), A(6000, 12), A(25000, 10)]), L = [[1450, a], [5900, b], [24500, c]].filter((x) => x[1]);
+    const A = (r, z) => D.area(D.bbox([ll], r), z).catch(() => null), [a, b, m, c] = await Promise.all([A(1500, 13), A(6000, 12), A(16000, 11), A(30000, 10)]), L = [[1450, a], [5900, b], [15700, m], [29500, c]].filter((x) => x[1]);
     const h = (lon, lat, q) => { for (const [r, f] of L) if (q < r) { const v = f(lon, lat); if (Number.isFinite(v)) return v; } return base(lon, lat); };
-    h.miss = [a, b, c].reduce((s, x) => s + (x ? x.miss : 9), 0); return h;
+    h.miss = [a, b, m, c].reduce((s, x) => s + (x ? x.miss : 9), 0); return h;
   };
   // Steigung des Blicks zu einem Punkt: Höhe über dem Auge geteilt durch Entfernung, Erdkrümmung abgezogen
   const slope = (h, eye, q) => (h - eye - AP.dem.drop(q)) / q;
@@ -29,9 +29,26 @@
     return { ang: Math.atan(t) * DEG, brg, sees: t >= m - 0.0004, clear: (t - m) * DEG };
   };
 
-  /* Netz rechnen. nA = Anzahl Strahlen. Zurück:
+  // Ort oder See: sieht man die Stelle vom Auge aus? up = Meter über dem Boden. Zurück wie bei spot
+  P.point = (ll, eye, h, p, up = 4) => {
+    const d = AP.dist(ll, p.ll), v0 = h(p.ll[0], p.ll[1], d); if (v0 !== v0) return null; const t = slope(v0 + up, eye, d); let m = -1e9;
+    for (let q = 20; q < d * 0.985 - 20; q += Math.max(12, q * 0.01)) { const u = q / d, v = h(ll[0] + (p.ll[0] - ll[0]) * u, ll[1] + (p.ll[1] - ll[1]) * u, q); if (v === v) { const s = slope(v, eye, q); if (s > m) { m = s; if (m > t + 0.0008) return null; } } }
+    return { ang: Math.atan(t) * DEG, brg: (Math.atan2((p.ll[0] - ll[0]) * Math.cos(((p.ll[1] + ll[1]) / 2) * RAD), p.ll[1] - ll[1]) * DEG + 360) % 360, d };
+  };
+  // Welcher Punkt im Gelände liegt in dieser Richtung? null = Himmel
+  P.hit = (ll, eye, h, az, ang) => {
+    const a = az * RAD, sx = Math.sin(a) / (111320 * Math.cos(ll[1] * RAD)), sy = Math.cos(a) / 111320, t = Math.tan(ang * RAD);
+    for (let q = 30; q < FAR; q += Math.max(6, q * 0.004)) { const p = [ll[0] + sx * q, ll[1] + sy * q], v = h(p[0], p[1], q); if (v === v && slope(v, eye, q) >= t) return { ll: p, d: q }; } return null;
+  };
+  /* Beim Heranzoomen: feine Höhen rund um den Ort im Blick. Zurück: h wie bei ground */
+  P.closer = async (to, d, h) => {
+    const r = Math.max(2500, Math.min(9000, d * 0.3)), z = d > 30000 ? 11 : d > 9000 ? 12 : 13, f = await AP.dem.area(AP.dem.bbox([to], z === 13 ? Math.min(r, 3200) : r), z), w = AP.dem.bbox([to], (z === 13 ? Math.min(r, 3200) : r) * 0.97);
+    return (lon, lat, q) => { if (lon > w[0] && lon < w[2] && lat > w[1] && lat < w[3]) { const v = f(lon, lat); if (v === v) return v; } return h(lon, lat, q); };
+  };
+
+  /* Netz rechnen. nA = Anzahl Strahlen. from, to = nur diese Strahlen (Ausschnitt beim Heranzoomen). Zurück:
      V (x Ost, y Nord, z oben, Normale, Ortsraster, Schnee), I (Dreiecke), hz (Horizont je Strahl in Grad), ridge (Umrisse: Strahl, Winkel links, rechts, Entfernung) */
-  P.mesh = async (ll, eye, h, nA, { alive = () => true, snow = null, step = 0.0068 } = {}) => {
+  P.mesh = async (ll, eye, h, nA, { alive = () => true, snow = null, step = 0.0068, from = 0, to = nA } = {}) => {
     const D = AP.dem, kx = 111320 * Math.cos(ll[1] * RAD), ds = []; for (let q = 0.8; q < FAR; q += Math.max(q < 30 ? 1.5 : 3, q * step)) ds.push(q);
     const n = ds.length, hz = new Float32Array(nA), dr = ds.map(D.drop); let V = new Float32Array(1 << 18), I = new Uint32Array(1 << 18), nv = 0, ni = 0; const ridge = [];
     const X0 = D.mx(ll[0], 0), Y0 = D.my(ll[1], 0), W = 10, grow = (A, need) => { if (need <= A.length) return A; const B = new A.constructor(Math.max(A.length * 2, need)); B.set(A); return B; };
@@ -52,8 +69,8 @@
       V[i] = sa * q; V[i + 1] = ca * q; V[i + 2] = z - eye - dr[k]; V[i + 3] = nx * l; V[i + 4] = ny * l; V[i + 5] = l; V[i + 6] = (D.mx(lon, 0) - X0) * 4096; V[i + 7] = (D.my(lat, 0) - Y0) * 4096; V[i + 8] = z; V[i + 9] = snow ? snow(lon, lat, z) : 0;
       return (o.id[k] = nv++);
     };
-    for (let c = 0; c <= nA; c++) {
-      if (c < nA) { cur.c = c; hz[c] = ray(c, cur); } else { cur = { ...first, id: new Int32Array(n).fill(-1), c: nA }; }
+    for (let c = from; c <= to; c++) {
+      if (c < nA || from) { cur.c = c; hz[((c % nA) + nA) % nA] = ray(c, cur); } else { cur = { ...first, id: new Int32Array(n).fill(-1), c: nA }; }
       if (prev) {
         for (let k = 0; k < n - 1; k++) {
           if (!(prev.see[k] | prev.see[k + 1] | cur.see[k] | cur.see[k + 1])) continue; if (prev.z[k] !== prev.z[k] || prev.z[k + 1] !== prev.z[k + 1] || cur.z[k] !== cur.z[k] || cur.z[k + 1] !== cur.z[k + 1]) continue;
@@ -63,7 +80,7 @@
         // Umrisse verbinden: gleicher Grat in zwei Strahlen nebeneinander
         for (const [a, q] of prev.edges) { let best = null, bd = 0.9 * (360 / nA) + 0.16; for (const [b, r] of cur.edges) { const w = Math.abs(a - b); if (w < bd && Math.abs(q - r) < Math.max(120, q * 0.14)) { bd = w; best = [b, r]; } } if (best) ridge.push([c - 1, a, best[0], q]); }
       }
-      if (c === 0) first = { z: cur.z.slice(), see: cur.see.slice(), edges: cur.edges.map((e) => e.slice()) };
+      if (c === 0 && !from) first = { z: cur.z.slice(), see: cur.see.slice(), edges: cur.edges.map((e) => e.slice()) };
       const old = prev; prev = cur; cur = old && old.z ? old : col();
       if (performance.now() - t0 > 24) { await pause(); if (!alive()) return null; t0 = performance.now(); }
     }
@@ -85,12 +102,16 @@
   in vec3 p; in vec3 n; in vec2 m; in vec2 e; uniform mat4 M; out vec3 vN; out vec2 vM; out vec2 vE; out vec3 vP; void main(){ gl_Position = M * vec4(p, 1.); vN = n; vM = m; vE = e; vP = p; }`;
   const FS = `#version 300 es
   precision highp float; in vec3 vN; in vec2 vM; in vec2 vE; in vec3 vP; out vec4 o;
-  uniform sampler2D T0, T1, T2, T3; uniform vec4 B[4]; uniform vec3 S; uniform vec3 C; uniform vec3 H; uniform float on[4];
+  uniform sampler2D T0, T1, T2, T3, T4, T5; uniform vec4 B[6]; uniform vec3 S; uniform vec3 C; uniform vec3 H; uniform float on[6];
+  float rnd(vec2 p){ p = fract(p * vec2(.1031, .1030)); p += dot(p, p.yx + 33.33); return fract((p.x + p.y) * p.x); }
+  float ns(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f); return mix(mix(rnd(i), rnd(i + vec2(1., 0.)), f.x), mix(rnd(i + vec2(0., 1.)), rnd(i + 1.), f.x), f.y); }
   vec4 pick(sampler2D t, vec4 b, float k){ vec2 u = (vM - b.xy) * b.z; vec2 a = smoothstep(vec2(0.), vec2(.04), u) * smoothstep(vec2(0.), vec2(.04), 1. - u); vec4 c = texture(t, u); return vec4(c.rgb, c.a * a.x * a.y * k); }
   void main(){
     vec3 N = normalize(vN); float d = length(vP), h = vE.x, st = length(N.xy) / max(N.z, .05);
     vec3 col = mix(mix(vec3(.33,.45,.28), vec3(.50,.52,.38), clamp((h - 1500.) / 700., 0., 1.)), vec3(.56,.55,.53), clamp(max((h - 2300.) / 600., (st - .9) / .7), 0., 1.));
-    vec4 a; a = pick(T3, B[3], on[3]); col = mix(col, a.rgb, a.a); a = pick(T2, B[2], on[2]); col = mix(col, a.rgb, a.a); a = pick(T1, B[1], on[1]); col = mix(col, a.rgb, a.a); a = pick(T0, B[0], on[0]); col = mix(col, a.rgb, a.a);
+    vec4 a; a = pick(T4, B[4], on[4]); col = mix(col, a.rgb, a.a); a = pick(T3, B[3], on[3]); col = mix(col, a.rgb, a.a); a = pick(T2, B[2], on[2]); col = mix(col, a.rgb, a.a); a = pick(T1, B[1], on[1]); col = mix(col, a.rgb, a.a); a = pick(T0, B[0], on[0]); col = mix(col, a.rgb, a.a); a = pick(T5, B[5], on[5]); col = mix(col, a.rgb, a.a);
+    // Ganz nah reicht das Luftbild nicht: feine Körnung wie Gras und Geröll, nach 160 m ist sie weg
+    float nr = 1. - smoothstep(30., 160., d); if (nr > 0.) { float g1 = ns(vP.xy * 1.3), g2 = ns(vP.xy * 5.1), g3 = ns(vP.xy * 17.); float g = g1 * .45 + g2 * .33 + g3 * .22 * (1. - smoothstep(6., 30., d)); col *= 1. + (g - .5) * .5 * nr; N = normalize(N + vec3(g2 - .5, g1 - .5, 0.) * .35 * nr); }
     float sn = smoothstep(3., 22., vE.y) * (1. - smoothstep(1.1, 2.1, st) * .75); col = mix(col, vec3(.93, .95, .985), sn);
     float l = max(dot(N, S), 0.); col *= mix(vec3(.74, .82, .96), C, smoothstep(-.05, .75, l)) * (.80 + .30 * l);
     col = pow(clamp(col, 0., 1.), vec3(.94));
@@ -108,57 +129,73 @@
       const g = (this.g = cv.getContext('webgl2', { antialias: true, alpha: false, powerPreference: 'high-performance' })); if (!g) throw new Error('kein WebGL 2');
       this.cv = cv; this.big = big; const mk = (v, f) => { const p = g.createProgram(); for (const [t, s] of [[g.VERTEX_SHADER, v], [g.FRAGMENT_SHADER, f]]) { const x = g.createShader(t); g.shaderSource(x, s); g.compileShader(x); if (!g.getShaderParameter(x, g.COMPILE_STATUS) && !g.isContextLost()) throw new Error(g.getShaderInfoLog(x)); g.attachShader(p, x); } g.linkProgram(p); return p; };
       this.p = mk(VS, FS); this.q = mk(VQ, FQ); const U = (p, L) => Object.fromEntries(L.map((k) => [k, g.getUniformLocation(p, k)]));
-      this.up = U(this.p, ['M', 'S', 'C', 'H', 'B', 'on', 'T0', 'T1', 'T2', 'T3']); this.uq = U(this.q, ['F', 'R', 'U', 'K', 'Y', 'S', 'H']);
-      this.va = g.createVertexArray(); this.vb = g.createBuffer(); this.ib = g.createBuffer(); this.n = 0;
+      this.up = U(this.p, ['M', 'S', 'C', 'H', 'B', 'on', 'T0', 'T1', 'T2', 'T3', 'T4', 'T5']); this.uq = U(this.q, ['F', 'R', 'U', 'K', 'Y', 'S', 'H']);
+      this.slot = [0, 1].map(() => ({ va: g.createVertexArray(), vb: g.createBuffer(), ib: g.createBuffer(), n: 0 }));
       this.qa = g.createVertexArray(); g.bindVertexArray(this.qa); const b = g.createBuffer(); g.bindBuffer(g.ARRAY_BUFFER, b); g.bufferData(g.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), g.STATIC_DRAW); const l = g.getAttribLocation(this.q, 'p'); g.enableVertexAttribArray(l); g.vertexAttribPointer(l, 2, g.FLOAT, false, 0, 0);
-      this.tex = []; this.box = new Float32Array(16); this.on = new Float32Array(4); this.sun = [0.4, -0.5, 0.75]; this.dead = false;
+      this.tex = []; this.box = new Float32Array(24); this.on = new Float32Array(6); this.sun = [0.4, -0.5, 0.75]; this.dead = false;
     }
-    setMesh(m) {
-      const g = this.g; this.m = m; g.bindVertexArray(this.va); g.bindBuffer(g.ARRAY_BUFFER, this.vb); g.bufferData(g.ARRAY_BUFFER, m.V, g.STATIC_DRAW);
+    // Platz 0 = ganzer Rundblick, Platz 1 = feiner Ausschnitt beim Heranzoomen (z = { az, half } in Grad)
+    setMesh(m, z) {
+      const g = this.g, s = this.slot[z ? 1 : 0]; if (z) this.near = z; else { this.m = m; this.near = null; } g.bindVertexArray(s.va); g.bindBuffer(g.ARRAY_BUFFER, s.vb); g.bufferData(g.ARRAY_BUFFER, m.V, g.STATIC_DRAW);
       for (const [k, n, o] of [['p', 3, 0], ['n', 3, 12], ['m', 2, 24], ['e', 2, 32]]) { const l = g.getAttribLocation(this.p, k); g.enableVertexAttribArray(l); g.vertexAttribPointer(l, n, g.FLOAT, false, 40, o); }
-      g.bindBuffer(g.ELEMENT_ARRAY_BUFFER, this.ib); g.bufferData(g.ELEMENT_ARRAY_BUFFER, m.I, g.STATIC_DRAW); this.n = m.I.length;
+      g.bindBuffer(g.ELEMENT_ARRAY_BUFFER, s.ib); g.bufferData(g.ELEMENT_ARRAY_BUFFER, m.I, g.STATIC_DRAW); s.n = m.I.length;
     }
     // Licht: wo die Sonne steht (Grad). Tief stehend ist es wärmer
     light(az, alt) { const a = Math.max(6, alt) * RAD; this.sun = [Math.sin(az * RAD) * Math.cos(a), Math.cos(az * RAD) * Math.cos(a), Math.sin(a)]; const w = Math.max(0, Math.min(1, (alt - 4) / 22)); this.c = [1.16, 0.98 + 0.13 * w, 0.78 + 0.27 * w]; this.h = [0.80 + 0.02 * w, 0.84 + 0.03 * w, 0.87 + 0.05 * w]; }
-    /* Luftbilder: vier Stufen, innen fein, aussen grob. Geladen wird nur, was vom Auge aus wirklich zu sehen ist, das im Blick zuerst */
+    /* Luftbilder: fünf Stufen, innen fein, aussen grob. Geladen wird nur, was vom Auge aus wirklich zu sehen ist, das im Blick zuerst */
     async photos(yaw, alive, tick) {
-      const g = this.g, m = this.m, D = AP.dem, N = this.big ? 8 : 6, Z = this.big ? [17, 15, 13, 11] : [16, 14, 12, 10], jobs = []; this.free();
+      const g = this.g, m = this.m, D = AP.dem, N = this.big ? 8 : 6, Z = this.big ? [19, 17, 15, 13, 11] : [18, 16, 14, 12, 10], jobs = []; this.free();
       const X = D.mx(m.ll[0], 0), Y = D.my(m.ll[1], 0);
       Z.forEach((z, L) => {
-        const s = 2 ** z, tx = Math.round(X * s) - N / 2, ty = Math.round(Y * s) - N / 2, t = g.createTexture(), need = new Map(); this.tex[L] = t; g.activeTexture(g.TEXTURE0 + L); g.bindTexture(g.TEXTURE_2D, t); g.texStorage2D(g.TEXTURE_2D, Math.floor(Math.log2(N * 256)) + 1, g.RGBA8, N * 256, N * 256);
-        for (const [k, v] of [[g.TEXTURE_MIN_FILTER, g.LINEAR_MIPMAP_LINEAR], [g.TEXTURE_MAG_FILTER, g.LINEAR], [g.TEXTURE_WRAP_S, g.CLAMP_TO_EDGE], [g.TEXTURE_WRAP_T, g.CLAMP_TO_EDGE]]) g.texParameteri(g.TEXTURE_2D, k, v);
-        const an = g.getExtension('EXT_texture_filter_anisotropic'); if (an) g.texParameterf(g.TEXTURE_2D, an.TEXTURE_MAX_ANISOTROPY_EXT, 8);
+        const s = 2 ** z, tx = Math.round(X * s) - N / 2, ty = Math.round(Y * s) - N / 2, need = new Map(); this.tex[L] = this.texture(L, N);
         this.box.set([(tx / s - X) * 4096, (ty / s - Y) * 4096, s / 4096 / N, 0], L * 4); this.on[L] = 0;
         const inner = L ? (N / 2 - 1) / 2 ** Z[L - 1] : 0;
         for (let i = 0; i < m.nv; i++) { const dx = m.V[i * 10 + 6] / 4096, dy = m.V[i * 10 + 7] / 4096; if (Math.abs(dx) < inner && Math.abs(dy) < inner) continue; const a = Math.floor((X + dx) * s) - tx, b = Math.floor((Y + dy) * s) - ty; if (a < 0 || b < 0 || a >= N || b >= N) continue; const k = b * N + a, v = need.get(k); if (v) v.n++; else need.set(k, { a, b, n: 1, az: Math.atan2(dx, -dy) * DEG }); }
-        for (const v of need.values()) if (v.n > 2) jobs.push({ ...v, L, z, x: tx + v.a, y: ty + v.b, o: [60, 30, 0, 20][L] });
+        for (const v of need.values()) if (v.n > 2) jobs.push({ ...v, L, z, x: tx + v.a, y: ty + v.b, o: [70, 50, 25, 0, 20][L] });
       });
       // Zuerst, was gerade im Blick ist. Dreht man sich, wird dort weitergeladen
-      const next = () => { const y = yaw(); let b = 0, bv = 1e9; for (let i = 0; i < q.length; i++) { const v = Math.abs(((q[i].az - y + 540) % 360) - 180) + q[i].o; if (v < bv) { bv = v; b = i; } } return q.splice(b, 1)[0]; };
-      const q = jobs.slice(); let dirty = new Set(), bad = 0; const cv = document.createElement('canvas'); cv.width = cv.height = 256; const cx = cv.getContext('2d', { willReadFrequently: true });
+      const r = await this.fill(jobs, next, alive, tick); return r;
+      function next() { const y = yaw(); let b = 0, bv = 1e9; for (let i = 0; i < jobs.length; i++) { const v = Math.abs(((jobs[i].az - y + 540) % 360) - 180) + jobs[i].o; if (v < bv) { bv = v; b = i; } } return jobs.splice(b, 1)[0]; }
+    }
+    async fill(q, next, alive, tick) {
+      const g = this.g, n = q.length; let dirty = new Set(), bad = 0; const cv = document.createElement('canvas'); cv.width = cv.height = 256; const cx = cv.getContext('2d', { willReadFrequently: true });
       const one = async (j) => {
         try {
           const r = await fetch(`https://wmts.geo.admin.ch/1.0.0/ch.swisstopo.swissimage/default/current/3857/${j.z}/${j.x}/${j.y}.jpeg`, { mode: 'cors' }); if (!r.ok) throw 0; const bmp = await createImageBitmap(await r.blob()); if (!alive() || this.dead) return;
           cx.drawImage(bmp, 0, 0, 256, 256); bmp.close?.(); const im = cx.getImageData(0, 0, 256, 256), A = im.data; let w = 0; for (let i = 0; i < A.length; i += 4) if (A[i] > 250 && A[i + 1] > 250 && A[i + 2] > 250) w++;
           // Ausserhalb der Schweiz ist das Luftbild weiss: dort bleibt die gerechnete Farbe
           if (w > 3000) for (let i = 0; i < A.length; i += 4) if (A[i] > 246 && A[i + 1] > 246 && A[i + 2] > 246) A[i + 3] = 0;
-          g.activeTexture(g.TEXTURE0 + j.L); g.bindTexture(g.TEXTURE_2D, this.tex[j.L]); g.texSubImage2D(g.TEXTURE_2D, 0, j.a * 256, j.b * 256, 256, 256, g.RGBA, g.UNSIGNED_BYTE, im.data); this.on[j.L] = 1; dirty.add(j.L);
+          g.activeTexture(g.TEXTURE0 + j.L); g.bindTexture(g.TEXTURE_2D, j.t || this.tex[j.L]); g.texSubImage2D(g.TEXTURE_2D, 0, j.a * 256, j.b * 256, 256, 256, g.RGBA, g.UNSIGNED_BYTE, im.data); if (!j.t) this.on[j.L] = 1; dirty.add(j.L);
         } catch { bad++; }
       };
-      const flush = () => { if (this.dead || !alive()) return; for (const L of dirty) { g.activeTexture(g.TEXTURE0 + L); g.bindTexture(g.TEXTURE_2D, this.tex[L]); g.generateMipmap(g.TEXTURE_2D); } if (dirty.size) { dirty = new Set(); tick(); } };
-      const iv = setInterval(flush, 300); await Promise.all([...Array(8)].map(async () => { while (q.length && alive() && !this.dead) await one(next()); })); clearInterval(iv); flush(); return { n: jobs.length, bad };
+      const flush = () => { if (this.dead || !alive()) return; for (const L of dirty) { if (!this.tex[L]) continue; g.activeTexture(g.TEXTURE0 + L); g.bindTexture(g.TEXTURE_2D, this.tex[L]); g.generateMipmap(g.TEXTURE_2D); } if (dirty.size) { dirty = new Set(); tick(); } };
+      const iv = setInterval(flush, 300); await Promise.all([...Array(8)].map(async () => { while (q.length && alive() && !this.dead) await one(next()); })); clearInterval(iv); flush(); return { n, bad };
+    }
+    texture(L, N) {
+      const g = this.g, t = g.createTexture(); g.activeTexture(g.TEXTURE0 + L); g.bindTexture(g.TEXTURE_2D, t); g.texStorage2D(g.TEXTURE_2D, Math.floor(Math.log2(N * 256)) + 1, g.RGBA8, N * 256, N * 256);
+      for (const [k, v] of [[g.TEXTURE_MIN_FILTER, g.LINEAR_MIPMAP_LINEAR], [g.TEXTURE_MAG_FILTER, g.LINEAR], [g.TEXTURE_WRAP_S, g.CLAMP_TO_EDGE], [g.TEXTURE_WRAP_T, g.CLAMP_TO_EDGE]]) g.texParameteri(g.TEXTURE_2D, k, v);
+      const an = g.getExtension('EXT_texture_filter_anisotropic'); if (an) g.texParameterf(g.TEXTURE_2D, an.TEXTURE_MAX_ANISOTROPY_EXT, 8); return t;
+    }
+    /* Herangezoomt: ein scharfes Luftbild genau dort, wohin man schaut. to = Ort, mpp = Meter pro Bildpunkt, m = feines Netz.
+       Das bisherige scharfe Bild bleibt, bis das neue ganz da ist */
+    async close_up(to, mpp, m, alive, tick) {
+      const g = this.g, D = AP.dem, N = this.big ? 8 : 6, z = Math.max(12, Math.min(18, Math.round(Math.log2((156543 * Math.cos(to[1] * RAD)) / mpp)))), s = 2 ** z, X = D.mx(m.ll[0], 0), Y = D.my(m.ll[1], 0), tx = Math.round(D.mx(to[0], 0) * s) - N / 2, ty = Math.round(D.my(to[1], 0) * s) - N / 2, need = new Set();
+      for (let i = 0; i < m.nv; i++) { const a = Math.floor((X + m.V[i * 10 + 6] / 4096) * s) - tx, b = Math.floor((Y + m.V[i * 10 + 7] / 4096) * s) - ty; if (a >= 0 && b >= 0 && a < N && b < N) need.add(b * N + a); }
+      const t = this.texture(5, N), jobs = [...need].map((k) => ({ a: k % N, b: Math.floor(k / N), L: 5, z, x: tx + (k % N), y: ty + Math.floor(k / N), t })).sort((p, q) => Math.hypot(p.a - N / 2, p.b - N / 2) - Math.hypot(q.a - N / 2, q.b - N / 2));
+      const r = await this.fill(jobs, () => jobs.shift(), alive, () => {}); if (this.dead) return r; if (!alive() || r.bad >= r.n) { g.deleteTexture(t); return r; }
+      if (this.tex[5]) g.deleteTexture(this.tex[5]); this.tex[5] = t; g.activeTexture(g.TEXTURE5); g.bindTexture(g.TEXTURE_2D, t); g.generateMipmap(g.TEXTURE_2D); this.box.set([(tx / s - X) * 4096, (ty / s - Y) * 4096, s / 4096 / N, 0], 20); this.on[5] = 1; tick(); return r;
     }
     draw(c, r) {
       const g = this.g, W = Math.round(c.w * r), H = Math.round(c.h * r); if (this.cv.width !== W || this.cv.height !== H) { this.cv.width = W; this.cv.height = H; } g.viewport(0, 0, W, H);
       const { F, R, U, f, w, h, cy } = c, oy = 1 - (2 * cy) / h; g.disable(g.DEPTH_TEST); g.useProgram(this.q); g.bindVertexArray(this.qa); g.uniform3fv(this.uq.F, F); g.uniform3fv(this.uq.R, R); g.uniform3fv(this.uq.U, U); g.uniform2f(this.uq.K, w / 2 / f, h / 2 / f); g.uniform1f(this.uq.Y, oy); g.uniform3fv(this.uq.S, this.sky || this.sun); g.uniform3fv(this.uq.H, this.h); g.drawArrays(g.TRIANGLES, 0, 3);
-      if (!this.n) return; g.enable(g.DEPTH_TEST); g.clear(g.DEPTH_BUFFER_BIT); g.useProgram(this.p); g.bindVertexArray(this.va);
+      const nz = this.near, one = this.slot[nz && nz.in(c) ? 1 : 0]; if (!one.n) return; g.enable(g.DEPTH_TEST); g.clear(g.DEPTH_BUFFER_BIT); g.useProgram(this.p); g.bindVertexArray(one.va);
       const nr = 0.8, fr = 120000, ax = (2 * f) / w, ay = (2 * f) / h, zz = (fr + nr) / (fr - nr), zw = (-2 * fr * nr) / (fr - nr), M = new Float32Array(16);
       for (let i = 0; i < 3; i++) { M[i * 4] = R[i] * ax; M[i * 4 + 1] = U[i] * ay + F[i] * oy; M[i * 4 + 2] = F[i] * zz; M[i * 4 + 3] = F[i]; } M[14] = zw;
       g.uniformMatrix4fv(this.up.M, false, M); g.uniform3fv(this.up.S, this.sun); g.uniform3fv(this.up.C, this.c); g.uniform3fv(this.up.H, this.h); g.uniform4fv(this.up.B, this.box); g.uniform1fv(this.up.on, this.on);
-      for (let i = 0; i < 4; i++) { g.uniform1i(this.up['T' + i], i); g.activeTexture(g.TEXTURE0 + i); g.bindTexture(g.TEXTURE_2D, this.tex[i] || null); } g.drawElements(g.TRIANGLES, this.n, g.UNSIGNED_INT, 0);
+      for (let i = 0; i < 6; i++) { g.uniform1i(this.up['T' + i], i); g.activeTexture(g.TEXTURE0 + i); g.bindTexture(g.TEXTURE_2D, this.tex[i] || null); } g.drawElements(g.TRIANGLES, one.n, g.UNSIGNED_INT, 0);
     }
     free() { this.tex.forEach((t) => this.g.deleteTexture(t)); this.tex = []; this.on.fill(0); }
-    close() { if (this.dead) return; this.dead = true; try { this.free(); this.g.deleteBuffer(this.vb); this.g.deleteBuffer(this.ib); this.g.getExtension('WEBGL_lose_context')?.loseContext(); } catch {} }
+    close() { if (this.dead) return; this.dead = true; try { this.free(); for (const s of this.slot) { this.g.deleteBuffer(s.vb); this.g.deleteBuffer(s.ib); } this.g.getExtension('WEBGL_lose_context')?.loseContext(); } catch {} }
   };
 
   // ---------- Kamerabild an den Bergen ausrichten ----------

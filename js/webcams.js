@@ -144,6 +144,23 @@
     f.addEventListener('error', () => { clearTimeout(t); if (sp) sp.textContent = 'Live-Vorschau (360° gerade nicht einbettbar)'; });
   }
 
+  /* Wo steht die Kamera? Kleine Landeskarte über dem Livebild, erst auf Wunsch, damit das Bild gross bleibt.
+     Ziehen verschiebt, + und − zoomen, nochmals antippen zeigt wieder das Bild */
+  C.where = (box, w, btn, toBig) => {
+    const old = AP.$('.cam-where', box); if (btn) { btn.setAttribute('aria-pressed', String(!old)); btn.classList.toggle('on', !old); AP.$('span', btn).textContent = old ? 'Wo ist das?' : 'Livebild'; } if (old) { old.remove(); return; }
+    const el = document.createElement('div'); el.className = 'cam-where'; el.setAttribute('role', 'region'); el.setAttribute('aria-label', `Karte, Standort der Webcam ${w.name}`);
+    el.innerHTML = `<div class="cw-t"></div><div class="cw-pin">${AP.ic('camera', 16)}</div><div class="cw-n"><b>${AP.esc(w.name)}</b>${w.ele ? `<small>${AP.fmtNum(w.ele)} m ü. M.</small>` : ''}</div><div class="cw-z"><button type="button" aria-label="Näher">+</button><button type="button" aria-label="Weiter weg">−</button></div><button type="button" class="btn sm cw-big">${AP.ic('map', 15)} Grosse Karte</button><small class="cw-c">© swisstopo</small>`; box.appendChild(el);
+    const T = AP.$('.cw-t', el), pin = AP.$('.cw-pin', el), px = (z) => { const s = 128 * 2 ** z, f = (w.ll[1] * Math.PI) / 180; return [((w.ll[0] + 180) / 360) * s, ((1 - Math.asinh(Math.tan(f)) / Math.PI) / 2) * s]; }; let z = 13, dx = 0, dy = 0, drag = null;
+    const draw = () => {
+      const W = el.clientWidth, H = el.clientHeight, [cx, cy] = px(z), x0 = cx - W / 2 - dx, y0 = cy - H / 2 - dy, keep = new Set();
+      for (let x = Math.floor(x0 / 128); x <= (x0 + W) / 128; x++) for (let y = Math.floor(y0 / 128); y <= (y0 + H) / 128; y++) { const k = `${z}-${x}-${y}`; keep.add(k); let i = T.querySelector(`[data-k="${k}"]`); if (!i) { i = new Image(); i.dataset.k = k; i.alt = ''; i.draggable = false; i.src = `https://wmts.geo.admin.ch/1.0.0/ch.swisstopo.pixelkarte-farbe/default/current/3857/${z}/${x}/${y}.jpeg`; i.onerror = () => i.remove(); T.appendChild(i); } i.style.transform = `translate(${Math.round(x * 128 - x0)}px,${Math.round(y * 128 - y0)}px)`; }
+      for (const i of [...T.children]) if (!keep.has(i.dataset.k)) i.remove(); pin.style.transform = `translate(-50%,-100%) translate(${Math.round(W / 2 + dx)}px,${Math.round(H / 2 + dy)}px)`;
+    };
+    const [a, b] = el.querySelectorAll('.cw-z button'), zoom = (d) => { const n = Math.max(9, Math.min(18, z + d)), k = 2 ** (n - z); z = n; dx *= k; dy *= k; draw(); }; a.onclick = () => zoom(1); b.onclick = () => zoom(-1); AP.$('.cw-big', el).onclick = toBig;
+    el.onpointerdown = (e) => { if (e.target.closest('button')) return; drag = [e.clientX - dx, e.clientY - dy]; el.setPointerCapture(e.pointerId); }; el.onpointermove = (e) => { if (drag) { dx = e.clientX - drag[0]; dy = e.clientY - drag[1]; draw(); } }; el.onpointerup = el.onpointercancel = () => { drag = null; };
+    el.addEventListener('wheel', (e) => { e.preventDefault(); if (Date.now() - (el._w || 0) > 160) { el._w = Date.now(); zoom(e.deltaY < 0 ? 1 : -1); } }, { passive: false }); draw();
+  };
+
   // Vollbild-Betrachter direkt in der App (kein Verlassen der App, mit Vor/Zurück zwischen nahen Kameras)
   C.open = (w, list) => {
     const cams = (list && list.length ? list : C.list.map((x) => ({ ...x, d: AP.dist(w.ll, x.ll) / 1000 })).sort((a, b) => a.d - b.d).slice(0, 12));
@@ -159,7 +176,7 @@
         ${frameHtml(cur, true)}
         <div class="row" style="gap:6px;margin-top:8px;flex-wrap:wrap">
           ${cams.length > 1 ? `<button class="btn sm" id="camPrevBtn" aria-label="Vorherige Webcam">${AP.ic('back', 16)}</button><button class="btn sm" id="camNextBtn" aria-label="Nächste Webcam">${AP.ic('next', 16)}</button>` : ''}
-          <button class="btn sm" id="camMap">${AP.ic('map', 15)} Karte</button>
+          <button class="btn sm" id="camMap" aria-pressed="false">${AP.ic('pin', 15)} <span>Wo ist das?</span></button>
           <button class="btn sm" id="cam3d">${AP.ic('globe', 15)} 3D-Blick</button>
           <button class="btn sm" id="camWx">${AP.ic('cloud', 15)} Wetter</button>
           <button class="btn sm" id="camTours">${AP.ic('route', 15)} Routen hier</button>
@@ -167,7 +184,7 @@
         </div>`;
       bindFrame(c);
       AP.$('[data-close]', c).onclick = close;
-      AP.$('#camMap', c).onclick = () => { close(); AP.panel.set('peek'); AP.map.flyTo(cur.ll, 12.6); };
+      AP.$('#camMap', c).onclick = (e) => C.where(AP.$('#camPrev', c), cur, e.currentTarget, () => { close(); AP.panel.set('peek'); AP.map.flyTo(cur.ll, 12.6); });
       AP.$('#cam3d', c).onclick = () => { close(); AP.panel.set('peek'); AP.map.orbit(cur.ll, { zoom: 13.4, pitch: 66 }); };
       AP.$('#camWx', c).onclick = () => { close(); AP.app.go('weather', { ll: cur.ll, name: cur.name }); };
       AP.$('#camTours', c).onclick = () => { close(); AP.discover.around(cur.ll, cur.name, 6); };
@@ -215,8 +232,8 @@
         <div class="row" style="gap:6px">
           <button class="btn sm" id="stPrev" aria-label="Vorherige">${AP.ic('back', 15)}</button>
           <button class="btn sm" id="stNext" aria-label="Nächste">${AP.ic('next', 15)}</button>
-          <button class="btn sm primary grow" id="stBig">${AP.ic('grid', 15)} Gross ansehen</button>
-          <button class="btn sm" id="stMap" aria-label="Auf Karte">${AP.ic('map', 15)}</button>
+          <button class="btn sm primary grow" id="stBig">${AP.ic('grid', 15)} Gross</button>
+          <button class="btn sm" id="stMap" aria-pressed="false">${AP.ic('pin', 15)} <span>Wo ist das?</span></button>
         </div>
         <div class="cam-links">
           <button type="button" class="chip sm" id="st3d">${AP.ic('globe', 14)} 3D-Blick</button>
@@ -226,7 +243,7 @@
         </div>`;
       bindFrame(stage);
       AP.$('#stBig', stage).onclick = () => C.open(w, shown.slice(0, 20));
-      AP.$('#stMap', stage).onclick = () => { AP.panel.set('peek'); AP.map.flyTo(w.ll, 12.6); };
+      AP.$('#stMap', stage).onclick = (e) => C.where(AP.$('#camPrev', stage), w, e.currentTarget, () => { AP.panel.set('peek'); AP.map.flyTo(w.ll, 12.6); });
       AP.$('#st3d', stage).onclick = () => { AP.panel.set('peek'); AP.map.orbit(w.ll, { zoom: 13.4, pitch: 66 }); };
       AP.$('#stWx', stage).onclick = () => AP.app.go('weather', { ll: w.ll, name: w.name });
       AP.$('#stTours', stage).onclick = () => AP.discover.around(w.ll, w.name, 6);
