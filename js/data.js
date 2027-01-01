@@ -43,7 +43,7 @@
     }
     // «Sunnegga - Weg», «Furggu-Trail»: Das letzte Wort ist kein Ort
     const place = (x) => x && !/^(winter|wander|winterwander|rund|höhen|panorama|schneeschuh)?(weg|trail|tour|route|pfad)$/i.test(x);
-    const cut = (s) => String(s || '').replace(/^\s*Stichroute:\s*/i, '').split(/\s*–\s*|\s+-\s+/).map((x) => x.trim()).filter(place), ft = [tt.from, tt.to].filter(place);
+    const cut = (s) => String(s || '').replace(/^\s*Stichroute:\s*/i, '').replace(/^\S*Rund(?:tour|weg|wanderung) ab (.+?)(?: auf zwei verschiedenen .*| \([\d.]+ km.*|\.)?$/, '$1').split(/\s*–\s*|\s+-\s+/).map((x) => x.trim()).filter(place), ft = [tt.from, tt.to].filter(place);
     let p = r.desc ? cut(r.desc) : ft; if (p.length === 1 && (p[0].match(/-/g) || []).length > 3) p = p[0].split(/\s*-\s*/);
     // «Les Rousses-Les Rousses», «Ovronnaz (télésiège)-Jorasse»: hier trennt ein einzelner Bindestrich zwei Orte
     if (p.length === 1) { const q = p[0].match(/^(.+)-(.+)$/), k = p[0].match(/^([^-]*\))\s*-\s*(.+)$/); if (k) p = [k[1], k[2]]; else if (q && q[1].trim() === q[2].trim()) p = [q[1].trim(), q[2].trim()]; else { const h = p[0].length >> 1; if (p[0][h] === '-' && p[0].slice(0, h) === p[0].slice(h + 1)) p = [p[0].slice(0, h), p[0].slice(h + 1)]; } }

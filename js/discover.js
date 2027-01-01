@@ -1029,13 +1029,13 @@
 
   // ---------- Weitere Orte in der Nähe (Wikipedia, mit Foto und Kurztext) ----------
   const wikiCache = new Map();
-  const BORING = /^(schweiz|suisse|svizzera|svizra)$|\b(bahnhof|haltestelle|gemeinde|bezirk|kanton|wahlkreis|schulhaus|schule|gymnasium|spital|krankenhaus|autobahn|hauptstrasse|liste der|friedhof|gefängnis|kaserne|kraftwerk|kläranlage|einkaufszentrum|stadion|flugplatz)\b/i;
+  const BORING = /^(schweiz|suisse|svizzera|svizra)$|\b(bahnhof|haltestelle|gemeinde|bezirk|kanton|wahlkreis|schulhaus|schule|gymnasium|spital|krankenhaus|autobahn|hauptstrasse|liste der|friedhof|gefängnis|kaserne|kraftwerk|kläranlage|einkaufszentrum|stadion|flugplatz|gare|commune|arrêt|école|hôpital|stazione|comune|scuola|ospedale|railway station|municipality|district|school|hospital)\b/i;
   const COOL = /\b(burg|ruine|schloss|wasserfall|schlucht|tobel|brücke|hängebrücke|aussicht|turm|höhle|grotte|see\b|weiher|berg|gipfel|grat|pass\b|gletscher|kapelle|kloster|abtei|altstadt|park|garten|mühle|naturschutz|moor|seilbahn|standseilbahn|museum|denkmal|quelle|felsen|panorama)\b/i;
   function wikiNear(ll, radKm) {
     const rM = Math.min(10000, Math.max(4000, Math.round((radKm || 15) * 1000)));
-    const key = `${ll[0].toFixed(2)},${ll[1].toFixed(2)}:${rM}`;
+    const key = `${AP.i18n.get()}:${ll[0].toFixed(2)},${ll[1].toFixed(2)}:${rM}`;
     if (wikiCache.has(key)) return wikiCache.get(key);
-    const lang = ll[0] < 7.2 && ll[1] < 47 ? 'fr' : ll[1] < 46.45 && ll[0] > 8.4 && ll[0] < 9.3 ? 'it' : 'de';
+    const own = AP.i18n.get(), lang = own !== 'de' ? own : ll[0] < 7.2 && ll[1] < 47 ? 'fr' : ll[1] < 46.45 && ll[0] > 8.4 && ll[0] < 9.3 ? 'it' : 'de';
     const u = `https://${lang}.wikipedia.org/w/api.php?` + new URLSearchParams({
       action: 'query', format: 'json', formatversion: '2', origin: '*',
       generator: 'geosearch', ggscoord: `${ll[1].toFixed(4)}|${ll[0].toFixed(4)}`, ggsradius: String(rM), ggslimit: '45',

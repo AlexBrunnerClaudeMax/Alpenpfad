@@ -415,7 +415,7 @@
     if (!map.hasImage('ski-badge')) { const i = skiIcon(); map.addImage('ski-badge', i.img, { pixelRatio: i.ratio }); }
     if (!map.hasImage('ski-pill')) { const i = skiPill(); map.addImage('ski-pill', i.img, i.opt); }
     for (const k of Object.keys(POI_IC)) if (!map.hasImage('poi-' + k)) { const i = poiIcon(k); map.addImage('poi-' + k, i.img, { pixelRatio: i.ratio }); }
-    for (const [k, d] of Object.entries(DATA)) if (!map.getSource(k)) map.addSource(k, { type: 'geojson', data: d, lineMetrics: k === 'route' });
+    for (const [k, d] of Object.entries(DATA)) if (!map.getSource(k)) map.addSource(k, { type: 'geojson', data: said(k, d), lineMetrics: k === 'route' });
     const add = (l) => { if (!map.getLayer(l.id)) map.addLayer(l); };
     const lineL = { 'line-cap': 'round', 'line-join': 'round' };
     const avaVis = AP.avalanche?.mapOn ? 'visible' : 'none';
@@ -577,7 +577,10 @@
     AP.emit('map:style');
   }
 
-  M.setData = (src, data) => { DATA[src] = data; if (map && map.getSource(src)) map.getSource(src).setData(data); };
+  const SAY = ['tourlbl', 'chout', 'sights', 'snow', 'reports', 'water', 'plan'], SAYK = ['name', 't', 'label', 'short'];
+  const said = (src, d) => (AP.i18n.get() === 'de' || !SAY.includes(src) || !d?.features ? d : { ...d, features: d.features.map((f) => { const p = { ...f.properties }; for (const k of SAYK) if (typeof p[k] === 'string') p[k] = AP.i18n.t(p[k]); return { ...f, properties: p }; }) });
+  M.setData = (src, data) => { DATA[src] = data; if (map && map.getSource(src)) map.getSource(src).setData(said(src, data)); };
+  AP.on('lang', () => { for (const s of SAY) if (DATA[s]?.features?.length) M.setData(s, DATA[s]); });
 
   let styleToken = 0;
   M.applyStyle = async () => {

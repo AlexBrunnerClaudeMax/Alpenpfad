@@ -1,7 +1,9 @@
 /* All in Alps Mehrsprachigkeit (Deutsch CH, Français, Italiano, English)
-   Standard ist Deutsch (0 Overhead). Beim Wechsel auf FR/IT/EN werden alle sichtbaren
-   UI-Texte, Reiter, Karten-Ebenen, Profil-, Pro- und Wetter-Begriffe sofort übersetzt
-   und beim Zurückwechseln auf Deutsch verlustfrei wiederhergestellt. */
+   Die App schreibt immer Deutsch. Diese Datei übersetzt, was auf dem Bildschirm steht: Texte, Platzhalter,
+   Hinweise und Vorlesetexte. Das Wörterbuch data/lang-XX.json wird erst geladen, wenn eine Sprache gewählt ist.
+   Das deutsche Original bleibt zu jedem Text gespeichert, darum geht das Zurückschalten ohne Verlust.
+   Nicht übersetzt wird, was in einem Element mit translate="no" steht (eigene Namen, Notizen, Chat).
+   Wörterbuch ändern: tools/sprache, danach python3 tools/sprache/bauen.py */
 (function () {
   'use strict';
   const AP = window.AP;
@@ -15,251 +17,255 @@
     { id: 'en', code: 'EN', name: 'English' }
   ];
 
-  // Exakte UI-Begriffe: [fr, it, en]
-  const DICT = {
-    // Haupt-Reiter & Navigation
-    'Entdecken': ['Explorer', 'Esplora', 'Discover'],
-    'Karte': ['Carte', 'Mappa', 'Map'],
-    'Wetter': ['Météo', 'Meteo', 'Weather'],
-    'Profil': ['Profil', 'Profilo', 'Profile'],
-    'Winter': ['Hiver', 'Inverno', 'Winter'],
-    'Sommer': ['Été', 'Estate', 'Summer'],
-    'Berg-KI': ['IA Alpine', 'IA Alpina', 'Mountain AI'],
-    'Zurück': ['Retour', 'Indietro', 'Back'],
-    'Schliessen': ['Fermer', 'Chiudi', 'Close'],
-    'Speichern': ['Enregistrer', 'Salva', 'Save'],
-    'Abbrechen': ['Annuler', 'Annulla', 'Cancel'],
-    'Suchen': ['Rechercher', 'Cerca', 'Search'],
-    'Ort suchen': ['Chercher un lieu', 'Cerca un luogo', 'Search place'],
-    'Ort, Gipfel oder Tour': ['Lieu, sommet ou rando', 'Luogo, vetta o gita', 'Place, peak or tour'],
-    'Mein Standort': ['Ma position', 'La mia posizione', 'My location'],
-    'Weiter': ['Continuer', 'Continua', 'Continue'],
-    'Ansehen': ['Voir', 'Vedi', 'View'],
-    'Teilen': ['Partager', 'Condividi', 'Share'],
-    'Entfernen': ['Supprimer', 'Rimuovi', 'Remove'],
-    'Nochmals': ['Réessayer', 'Riprova', 'Retry'],
-    'Nochmals versuchen': ['Réessayer', 'Riprova', 'Try again'],
+  /* Übersetzer: ein Text wird zuerst als Ganzes gesucht, dann über Muster mit Einsätzen ({0}, {1}),
+     dann in Sätze und Satzteile zerlegt. Gewählt wird das Ergebnis mit den wenigsten offenen Wörtern.
+     Was nicht im Wörterbuch steht (Namen, Orte), bleibt stehen. */
+  const WORD = /[A-Za-zÀ-ÖØ-öø-ÿ]{2,}/g, UNIT = /^(km|cm|mm|kg|mb|gb|kb|chf|fr|gps|sac|cas|sbb|ga|hm|std|min|lv|wgs|ag|uv|ki|pro|gpx|max|st|px|ok|ca)$/i;
+  const open = (s) => { let n = 0; for (const w of s.match(WORD) || []) if (!UNIT.test(w)) n += w.length; return n; };
+  const STATION = /^(Bahnhof|Post|Dorf|Kirche|Zentrum|Talstation|Bergstation|Mittelstation|Bergbahn|Bergbahnen|Seilbahn|Luftseilbahn|Gondelbahn|Schulhaus|Passhöhe|Hotel|Platz|See|Brücke|Schiffstation|Busterminal|Bahn|Hospiz|Kulm|Abzw\.(?:(?! über | nach | ab ).)*)$/;
+  // Orte, die gleich heissen wie ein Wort der App
+  const PLACE = new Set(['Niederschlag', 'Stand', 'Biel', 'Gross', 'Hütten', 'Rund', 'Höhenweg', 'Schlucht', 'Jura', 'Sonne', 'Dorf']);
+  const COMMON = /^(Auto|Winter|Sommer|Bus|Zug|Bahn|Schnee|Regen|Wetter|Nebel|Wind|Sonne|Eis|Karte|Foto|Fotos|Tour|Touren|Route|Hund|Kinder|Familie|Gipfel|Hütte|Seilbahn|Gondelbahn)\b/;
+  const LINK = {
+    nach: ['à', 'a', 'to'], über: ['par', 'via', 'via'], durch: ['par', 'per', 'through'], durchs: ['par', 'per', 'through'], bis: ['jusqu’à', 'fino a', 'to'], zum: ['à', 'a', 'to'], zur: ['à', 'a', 'to'],
+    ins: ['vers', 'in', 'into'], in: ['à', 'in', 'in'], im: ['à', 'in', 'in'], von: ['de', 'da', 'from'], vom: ['de', 'da', 'from'], ab: ['depuis', 'da', 'from'], aus: ['de', 'da', 'from'], und: ['et', 'e', 'and'], oder: ['ou', 'o', 'or'], mit: ['avec', 'con', 'with'],
+    auf: ['sur', 'su', 'up'], bei: ['près de', 'presso', 'near'], beim: ['près de', 'presso', 'near'], via: ['via', 'via', 'via'], am: ['à', 'a', 'at'], an: ['à', 'a', 'at'], entlang: ['le long de', 'lungo', 'along'], gegen: ['vers', 'verso', 'towards'], Richtung: ['direction', 'direzione', 'towards'], sowie: ['et', 'e', 'and']
+  };
+  const HEAD = { Von: ['Depuis', 'Da', 'From'], Vom: ['Depuis', 'Da', 'From'], Ab: ['Depuis', 'Da', 'From'], Aus: ['Depuis', 'Da', 'From'], Über: ['Par', 'Via', 'Via'], Durch: ['Par', 'Per', 'Through'], Nach: ['Vers', 'Verso', 'To'], Im: ['À', 'In', 'In'], In: ['À', 'In', 'In'], Bei: ['Près de', 'Presso', 'Near'], Beim: ['Près de', 'Presso', 'Near'], Zum: ['À', 'A', 'To'], Zur: ['À', 'A', 'To'] };
+  const LINK_RE = new RegExp(`( )(${Object.keys(LINK).join('|')})(?: (?:der|die|das|den|dem|des))? `);
+  // deutsches Alltagswort: dann ist es ein echter Satz und wird nicht Wort für Wort übersetzt
+  const SENT = /(^|[\s(])(ist|sind|war|hat|haben|wird|werden|kann|können|nicht|nichts|etwa|kein|keine|dein|deine|dir|dich|sich|man|wir|es|sie|er|noch|nur|auch|schon|hier|dort|wenn|weil|dass|ohne|sehr|mehr|ein|eine|einen|einem|einer|wie|was|wo)(?=[\s,.;:!?)]|$)|\b\w+st du\b|\b[Dd]u \w+st\b/;
+  const REST = /(^|[\s(])(der|die|das|dem|den|vom|von|zum|zur|zu|ins|im|am|und|oder|über|durch|auf|aus|mit|um|ab|nach|hinauf|hinunter|hinab|vorbei|entlang|unter|hoch|direkt)(?=[\s,.;:)]|$)/;
+  // Datum: «Fr., 1. Januar 2027», «2. Jan.», «Samstag»
+  const WDK = ['Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa', 'So'], WDL = ['Montag', 'Dienstag', 'Mittwoch', 'Donnerstag', 'Freitag', 'Samstag', 'Sonntag'];
+  const MOL = ['Januar', 'Februar', 'März', 'April', 'Mai', 'Juni', 'Juli', 'August', 'September', 'Oktober', 'November', 'Dezember'], MOK = ['Jan', 'Feb', 'März', 'Apr', 'Mai', 'Juni', 'Juli', 'Aug', 'Sept', 'Okt', 'Nov', 'Dez'];
+  const DT = new RegExp(`^(?:(${WDL.join('|')}|${WDK.join('|')})\\.?,? )?(\\d{1,2})\\. (${MOL.join('|')}|${MOK.join('|')}|Sep|Jun|Jul)\\.?(?: (\\d{4}))?([,.:]?)$`);
+  const LOC = ['fr-CH', 'it-CH', 'en-GB'], fm = {};
+  const part = (k, o, d) => (fm[k + JSON.stringify(o)] ||= new Intl.DateTimeFormat(LOC[k], { ...o, timeZone: 'UTC' })).format(d);
+  const date = (s, k) => {
+    const m = DT.exec(s); if (!m) return null;
+    const mi = MOL.indexOf(m[3]) >= 0 ? MOL.indexOf(m[3]) : MOK.findIndex((x) => x.slice(0, 3) === m[3].slice(0, 3)), lm = MOL.includes(m[3]) && m[3].length > 4;
+    const wi = m[1] ? Math.max(WDK.indexOf(m[1]), WDL.indexOf(m[1])) : -1, lw = m[1]?.length > 2;
+    return `${wi >= 0 ? part(k, { weekday: lw ? 'long' : 'short' }, new Date(Date.UTC(2024, 0, 1 + wi))) + (k === 2 || !lw ? ', ' : ' ') : ''}${m[2]}${m[2] === '1' && k === 0 ? 'er' : ''} ${part(k, { month: lm ? 'long' : 'short' }, new Date(Date.UTC(2024, mi, 5)))}${m[4] ? ' ' + m[4] : ''}${m[5]}`;
+  };
+  const esc = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
-    // Entdecken & Filter
-    'Heute': ["Aujourd'hui", 'Oggi', 'Today'],
-    'Morgen': ['Demain', 'Domani', 'Tomorrow'],
-    'Touren': ['Randos', 'Gite', 'Tours'],
-    'Tour': ['Rando', 'Gita', 'Tour'],
-    'Hütten': ['Cabanes', 'Capanne', 'Huts'],
-    'Ausflugsziele': ['Excursions', 'Mete', 'Sights'],
-    'Rundtour': ['Boucle', 'Anello', 'Loop'],
-    'Hin & zurück': ['Aller-retour', 'Andata e ritorno', 'Out & back'],
-    'Schneeschuh': ['Raquettes', 'Ciaspole', 'Snowshoe'],
-    'Skitour': ['Ski de rando', 'Scialpinismo', 'Ski tour'],
-    'Skitouren': ['Ski de rando', 'Scialpinismo', 'Ski tours'],
-    'Winterwandern': ['Rando hivernale', 'Escursione invernale', 'Winter hiking'],
-    'Wandern': ['Randonnée', 'Escursionismo', 'Hiking'],
-    'Bergwandern': ['Rando alpine', 'Escursionismo alpino', 'Mountain hiking'],
-    'Alles': ['Tout', 'Tutto', 'All'],
-    'Startort': ['Point de départ', 'Partenza', 'Start location'],
-    'Startort wählen': ['Choisir le départ', 'Scegli partenza', 'Choose start'],
-    'Ganze Schweiz': ['Toute la Suisse', 'Tutta la Svizzera', 'All of Switzerland'],
-    'Filter zurücksetzen': ['Réinitialiser', 'Reimposta filtri', 'Reset filters'],
-    'Zur Tour': ['Voir la rando', 'Vai alla gita', 'Open tour'],
-
-    // Karte & Ebenen
-    'Modern': ['Moderne', 'Moderna', 'Modern'],
-    'Einfach und klar': ['Simple et clair', 'Semplice e chiara', 'Clean and clear'],
-    'Luftbild': ['Photo aérienne', 'Foto aerea', 'Aerial'],
-    'Foto von oben': ['Vue du dessus', 'Vista dall’alto', 'Satellite view'],
-    'Landeskarte': ['Carte nationale', 'Carta nazionale', 'Topo map'],
-    'Wanderkarte': ['Carte de rando', 'Carta escursionistica', 'Hiking map'],
-    'Touren hier zeigen': ['Afficher les randos ici', 'Mostra gite qui', 'Show tours here'],
-    'Touren ausblenden': ['Masquer les randos', 'Nascondi gite', 'Hide tours'],
-    'Auf der Karte zeigen': ['Afficher sur la carte', 'Mostra sulla mappa', 'Show on map'],
-    'Winterwege': ['Sentiers hiver', 'Sentieri inverno', 'Winter trails'],
-    'Wanderwege': ['Sentiers pédestres', 'Sentieri escursionistici', 'Hiking trails'],
-    'Bahn und Bus': ['Train et bus', 'Treno e bus', 'Train & bus'],
-    'Haltestellen': ['Arrêts', 'Fermate', 'Stops'],
-    'Lawinen': ['Avalanches', 'Valanghe', 'Avalanches'],
-    'Bulletin des SLF': ['Bulletin du SLF', 'Bollettino SLF', 'SLF bulletin'],
-    'Regenradar': ['Radar pluie', 'Radar pioggia', 'Rain radar'],
-    'Jetzt und 48 Stunden': ['Actuel et 48 heures', 'Ora e 48 ore', 'Live & 48 hours'],
-    'Wolken': ['Nuages', 'Nuvole', 'Clouds'],
-    'Prognose 48 Stunden': ['Prévision 48 heures', 'Previsione 48 ore', '48-hour forecast'],
-    'Nebel': ['Brouillard', 'Nebbia', 'Fog'],
-    'Wo er liegt': ['Où il se trouve', 'Dove si trova', 'Where it lies'],
-    'Schneehöhe': ['Hauteur de neige', 'Altezza neve', 'Snow depth'],
-    'Gemessen und geschätzt': ['Mesuré et estimé', 'Misurata e stimata', 'Measured & estimated'],
-    'Steile Hänge': ['Pentes raides', 'Pendii ripidi', 'Steep slopes'],
-    'Über 30 Grad': ['Plus de 30 degrés', 'Oltre 30 gradi', 'Over 30 degrees'],
-    'Wildruhezonen': ['Zones de tranquillité', 'Zone di tranquillità', 'Wildlife zones'],
-    'Schutz für Wildtiere': ['Protection de la faune', 'Tutela della fauna', 'Wildlife protection'],
-    'Skigebiete': ['Domaines skiables', 'Comprensori sciistici', 'Ski resorts'],
-    'Pistenplan': ['Plan des pistes', 'Mappa piste', 'Piste map'],
-    'Webcams': ['Webcams', 'Webcam', 'Webcams'],
-    'Mehr Ebenen': ['Plus de couches', 'Altri livelli', 'More layers'],
-    'Winterwege einzeln wählen': ['Choisir les sentiers hiver', 'Scegli sentieri invernali', 'Select winter trails'],
-    'Was bedeuten die Farben?': ['Signification des couleurs', 'Significato dei colori', 'What do the colors mean?'],
-    'Legende zur Karte': ['Légende de la carte', 'Legenda della mappa', 'Map legend'],
-    'Legende': ['Légende', 'Legenda', 'Legend'],
-    'Route zeichnen': ['Tracer un itinéraire', 'Disegna percorso', 'Draw route'],
-    'Eigene Tour planen': ['Planifier sa rando', 'Pianifica la tua gita', 'Plan your own tour'],
-    'Offline speichern': ['Enregistrer hors ligne', 'Salva offline', 'Save offline'],
-    'Diesen Ausschnitt': ['Cette zone', 'Questa zona', 'This area'],
-    'Karte zeigen': ['Voir la carte', 'Mostra mappa', 'Show map'],
-    'Tippe auf die Karte oder wähle einen Ort.': ['Touche la carte ou choisis un lieu.', 'Tocca la mappa o scegli un luogo.', 'Tap the map or choose a place.'],
-
-    // Profil, Sammlung, Erfolge, Freunde, Einstellungen
-    'Unterwegs': ['En route', 'In giro', 'Active'],
-    'Sammlung': ['Collection', 'Raccolta', 'Collection'],
-    'Notruf': ['Urgence', 'Emergenza', 'Emergency'],
-    'Logbuch': ['Carnet', 'Diario', 'Logbook'],
-    'Konto (freiwillig)': ['Compte (facultatif)', 'Account (facoltativo)', 'Account (optional)'],
-    'Konto und Sicherung': ['Compte et sauvegarde', 'Account e backup', 'Account & backup'],
-    'Konto erstellen': ['Créer un compte', 'Crea account', 'Create account'],
-    'Ich habe schon ein Konto': ['J’ai déjà un compte', 'Ho già un account', 'I already have an account'],
-    'Tour eintragen': ['Ajouter une rando', 'Aggiungi gita', 'Add a tour'],
-    'Als gemacht eintragen': ['Marquer comme faite', 'Segna come fatta', 'Mark as done'],
-    'Freunden zeigen': ['Montrer aux amis', 'Mostra agli amici', 'Show to friends'],
-    'Geteilt': ['Partagé', 'Condivisa', 'Shared'],
-    'Einladen': ['Inviter', 'Invita', 'Invite'],
-    'Annehmen': ['Accepter', 'Accetta', 'Accept'],
-    'Ziel ändern': ['Modifier l’objectif', 'Cambia obiettivo', 'Change goal'],
-    'Jetzt sichern': ['Sauvegarder', 'Salva ora', 'Back up now'],
-    'Erfolge': ['Succès', 'Traguardi', 'Stats'],
-    'Freunde': ['Amis', 'Amici', 'Friends'],
-    'App': ['App', 'App', 'App'],
-    'Sprache': ['Langue', 'Lingua', 'Language'],
-    'Meine Schweiz': ['Ma Suisse', 'La mia Svizzera', 'My Switzerland'],
-    'Login (optional)': ['Connexion (optionnel)', 'Accesso (opzionale)', 'Sign in (optional)'],
-    'Konto aktiv': ['Compte actif', 'Account attivo', 'Account active'],
-    'Konto': ['Compte', 'Account', 'Account'],
-    'Anmelden': ['Connexion', 'Accedi', 'Sign in'],
-    'Ohne Login unterwegs': ['En mode sans connexion', 'Senza accesso', 'Using without sign-in'],
-    'Profil bearbeiten': ['Modifier le profil', 'Modifica profilo', 'Edit profile'],
-    'Tour aufzeichnen': ['Enregistrer une rando', 'Registra gita', 'Record tour'],
-    'Tour suchen': ['Chercher une rando', 'Cerca gita', 'Find tour'],
-    'Merkliste': ['Favoris', 'Preferiti', 'Saved'],
-    'Eigene Routen': ['Mes itinéraires', 'I miei percorsi', 'My routes'],
-    'Für Funkloch gespeichert': ['Enregistré hors ligne', 'Salvato offline', 'Saved offline'],
-    'GPX von Uhr laden': ['Importer GPX (montre)', 'Importa GPX (orologio)', 'Import GPX from watch'],
-    'Story-Bild': ['Image Story', 'Immagine Story', 'Story image'],
-    'Strava / Uhr': ['Strava / Montre', 'Strava / Orologio', 'Strava / Watch'],
-    'Foto': ['Photo', 'Foto', 'Photo'],
-    'Letzte 6 Monate': ['6 derniers mois', 'Ultimi 6 mesi', 'Last 6 months'],
-    'Schweizer Wandergebiete': ['Régions de rando suisses', 'Regioni escursionistiche', 'Swiss hiking regions'],
-    'Aktivitäten deiner Freunde': ['Activités de tes amis', 'Attività dei tuoi amici', 'Friends activity'],
-    'Bergfreunde entdecken': ['Découvrir des amis', 'Scopri amici di montagna', 'Discover mountain friends'],
-    'Einladungs-Link teilen': ['Partager le lien d’invitation', 'Condividi link invito', 'Share invite link'],
-    'Folgen': ['Suivre', 'Segui', 'Follow'],
-    'Entfolgen': ['Ne plus suivre', 'Smetti di seguire', 'Unfollow'],
-    'Applaus': ['Bravo', 'Applauso', 'Kudos'],
-    'Touren dort ansehen': ['Voir les randos là-bas', 'Vedi gite lì', 'View tours there'],
-    'Können und Anreise': ['Niveau et trajet', 'Livello e viaggio', 'Level & travel'],
-    'App aufs Handy': ['App sur le téléphone', 'App sul telefono', 'Get mobile app'],
-    'Sichern und übertragen': ['Sauvegarder et transférer', 'Backup e trasferimento', 'Backup & transfer'],
-    'Weitere Einstellungen': ['Plus de réglages', 'Altre impostazioni', 'More settings'],
-    'Fotos und Street View': ['Photos et Street View', 'Foto e Street View', 'Photos & Street View'],
-    'Hohe Kartenschärfe': ['Haute netteté de la carte', 'Alta nitidezza mappa', 'High map sharpness'],
-    'Display wachhalten': ['Garder l’écran allumé', 'Mantieni schermo acceso', 'Keep screen awake'],
-    'Impressum, Datenschutz, Haftung': ['Mentions, confidentialité', 'Note legali e privacy', 'Imprint, privacy, terms'],
-    'Hilfe': ['Aide', 'Aiuto', 'Help'],
-    'Fragen und Antworten, kurze Einführung': ['FAQ et courte introduction', 'Domande e breve guida', 'FAQ & quick intro'],
-    'Zeit': ['Temps', 'Tempo', 'Time'],
-    'Saison-Ziel': ['Objectif saison', 'Obiettivo stagione', 'Season goal'],
-
-    // Pro
-    'All in Alps Pro': ['All in Alps Pro', 'All in Alps Pro', 'All in Alps Pro'],
-    '7 Tage gratis testen': ['Essai gratuit 7 jours', 'Prova gratis 7 giorni', 'Try 7 days free'],
-    'Mit Pro freischalten': ['Débloquer avec Pro', 'Sblocca con Pro', 'Unlock with Pro'],
-    'Auf Gratis wechseln (Test)': ['Passer en gratuit (test)', 'Passa a gratis (test)', 'Switch to Free (test)'],
-    'Tester- oder Promo-Code einlösen': ['Utiliser un code promo / test', 'Usa un codice promo / test', 'Redeem tester or promo code'],
-    'Einlösen': ['Valider', 'Riscatta', 'Redeem'],
-    'Kompletter ÖV-Tagesplan & Preise': ['Plan TP complet & prix', 'Piano TP completo e prezzi', 'Full transit dayplan & prices']
+  I.engine = (data, k) => {
+    const X = new Map(), P = [], by = new Map(), loose = [], memo = new Map();
+    // «, am Weg: {0}» gilt auch ohne das Komma davor
+    const has = new Set(data.map((e) => e[0]));
+    const more = data.filter((e) => /^, \S/.test(e[0]) && /^, /.test(e[1]) && !has.has(e[0].slice(2))).map((e) => [e[0].slice(2), e[1].slice(2)]);
+    for (const [de, tr] of data.concat(more)) {
+      if (!/\{\d\d?\}/.test(de)) { X.set(de, tr); continue; }
+      const p = { de, tr, n: open(de.replace(/\{\d+\}/g, ' ')), ids: [], re: null };
+      // Kennwort: das längste Wort, das nicht an einem Einsatz klebt
+      const words = (' ' + de + ' ').match(/(?<![}A-Za-zÀ-ÿ])[A-Za-zÀ-ÖØ-öø-ÿ]{2,}(?![{A-Za-zÀ-ÿ])/g) || [];
+      const w = words.sort((a, b) => b.length - a.length)[0];
+      P.push(p); if (w) { if (!by.has(w)) by.set(w, []); by.get(w).push(p); } else loose.push(p);
+    }
+    const comp = (p) => {
+      const one = p.de[0] === '~', end = /[^.][.:…]$/.test(p.de) && !/\}[.:…]$/.test(p.de); if (end) { p.de = p.de.slice(0, -1); p.tr = p.tr.replace(/[\s\u00A0]?[.:…]$/, ''); }
+      const parts = (one ? p.de.slice(1) : p.de).split(/(\{\d+\})/);
+      p.re = new RegExp('^' + parts.map((x) => { const m = /^\{(\d+)\}$/.exec(x); if (m) { p.ids.push(m[1]); return one ? '(\\S*?)' : '([^]*?)'; } return esc(x); }).join('') + (/[.:!?…]$/.test(p.de) ? '$' : '([.:…]?)$'));
+    };
+    const low = (s) => s[0].toLowerCase() + s.slice(1), up = (s) => s[0].toUpperCase() + s.slice(1);
+    const exact = (s) => {
+      let h = X.get(s); if (h != null) return h;
+      const m = /^(.*?)([.:!?…,;]+|\s…)$/.exec(s);
+      if (m && (m[1].length > 4 || m[2] !== '.')) { h = exact(m[1]); if (h != null) return h + (k === 0 && /^[:!?;]/.test(m[2]) ? '\u00A0' : '') + m[2]; }
+      else if (!m) { h = X.get(s + '.') ?? X.get(s + ':'); if (h != null) return h.replace(/\s*[.:]$/, ''); }
+      const c = s[0], o = c !== c.toLowerCase() ? low(s) : up(s);
+      if (o !== s && (h = X.get(o)) != null) return c !== c.toLowerCase() ? up(h) : low(h);
+      return null;
+    };
+    const LV = [/(\n+|\|)/, /((?<=[.!?…»”])(?<!\b(?:ca|bzw|Nr|St|inkl|max|min|evtl|ggf|z|B)\.) +(?!(?<=\d\. )(?:Jan|Feb|März|Apr|Mai|Jun|Jul|Aug|Sep|Okt|Nov|Dez))(?=[A-ZÄÖÜ0-9«„]))/, /( [·•→–] | - |(?<!\d)–|–(?!\d))/, /((?<=[:;]) )/, /(, | \(|^\(|\)|\[|\] ?| \/ |(?<!km)\/| \+ |«|»)/, /(\*\*?)/];
+    const sum = (bits, d, way) => { let t = '', u = 0; const nm = way && !/·|•/.test(bits[1]) && bits.some((b, i) => !(i % 2) && PLACE.has(b)) && bits.some((b, i) => !(i % 2) && !PLACE.has(b) && tr(b, d).u >= 1); for (let i = 0; i < bits.length; i++) { if (i % 2 || !bits[i] || (nm && PLACE.has(bits[i]))) { t += bits[i] || ''; continue; } const r = tr(bits[i], d); t += r.t; u += r.u; } return { t, u }; };
+    const sentences = (bits, d) => {
+      let t = '', u = 0;
+      for (let i = 0; i < bits.length;) {
+        let r = null, j = bits.length - 1;
+        for (; j > i; j -= 2) {
+          const z = bits.slice(i, j + 1).join(''), h = exact(z); if (h != null) { r = { t: h, u: 0 }; break; }
+          if (i || j < bits.length - 1) { const q = pats(z, d, { t: z, u: 1e9 }, 12); if (q.u < 1e9) { r = q; break; } }
+        }
+        if (!r) { j = i; r = tr(bits[i], d); }
+        t += r.t + (bits[j + 1] || ''); u += r.u; i = j + 2;
+      }
+      return { t, u };
+    };
+    function tr(raw, d = 0) {
+      const s = raw.replace(/\u00AD/g, '').replace(/\s+/g, (m) => (m.includes('\n') ? '\n' : ' ')).trim();
+      if (!s || !/[A-Za-zÀ-ÿ]{2}|\b[hm]\b/.test(s)) return { t: raw, u: 0 };
+      let r = memo.get(s);
+      if (!r) { r = find(s, d); if (d < 3) { if (memo.size > 9000) memo.clear(); memo.set(s, r); } }
+      if (s === raw) return r;
+      const a = /^\s*/.exec(raw)[0], b = /\s*$/.exec(raw)[0];
+      return { t: a + r.t + b, u: r.u };
+    }
+    // Muster mit Einsätzen; min = so viele feste Buchstaben braucht das Muster mindestens
+    function pats(s, d, best, min) {
+      if (s.length < 700) {
+        const cand = new Set(loose); for (const w of s.match(WORD) || []) for (const p of by.get(w) || []) cand.add(p);
+        const L = [...cand].sort((a, b) => b.n - a.n || b.de.length - a.de.length); let seen = 0;
+        for (const p of L) {
+          if (p.n < min) break; if (!p.re) comp(p); const m = p.re.exec(s); if (!m || (p.n < 6 && SENT.test(s)) || (/^(\{\d\})+ von \{\d\}$/.test(p.de) && !/^[\d'’., ]+$/.test(m.slice(1, p.ids.length).join('')))) continue;
+          const v = {}, way = / (nach|ab|über) /.test(p.de); let u = 0, ok = true;
+          for (let i = 0; i < p.ids.length; i++) { const g = m[i + 1]; if (g === s) { ok = false; break; } const q = way && PLACE.has(g) ? { t: g, u: 0 } : tr(g, d + 1); v[p.ids[i]] = q.t; u += q.u; }
+          if (ok && (u < best.u || (u === best.u && !seen))) { best = { t: p.tr.replace(/\{(\d+)\}/g, (z, n) => v[n] ?? '') + (m[p.ids.length + 1] || ''), u }; seen++; }
+          if (!best.u || ++seen > 12) break;
+        }
+      }
+      return best;
+    }
+    function find(s, d) {
+      const dt = /^\D{0,12}\d/.test(s) && date(s, k); if (dt) return { t: dt, u: 0 };
+      const h = exact(s); if (h != null) return { t: h, u: 0 };
+      let best = { t: s, u: open(s) }; if (!best.u) { if (!/\d/.test(s)) return best; best.u = 0.5; }
+      if (d > 7) return best;
+      best = pats(s, d, best, 0);
+      // «1 Gering», «Morgen 11:50»: Zahl vorne oder hinten abnehmen
+      const nb = /^(\d[\d.:’']*[.:]? )(\D+)$/.exec(s) || /^(\D+?)( \d[\d.:’']*)$/.exec(s);
+      if (nb && best.u > 0.5) { const i = /^\d/.test(s) ? 2 : 1, e = /^m\b/.test(nb[i]) ? null : exact(nb[i]); if (e != null) return { t: i === 2 ? nb[1] + e : e + nb[2], u: 0 }; }
+      if (best.u < 1) return best;
+      // «**Anreise:** Satz. Satz.»: fettes Stichwort zuerst abnehmen
+      const lb = /^(\*\*[^*]+:\*\*) ([^]+)$/.exec(s); if (lb) { const x = tr(lb[1], d + 1), y = tr(lb[2], d + 1); if (x.u + y.u < best.u) best = { t: `${x.t} ${y.t}`, u: x.u + y.u }; if (best.u < 1) return best; }
+      for (let i = 0; i < LV.length; i++) {
+        const bits = s.split(LV[i]); if (bits.length < 2) continue;
+        const q = i === 1 ? sentences(bits, d + 1) : sum(bits, d + 1, i === 2);
+        // «Adelboden, Post» ist der Name einer Haltestelle
+        if (i === 4 && bits.length === 3 && bits[1] === ', ' && STATION.test(bits[2]) && /^[A-ZÄÖÜ]/.test(bits[0]) && !LINK_RE.test(bits[0]) && X.get(bits[0]) == null) return { t: s, u: 0 };
+        if (q.u < best.u) best = q;
+        if (i !== 4 || q.u < 1) break;
+      }
+      // Tourtexte: «Von A nach B über C»
+      if (best.u >= 1 && !SENT.test(s) && s.length < 160) {
+        const hd = /^(\S+)(?: (?:der|die|das|den|dem))? (.+)$/.exec(s), cap = hd && hd[1][0].toUpperCase() + hd[1].slice(1), a = hd && Object.hasOwn(HEAD, cap) ? hd : null, rest = a ? a[2] : s, m = LINK_RE.exec(rest.replace(/All in Alps/g, 'All_in_Alps'));
+        if (a || m) {
+          let t, u;
+          if (m) { const nt = (z) => { if (PLACE.has(z)) return { t: z, u: 0 }; const q = tr(z, d + 1); return COMMON.test(z) ? { t: low(q.t), u: q.u } : q; }, x = nt(rest.slice(0, m.index)), y = nt(rest.slice(m.index + m[0].length)); t = `${x.t} ${LINK[m[2]][k]} ${y.t}`; u = x.u + y.u; } else ({ t, u } = tr(rest, d + 1));
+          if (a) { const w = HEAD[cap][k]; t = `${a[1] === cap ? w : low(w)} ${t}`; }
+          if (k < 2) t = t.replace(k ? /(^| )(da|a) (il|lo|la|i|gli|le) /g : /(^| )(de|à) (le|les) /g, (z, b, p, q) => (k ? z : `${b}${{ 'de le': 'du', 'de les': 'des', 'à le': 'au', 'à les': 'aux' }[p + ' ' + q]} `));
+          if (u < best.u && !REST.test(t)) best = { t, u };
+        }
+      }
+      return best;
+    }
+    const CAP = /^(\s*)([a-zà-ÿ])(?=[a-zà-ÿ]{2})/;
+    // «de Interlaken» wird «d’Interlaken», «a Adelboden» wird «ad Adelboden»
+    const elide = k === 0 ? (t) => t.replace(/(^|[\s(])([dD])e (?=[AEIOUÄÖÜÉÈÊÎ][a-zà-ÿ])/g, '$1$2’') : k === 1 ? (t) => t.replace(/(^|[\s(])a (?=A[a-z])/g, '$1ad ') : (t) => t;
+    const top = (s) => { s = String(s); let t = tr(s).t; if (t === s) return s; t = elide(t); return /^\s*[A-ZÄÖÜ]/.test(s) ? t.replace(CAP, (z, a, b) => a + b.toUpperCase()) : t; };
+    return { tr: top, open: (s) => tr(String(s)).u, size: X.size + P.length };
   };
 
-  const origText = new WeakMap();
-  const origAttr = new WeakMap();
-  let cur = AP.store.get(KEY, 'de');
+  // ---------- Bildschirm übersetzen ----------
+  const ATTR = ['placeholder', 'aria-label', 'title', 'alt', 'aria-description', 'aria-valuetext', 'aria-roledescription', 'label', 'data-tip'];
+  const SKIP = new Set(['SCRIPT', 'STYLE', 'NOSCRIPT', 'CODE']);
+  const textOf = new WeakMap(), attrOf = new WeakMap(), back = new Map();
+  let cur = AP.store.get(KEY, 'de'), E = null, mo = null;
   if (!I.LANGS.some((l) => l.id === cur)) cur = 'de';
-  document.documentElement.lang = cur === 'de' ? 'de-CH' : cur;
+  const html = document.documentElement;
+  const mark = () => { html.lang = cur === 'de' || !E ? 'de-CH' : cur; };
+  const engines = {};
+  const load = (lang) => (engines[lang] ||= fetch(`data/lang-${lang}.json`).then((r) => { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); })
+    .then((d) => I.engine(d, { fr: 0, it: 1, en: 2 }[lang])).catch((e) => { engines[lang] = null; throw e; }));
 
-  const langIdx = (l) => (l === 'fr' ? 0 : l === 'it' ? 1 : l === 'en' ? 2 : -1);
+  I.get = () => (E ? cur : 'de');
+  // Für Texte ausserhalb des Bildschirms: Bilder (Canvas), Teilen, Kalender, Dateien
+  I.t = (s) => (E && s ? E.tr(s) : s);
+  // Steht der ganze Text im Wörterbuch? (Vorschläge der App ja, eigene Worte nein)
+  I.knows = (s) => !E || E.open(s) < String(s).replace(/[^A-Za-zÀ-ÿ]/g, '').length * 0.35;
+  I.ready = null;
 
-  I.get = () => cur;
-  I.t = (str, lang = cur) => {
-    const idx = langIdx(lang);
-    if (idx < 0 || !str) return str;
-    const raw = String(str);
-    const trimmed = raw.trim();
-    if (!trimmed) return raw;
-    const clean = trimmed.replace(/\u00AD/g, '');
-    const hit = DICT[clean];
-    if (hit) return raw.replace(trimmed, hit[idx]);
-    // Teilmuster wie "Touren-Sammlung (3)" oder "Abzeichen (2 / 8)"
-    const m1 = /^(Freunde|Abzeichen|Logbuch|Erfolge|Unterwegs|Gemerkt)\s*(\([^)]+\))$/.exec(clean);
-    if (m1 && DICT[m1[1]]) return raw.replace(trimmed, `${DICT[m1[1]][idx]} ${m1[2]}`);
-    return raw;
+  // Vorlage zu einem Text: was die App geschrieben hat. Liest die App einen übersetzten Text und schreibt ihn zurück, gilt das Original.
+  const baseOf = (o, v) => (o && o.shown === v ? o.base : back.get(v) ?? v);
+  const shownOf = (base) => {
+    if (!E) return base;
+    const s = E.tr(base);
+    if (s !== base) { if (back.size > 6000) back.clear(); back.set(s, base); }
+    return s;
+  };
+  const doText = (n) => {
+    const v = n.nodeValue; if (!v || !/[A-Za-z]/.test(v)) return;
+    const base = baseOf(textOf.get(n), v), s = shownOf(base);
+    textOf.set(n, { base, shown: s });
+    if (s !== v) n.nodeValue = s;
+  };
+  const doAttr = (el, a) => {
+    const v = el.getAttribute(a); if (!v) return;
+    let m = attrOf.get(el); if (!m) attrOf.set(el, (m = {}));
+    const base = baseOf(m[a], v), s = shownOf(base);
+    m[a] = { base, shown: s };
+    if (s !== v) el.setAttribute(a, s);
+  };
+  const walk = (n) => {
+    if (n.nodeType === 3) return doText(n);
+    if (n.nodeType !== 1 || SKIP.has(n.tagName) || n.getAttribute('translate') === 'no') return;
+    for (const a of ATTR) if (n.hasAttribute(a)) doAttr(n, a);
+    if (n.tagName !== 'TEXTAREA') for (let c = n.firstChild; c; c = c.nextSibling) walk(c);
+  };
+  const free = (n) => { const p = n.nodeType === 1 ? n : n.parentElement; return p && !p.closest('[translate="no"],script,style,code'); };
+  const all = () => { const t = document.querySelector('title'); if (t) walk(t); walk(document.body); mo?.takeRecords(); };
+  // Läuft vor dem Zeichnen: neue Texte erscheinen gleich in der gewählten Sprache
+  const watch = () => {
+    if (mo || !window.MutationObserver) return;
+    mo = new MutationObserver((L) => {
+      if (!E) return;
+      for (const r of L) {
+        if (r.type === 'childList') { for (const n of r.addedNodes) if (n.isConnected && free(n)) walk(n); }
+        else if (r.type === 'characterData') { if (free(r.target)) doText(r.target); }
+        else if (free(r.target)) doAttr(r.target, r.attributeName);
+      }
+      mo.takeRecords();
+    });
+    const t = document.querySelector('title');
+    mo.observe(document.body, { childList: true, characterData: true, subtree: true, attributes: true, attributeFilter: ATTR });
+    if (t) mo.observe(t, { childList: true, characterData: true, subtree: true });
+  };
+  // Der deutsche Text eines Elements, auch wenn gerade eine andere Sprache angezeigt wird
+  I.src = (el) => {
+    let t = ''; const w = document.createTreeWalker(el, 4);
+    while (w.nextNode()) { const n = w.currentNode, o = textOf.get(n); t += o && o.shown === n.nodeValue ? o.base : n.nodeValue; }
+    return t;
   };
 
-  function translateNode(node) {
-    if (node.nodeType === 3) {
-      // Hat die App den Text seither selbst geändert, gilt der neue Text als Vorlage
-      const o = origText.get(node), base = o && o.shown === node.nodeValue ? o.base : node.nodeValue;
-      const next = cur === 'de' ? base : I.t(base, cur);
-      origText.set(node, { base, shown: next });
-      if (node.nodeValue !== next) node.nodeValue = next;
-      return;
+  let want = 0;
+  I.set = async (lang) => {
+    if (!I.LANGS.some((l) => l.id === lang)) return false;
+    const id = ++want; let e = null;
+    if (lang !== 'de') {
+      try { e = await load(lang); } catch { AP.toast?.('Diese Sprache lädt beim ersten Mal aus dem Internet. Bitte mit Netz nochmals versuchen.', 6000); return false; }
+      if (id !== want) return false;
     }
-    if (node.nodeType !== 1) return;
-    const tag = node.tagName;
-    if (tag === 'SCRIPT' || tag === 'STYLE' || tag === 'SVG') return;
-    if (node.hasAttribute('placeholder')) {
-      const m = origAttr.get(node) || {};
-      if (m.placeholder == null) { m.placeholder = node.getAttribute('placeholder'); origAttr.set(node, m); }
-      const next = cur === 'de' ? m.placeholder : I.t(m.placeholder, cur);
-      if (node.getAttribute('placeholder') !== next) node.setAttribute('placeholder', next);
-    }
-    for (let c = node.firstChild; c; c = c.nextSibling) translateNode(c);
-  }
-
-  let busy = false;
-  I.apply = (root = document.body) => {
-    if (!root || busy) return;
-    busy = true;
-    try { translateNode(root); } finally { busy = false; }
-  };
-
-  I.set = (lang) => {
-    if (!I.LANGS.some((l) => l.id === lang)) return;
-    cur = lang;
-    AP.store.set(KEY, lang);
-    document.documentElement.lang = lang === 'de' ? 'de-CH' : lang;
-    I.apply(document.body);
+    cur = lang; E = e;
+    AP.store.set(KEY, lang); mark(); watch(); all();
+    if (!E) { mo?.disconnect(); mo = null; }
     AP.emit('lang', lang);
-    const info = I.LANGS.find((l) => l.id === lang);
-    AP.toast?.(`${I.t('Sprache')}: ${info?.name || lang}`);
+    AP.toast?.(`Sprache: ${I.LANGS.find((l) => l.id === lang).name}`);
+    return true;
   };
 
-  // Ehrlich sagen, dass erst die Bedienung übersetzt ist
-  const NOTE = { fr: 'Pour l’instant, seuls les boutons et titres principaux sont traduits. Les avertissements et les textes des randonnées sont en allemand.', it: 'Per ora sono tradotti solo i pulsanti e i titoli principali. Gli avvisi e i testi delle gite sono in tedesco.', en: 'Only the main buttons and headings are translated so far. Warnings and tour texts are in German.' };
-  I.pickerHtml = () => `<div class="lang-box"><div class="row" style="justify-content:space-between;align-items:center;margin-bottom:6px"><b>${I.t('Sprache')}</b><small class="muted">${I.LANGS.find((l) => l.id === cur)?.name || ''}</small></div><div class="lang-grid">${I.LANGS.map((l) => `<button type="button" class="lang-btn ${cur === l.id ? 'on' : ''}" data-setlang="${l.id}"><b>${l.code}</b><small>${l.name.replace(' (CH)', '')}</small></button>`).join('')}</div>${NOTE[cur] ? `<p class="muted" style="margin:8px 0 0;font-size:12.5px">${NOTE[cur]}</p>` : ''}</div>`;
+  // Verbindlich bleibt die deutsche Fassung
+  const LAW = '<small class="muted" style="display:block;margin-top:8px">Warnungen und rechtliche Texte sind übersetzt. Verbindlich ist die deutsche Fassung.</small>';
+  I.pickerHtml = () => `<div class="lang-box"><div class="row" style="justify-content:space-between;align-items:center;margin-bottom:6px"><b>Sprache</b><small class="muted">${I.LANGS.find((l) => l.id === cur)?.name || ''}</small></div><div class="lang-grid">${I.LANGS.map((l) => `<button type="button" class="lang-btn ${cur === l.id ? 'on' : ''}" data-setlang="${l.id}"><b>${l.code}</b><small>${l.name.replace(' (CH)', '')}</small></button>`).join('')}</div>${LAW}</div>`;
 
   I.bindPicker = (el, cb) => {
-    AP.$$('[data-setlang]', el).forEach((b) => (b.onclick = () => {
+    AP.$$('[data-setlang]', el).forEach((b) => (b.onclick = async () => {
       AP.haptic?.(5);
-      I.set(b.dataset.setlang);
-      cb?.();
+      b.setAttribute('aria-busy', 'true');
+      const ok = await I.set(b.dataset.setlang);
+      b.removeAttribute('aria-busy');
+      if (ok) cb?.();
     }));
   };
 
-  // Automatisch bei DOM-Änderungen anwenden, sobald eine Fremdsprache gewählt ist
-  let obsT = 0;
-  const startObserver = () => {
-    if (cur !== 'de') I.apply(document.body);
-    const mo = new MutationObserver(() => {
-      if (cur === 'de' || busy) return;
-      clearTimeout(obsT);
-      obsT = setTimeout(() => I.apply(document.body), 25);
-    });
-    mo.observe(document.body, { childList: true, subtree: true });
-  };
-  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', startObserver);
-  else startObserver();
+  // Start mit gewählter Sprache: kurz warten, damit kein deutscher Text aufblitzt (höchstens 1.5 Sekunden)
+  mark();
+  if (cur !== 'de') {
+    html.classList.add('lang-wait');
+    const show = () => html.classList.remove('lang-wait'), t = setTimeout(show, 1500);
+    I.ready = load(cur).then((e) => {
+      if (want) return;
+      E = e; mark(); watch(); all(); clearTimeout(t); show(); AP.emit?.('lang', cur);
+    }, () => { clearTimeout(t); show(); });
+  }
 })();

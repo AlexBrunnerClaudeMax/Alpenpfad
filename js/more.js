@@ -177,6 +177,7 @@
     const authUser = AP.auth?.user?.();
     const sumCnt = AP.summits?.verified?.()?.length || 0;
     return `
+        ${AP.setup.update ? row('mUpd', 'dl', `Neue Version ${AP.setup.update} laden`, `Auf diesem Handy läuft ${AP.VERSION}`) : ''}
         ${row('mPro', 'spark', proSt.active ? `All in Alps Pro (${proSt.label})` : 'All in Alps Pro', proSt.active ? 'Alle Pro-Funktionen aktiv · verwalten' : 'Offline-Karten, 3D, Profi-Wetter, KI · 7 Tage gratis')}
         ${row('mSummits', 'peak', 'Gipfelbuch & Badges (GPS-verifiziert)', sumCnt ? `${sumCnt} verifizierte Gipfel · Anti-Fake Peak-Collector` : 'Gipfel automatisch per GPS sammeln · kein manuelles Abhaken')}
         ${AP.auth?.configured?.() ? row('mAuth', 'user', authUser ? `Konto: ${AP.esc(authUser.email || 'Angemeldet')}` : 'Konto & Cloud-Sync (freiwillig)', authUser ? 'Pro-Status & Merkliste synchronisiert · verwalten' : 'Mit E-Mail, Google oder Apple anmelden – App geht auch ohne') : ''}
@@ -194,7 +195,7 @@
         ${row('mResetDef', 'sliders', 'Auf Standard-Einstellungen zurücksetzen', 'Wie frisch geöffnet (Filter, Ebenen & Karte zurücksetzen – Touren & Logbuch bleiben!)')}
         ${row('mWipe', 'trash', 'Alle Daten auf diesem Gerät löschen', 'Entfernt Merkliste, Routen, Profil, Logbuch, Verlauf und Offline-Karten')}
       </details>
-      <details class="set-sub" open><summary>Impressum, Datenschutz, AGB &amp; Haftung<i class="ws-ch">${AP.ic('next', 16)}</i></summary>
+      <details class="set-sub"><summary>Impressum, Datenschutz, AGB &amp; Haftung<i class="ws-ch">${AP.ic('next', 16)}</i></summary>
         <button class="list-item" data-legal="impressum"><div class="grow"><b>Impressum</b></div>${AP.ic('next', 18)}</button>
         <button class="list-item" data-legal="privacy"><div class="grow"><b>Datenschutz</b></div>${AP.ic('next', 18)}</button>
         <button class="list-item" data-legal="agb"><div class="grow"><b>AGB &amp; Pro-Bedingungen</b></div>${AP.ic('next', 18)}</button>
@@ -205,7 +206,7 @@
   };
   MO.bindSettings = (el, again) => {
     const on = (id, fn) => { const b = AP.$('#' + id, el); if (b) b.onclick = fn; };
-    on('mPro', () => AP.pro?.open?.(null, again));
+    on('mUpd', () => AP.setup.openUpdate()); on('mPro', () => AP.pro?.open?.(null, again));
     on('mSummits', () => AP.summits?.open?.());
     on('mAuth', () => AP.auth?.open?.(again));
     AP.i18n?.bindPicker?.(el, again);

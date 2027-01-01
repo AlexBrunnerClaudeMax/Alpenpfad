@@ -285,12 +285,12 @@
 
   const shareText = (x) => {
     const [E, N] = AP.toLV95(x.lon, x.lat), n = (v) => Math.round(v).toString().replace(/\B(?=(\d{3})+$)/g, "'");
-    return [`Wegmeldung: ${CATS[x.cat]?.label || 'Hinweis'}${x.more ? ` (${x.more})` : ''}`, PTXT[x.pass ?? 1] + '.', x.note && x.note !== CATS[x.cat]?.label ? x.note : '', `Ort: ${[x.way, x.where, x.ele ? `${n(x.ele)} m` : ''].filter(Boolean).join(', ')}`.replace(/: $/, ''), `Koordinaten: ${n(E)} / ${n(N)} (LV95)`, `Gesehen am ${new Date(x.at).toLocaleString('de-CH', { dateStyle: 'medium', timeStyle: 'short' })}`, `Karte: https://map.geo.admin.ch/?lang=de&swisssearch=${x.lat.toFixed(5)},${x.lon.toFixed(5)}`].filter((s) => s && s !== 'Ort').join('\n');
+    return [`Wegmeldung: ${CATS[x.cat]?.label || 'Hinweis'}${x.more ? ` (${x.more})` : ''}`, PTXT[x.pass ?? 1] + '.', x.note && x.note !== CATS[x.cat]?.label ? x.note : '', `Ort: ${[x.way, x.where, x.ele ? `${n(x.ele)} m` : ''].filter(Boolean).join(', ')}`.replace(/: $/, ''), `Koordinaten: ${n(E)} / ${n(N)} (LV95)`, `Gesehen am ${new Date(x.at).toLocaleString('de-CH', { dateStyle: 'medium', timeStyle: 'short' })}`, `Karte: https://map.geo.admin.ch/?lang=${AP.i18n.get()}&swisssearch=${x.lat.toFixed(5)},${x.lon.toFixed(5)}`].filter((s) => s && s !== 'Ort').map((s) => (s === x.note ? s : AP.i18n.t(s))).join('\n');
   };
   R.shareText = shareText;
   async function pass(x) {
     const text = shareText(x);
-    try { if (navigator.share) { await navigator.share({ title: 'Wegmeldung', text }); return; } } catch (e) { if (e?.name === 'AbortError') return; }
+    try { if (navigator.share) { await navigator.share({ title: AP.i18n.t('Wegmeldung'), text }); return; } } catch (e) { if (e?.name === 'AbortError') return; }
     try { await navigator.clipboard.writeText(text); AP.toast('Text kopiert. Füge ihn in eine Nachricht oder ein E-Mail ein.', 4500); } catch { AP.toast('Kopieren geht hier nicht.'); }
   }
 
@@ -299,7 +299,7 @@
     AP.modal(`
       <div class="row" style="justify-content:space-between;gap:10px;margin-bottom:10px"><div class="row" style="gap:10px;align-items:center;min-width:0">${bubble(rep)}<h2 style="margin:0">${title(rep)}</h2></div><button class="icon-btn" data-close aria-label="Schliessen">${AP.ic('close')}</button></div>
       <div class="card"><p style="margin:0"><span class="rep-p ${PCOL[p]}">${PTXT[p]}</span></p>
-        ${rep.note && rep.note !== cfg.label ? `<p style="margin:10px 0 0">${AP.esc(rep.note)}</p>` : ''}
+        ${rep.note && rep.note !== cfg.label ? `<p style="margin:10px 0 0" translate="no">${AP.esc(rep.note)}</p>` : ''}
         <p class="muted" style="margin:10px 0 0">${[rep.way, rep.where, rep.ele ? AP.fmtNum(rep.ele) + ' m' : ''].filter(Boolean).map(AP.esc).join(', ') || `${rep.lat.toFixed(5)}, ${rep.lon.toFixed(5)}`}<br>${mine ? 'Von dir gemeldet' : `Gemeldet von ${AP.esc(rep.by || 'Wanderer')}`} ${ageText(rep.at)}. Läuft in ${left} ${left === 1 ? 'Tag' : 'Tagen'} ab.</p></div>
       <div class="rep-two"><button type="button" class="btn soft" id="repOk">${AP.ic('check', 16)} Stimmt noch</button><button type="button" class="btn soft" id="repGone">${AP.ic('close', 16)} Ist nicht mehr so</button></div>
       <div class="rep-two"><button type="button" class="btn ghost" id="repShow">${AP.ic('map', 16)} Auf der Karte</button><button type="button" class="btn ghost" id="repPass">${AP.ic('share', 16)} Weitergeben</button></div>
@@ -396,7 +396,7 @@
       $('#repW').innerHTML = `<b>${tr ? tr.kind : tr === null ? 'Kein amtlicher Wanderweg' : gps ? 'Dein Standort' : 'Gewählte Stelle'}</b><small>${[wh, h ? AP.fmtNum(h) + ' m' : '', gps ? 'dein Standort' : ''].filter(Boolean).map(AP.esc).join(', ') || `${ll[1].toFixed(4)}, ${ll[0].toFixed(4)}`}</small>`; dup();
       try {
         const [E, N] = AP.toLV95(ll[0], ll[1]), today = AP.isoDate(new Date()), hits = (await AP.closed.identify([[E, N], [E + 1, N + 1]], 'ch.astra.wanderland-sperrungen_umleitungen', 300)).map((q) => q.p).filter((p) => AP.closed.active(AP.closed.span(p.duration_de), today)); if (!alive() || !hits.length) return;
-        $('#repOff').innerHTML = `<div class="notice warn" style="margin-top:10px">${AP.ic('alert')}<span><b>Hier in der Nähe ist schon amtlich gemeldet:</b><br>${hits.slice(0, 2).map((p) => `${AP.esc(p.title_de || 'Sperrung')}${p.reason_de ? `, ${AP.esc(p.reason_de)}` : ''}${p.duration_de ? ` (${AP.esc(p.duration_de)})` : ''}`).join('<br>')}</span></div>`;
+        $('#repOff').innerHTML = `<div class="notice warn" style="margin-top:10px">${AP.ic('alert')}<span><b>Hier in der Nähe ist schon amtlich gemeldet:</b><br>${hits.slice(0, 2).map((p) => `${AP.esc(AP.closed.say(p, 'title') || 'Sperrung')}${p.reason_de ? `, ${AP.esc(AP.closed.say(p, 'reason'))}` : ''}${p.duration_de ? ` (${AP.esc(AP.closed.say(p, 'duration'))})` : ''}`).join('<br>')}</span></div>`;
       } catch {}
     })();
     $('#repSave').onclick = () => {

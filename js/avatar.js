@@ -68,12 +68,16 @@
   // Von Hand gewählt: die Masse aus dem Foto gelten dort nicht mehr
   const uncut = (a, L) => { if (!a.cut) return; a.cut = Object.fromEntries(Object.entries(a.cut).filter(([k]) => !L.includes(k))); if (!Object.keys(a.cut).length) a.cut = undefined; };
   /* Nur bekannte Werte übernehmen. Was fehlt oder falsch ist, kommt aus der Vorlage. Gilt auch für Sicherungen von anderen Geräten */
+  // Genauer Körper: [Name, von, bis, Schritt, Einheit, links, rechts]
+  const BODY = { cm: ['Grösse', 140, 210, 1, 'cm'], kg: ['Gewicht', 35, 160, 1, 'kg'], mu: ['Muskeln', -1, 1.4, 0.1, '', 'wenig', 'viele'], sh: ['Schultern', -1, 1, 0.1, '', 'schmal', 'breit'], hu: ['Hüfte', -1, 1, 0.1, '', 'schmal', 'breit'], ba: ['Bauch', -0.6, 1.2, 0.1, '', 'flach', 'rund'], be: ['Beine und Arme', -1, 1, 0.1, '', 'kurz', 'lang'] };
+  AV.BODY = BODY; AV.bodyClean = (x) => { if (!x || typeof x !== 'object' || !isFinite(x.cm) || !isFinite(x.kg)) return null; const o = {}; for (const [k, q] of Object.entries(BODY)) o[k] = Math.round(Math.min(q[2], Math.max(q[1], +x[k] || 0)) * 10) / 10; return o; };
+  const START = (a) => (a.sex === 'frau' ? { cm: 166, kg: { schmal: 54, mittel: 61, kraeftig: 72 }[a.body] } : { cm: 178, kg: { schmal: 67, mittel: 75, kraeftig: 90 }[a.body] });
   AV.clean = (x) => {
     const o = x && typeof x === 'object' ? x : {}, r = { v: 1, sport: own(SPORTS, o.sport) ? o.sport : AP.settings?.season === 'winter' ? 'ski' : 'wandern', skin: isC(o.skin) ? o.skin : SKIN[1], hairC: isC(o.hairC) ? o.hairC : HAIRC[1], eyeC: isC(o.eyeC) ? o.eyeC : EYEC[1], fits: {}, face: o.face === true, ...(own(POSES, o.pose) && o.pose !== 'normal' ? { pose: o.pose } : {}), ...(o.fv === 2 ? { fv: 2 } : {}), fav: (Array.isArray(o.fav) ? o.fav : []).filter((s, i, L) => own(SPORTS, s) && L.indexOf(s) === i), items: [] };
     const txt = (t, n) => String(typeof t === 'string' ? t : '').replace(/[<>\u0000-\u001f]/g, '').replace(/\u00DF/g, 'ss').trim().slice(0, n);
     for (const q of Array.isArray(o.items) ? o.items.slice(0, 60) : []) if (q && /^k[a-z0-9]{3,12}$/.test(q.id) && own(SLOT, q.slot) && own(GEAR[q.slot][1], q.type) && q.type !== 'ohne' && isC(q.c1) && !r.items.some((z) => z.id === q.id)) r.items.push({ id: q.id, slot: q.slot, type: q.type, brand: txt(q.brand, 24), model: txt(q.model, 40), c1: q.c1, c2: isC(q.c2) ? q.c2 : '', ...(isC(q.c3) ? { c3: q.c3 } : {}), pic: q.pic === true && !!SLOT[q.slot][2] });
     for (const [k, d] of [['body', 'mittel'], ['mouth', 'laecheln'], ['hair', 'kurz'], ['beard', 'ohne']]) r[k] = own(LOOK[k][1], o[k]) ? o[k] : d;
-    const cut = AV.cut(o.cut); if (cut) r.cut = cut;
+    const cut = AV.cut(o.cut); if (cut) r.cut = cut; const bd = AV.bodyClean(o.bd); if (bd) r.bd = bd;
     r.sex = own(LOOK.sex[1], o.sex) ? o.sex : ['lang', 'schwanz', 'dutt', 'zopf', 'bob'].includes(r.hair) ? 'frau' : 'mann';
     for (const s of Object.keys(SPORTS)) {
       const d = { ...B, ...SPORTS[s][1] }, f = o.fits && typeof o.fits === 'object' && own(o.fits, s) && o.fits[s] && typeof o.fits[s] === 'object' ? o.fits[s] : {}, n = {};
@@ -114,10 +118,10 @@
     if (f.cv && real) { if (!AP.gesicht?.ready) W.push(AP.gesicht?.load().catch(() => {})); else { m = markOf(f.cv); if (m.ok > 0.5) { head = headOf(a, f.cv, m, f.sides || []); face = head.cv; } } } else if (f.cv) face = AP.avfoto.face1(f.cv);
     const b = AP.avfoto.board({ big: real && !!face, face, top: pic('top'), bottom: pic('bottom'), pack: pic('pack'), texts: { ltop: lab('top'), lhead: lab('head'), lpack: lab('pack'), lgear: lab('feet') } }); W.push(b.wait); const w = W.filter(Boolean); return { ...b, head, wait: w.length ? Promise.all(w) : null };
   };
-  const loadTo = (v, a) => {
+  const loadTo = (v, a, me) => {
     const b = dress(a, v.fig), x = { ...a, _tx: b.tx }; if (!v.fig) { v.load(AP.av3d.build(x), b.cv ? b : null); return b.wait; }
     if (b.head) x._face = b.head;
-    const m = AP.figur.build(x); v.load(m, b.cv ? b : null); const w = [b.wait, m.wait].filter(Boolean); return w.length ? Promise.all(w) : null;
+    const m = AP.figur.build(x), F = AP.figur; if (me && F.rig && !still()) F.rig(m); v.load(m, b.cv ? b : null); if (me) { me.mo = m.rigged ? F.motion(m, x, me.mo?.state) : null; me.fr = null; me.until = performance.now() + REST; } const w = [b.wait, m.wait].filter(Boolean); return w.length ? Promise.all(w) : null;
   };
   const newView = () => { const F = AP.figur; if (F?.ok) { const v = F.view(); if (v) { v.fig = true; return v; } F.ok = false; } return AP.av3d.view(); };
   const boot = () => AP.figur?.boot?.() || Promise.resolve(false), booted = () => !AP.figur?.boot || AP.figur.tried;
@@ -128,29 +132,35 @@
 
   // ---------- Bühne: eine Zeichenfläche, die im Profil und im Editor steht ----------
   let view = null, pix = null, st = null; // st = { box, a, yaw, pitch, cam, raf, v }
-  const FULL = { y: 0.9, h: 2.1, w: 1.24 }, dpr = () => (slow ? 1 : AP.figur?.ok ? 2 : Math.min(2, window.devicePixelRatio || 1)), still = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const FULL = { y: 0.9, h: 2.1, w: 1.24 }, dpr = () => (AP.figur?.ok ? [2, 1.4, 1, 1][slow] : slow ? 1 : Math.min(2, window.devicePixelRatio || 1)), still = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
   const camOf = (a) => { const g = a.fits[a.sport]; return { ...FULL, w: g.mate !== 'ohne' ? 1.9 : g.feet === 'snowboard' ? 1.72 : ['ski', 'tourenski'].includes(g.feet) ? 1.6 : 1.34 }; };
   const need = () => { if (!view || view.lost() || (AP.figur?.ok && !view.fig)) { view?.cv.remove(); view = newView(); } return view; };
-  // Ruckelt es beim Drehen, wird etwas gröber gezeichnet
-  let slow = false, tard = 0, lastT = 0;
+  /* Die Figur lebt: sie atmet, blinzelt, schaut, und auf Wunsch geht oder fährt sie (js/bewegung.js). Ruckelt es, wird gröber gezeichnet,
+     zuletzt steht sie still. Nach einer Minute ohne Berührung, im Hintergrund und ausserhalb des Bildes ruht sie und braucht keinen Strom. */
+  let slow = 0, tard = 0, lastT = 0, drawn = 0;
+  const REST = 60000, alive = () => st?.mo && !still() && slow < 3 && !document.hidden && st.seen !== false && (st.go || performance.now() < st.until), wake = () => { if (st) { st.until = performance.now() + REST; ask(); } };
   function paint(now) {
-    if (!st) return; st.raf = 0; if (!view) return; if (now && lastT && now - lastT < 400 && now - lastT > 55) { if (++tard > 7) slow = true; } else tard = Math.max(0, tard - 1); lastT = now || 0; const b = st.box; if (!b.isConnected) { st = null; return; }
-    const w = b.clientWidth, h = b.clientHeight; if (!w || !h) return; const c = st.cam, t = st.to; let go = false;
+    if (!st) return; st.raf = 0; if (!view) return; const b = st.box; if (!b.isConnected) { st = null; return; } const gap = now && lastT ? now - lastT : 0; if (gap > 0 && gap < 400) { if (gap > 48) { if (++tard > 14) { slow = Math.min(3, slow + 1); tard = 0; } } else tard = Math.max(0, tard - 0.5); } lastT = now || 0;
+    const w = b.clientWidth, h = b.clientHeight; if (!w || !h) return; const c = st.cam, t = st.to, live = alive(); let go = false;
     for (const k of ['y', 'h', 'w']) { const d = (t[k] || 0) - (c[k] || 0); c[k] = Math.abs(d) < 0.004 || still() ? t[k] : c[k] + d * 0.22; if (c[k] !== t[k]) go = true; }
     if (st.turn != null) { const d = st.turn - st.yaw; st.yaw = Math.abs(d) < 0.01 || still() ? st.turn : st.yaw + d * 0.16; if (st.yaw === st.turn) st.turn = null; else go = true; }
     if (!st.drag && Math.abs(st.v) > 0.0015) { st.yaw += st.v; st.v *= 0.93; go = true; }
-    view.draw({ yaw: st.yaw, pitch: st.pitch, ...c }, Math.round(w * dpr()), Math.round(h * dpr())); if (go) ask(); else lastT = 0;
+    // Im Stehen reichen 30 Bilder pro Sekunde
+    if (live && !go && !st.drag && !(st.fr?.k > 0.02) && now && now - drawn < 27) { ask(); return; }
+    if (st.mo && !still()) { const was = st.at || now || 0; if (live) st.fr = st.mo.step(Math.min(0.05, Math.max(0.004, ((now || was) - was) / 1000)), { yaw: st.yaw, pitch: st.pitch, go: st.go }); st.at = now || was; } else st.fr = null;
+    drawn = now || 0; view.draw({ yaw: st.yaw, pitch: st.pitch, ...c }, Math.round(w * dpr()), Math.round(h * dpr()), st.fr); if (go || live) ask(); else { lastT = 0; st.at = 0; }
   }
   const ask = () => { if (st && !st.raf) st.raf = requestAnimationFrame(paint); };
   AV.stage = (box, a, o = {}) => {
     if (st?.raf) cancelAnimationFrame(st.raf);
-    const base = (q) => ({ ...camOf(q), ...o.frame }); st = { box, yaw: o.yaw ?? 0.4, pitch: o.pitch ?? 0.12, v: 0, drag: false, turn: null, cam: base(a), to: base(a), raf: 0 };
+    const base = (q) => ({ ...camOf(q), ...o.frame }); st = { box, yaw: o.yaw ?? 0.4, pitch: o.pitch ?? 0.12, v: 0, drag: false, turn: null, cam: base(a), to: base(a), raf: 0, go: false, until: performance.now() + REST };
     box.tabIndex = 0; let on = false, pend = null; AP.$('.av-no', box)?.remove();
     // Beim ersten Mal muss die Figur laden, danach ist sie gleich da
     const begin = () => { if (st !== me || !box.isConnected) return; AP.$('.av-no', box)?.remove(); if (!need()) { box.insertAdjacentHTML('afterbegin', '<p class="av-no">Dieses Gerät kann die 3D-Figur nicht anzeigen.</p>'); return; } box.prepend(view.cv); on = true; if (pend) api.set(...pend); }; box.setAttribute('role', 'img');
-    let last = null; const me = st, api = { set: (q, cam) => { box.setAttribute('aria-label', AV.describe(q) + '. Mit den Pfeiltasten drehen.'); last = q; if (!on) { pend = [q, cam]; return; } const w = loadTo(view, q); if (w) w.then(() => st === me && last === q && api.set(q, cam)); me.to = { ...low(q, cam || base(q)) }; if (st === me) ask(); }, turn: (y) => { me.v = 0; me.turn = me.yaw + Math.atan2(Math.sin(y - me.yaw), Math.cos(y - me.yaw)); ask(); }, by: (d) => { me.v = 0; me.turn = (me.turn ?? me.yaw) + d; ask(); }, yaw: () => me.yaw };
+    let last = null; const me = st, api = { set: (q, cam) => { box.setAttribute('aria-label', AV.describe(q) + '. Mit den Pfeiltasten drehen.'); last = q; if (!on) { pend = [q, cam]; return; } const w = loadTo(view, q, me); if (w) w.then(() => st === me && last === q && api.set(q, cam)); me.to = { ...low(q, cam || base(q)) }; if (st === me) ask(); }, go: (on) => { me.go = on; if (st === me) wake(); }, going: () => me.go, turn: (y) => { me.v = 0; me.turn = me.yaw + Math.atan2(Math.sin(y - me.yaw), Math.cos(y - me.yaw)); ask(); }, by: (d) => { me.v = 0; me.turn = (me.turn ?? me.yaw) + d; ask(); }, yaw: () => me.yaw };
     let id = null, x0 = 0, y0 = 0, p0 = 0, lx = 0, lt = 0;
-    box.onpointerdown = (e) => { if (e.target.closest('button') || id != null) return; id = e.pointerId; x0 = lx = e.clientX; y0 = e.clientY; p0 = me.pitch; lt = e.timeStamp; me.drag = true; me.turn = null; me.v = 0; try { box.setPointerCapture(id); } catch {} };
+    box.addEventListener('pointerenter', () => st === me && wake()); if (window.IntersectionObserver) { const io = new IntersectionObserver((L) => { if (st !== me) { io.disconnect(); return; } me.seen = L[L.length - 1].isIntersecting; if (me.seen) wake(); }); io.observe(box); }
+    box.onpointerdown = (e) => { me.until = performance.now() + REST; if (e.target.closest('button') || id != null) return; id = e.pointerId; x0 = lx = e.clientX; y0 = e.clientY; p0 = me.pitch; lt = e.timeStamp; me.drag = true; me.turn = null; me.v = 0; try { box.setPointerCapture(id); } catch {} };
     box.onpointermove = (e) => { if (e.pointerId !== id) return; const k = (2 * Math.PI) / Math.max(260, Math.min(520, box.clientWidth)), d = e.clientX - lx; me.yaw += d * k; me.v = Math.max(-0.22, Math.min(0.22, (d * k * 16) / Math.max(8, e.timeStamp - lt))); lx = e.clientX; lt = e.timeStamp; if (o.tilt || e.pointerType === 'mouse') me.pitch = Math.max(-0.06, Math.min(0.75, p0 + (e.clientY - y0) * 0.005)); ask(); };
     box.onpointerup = box.onpointercancel = (e) => { if (e.pointerId !== id) return; id = null; me.drag = false; if (e.timeStamp - lt > 90 || still()) me.v = 0; ask(); };
     box.onkeydown = (e) => { const d = { ArrowLeft: -0.4, ArrowRight: 0.4 }[e.key]; if (d && e.target === box) { api.by(d); e.preventDefault(); e.stopPropagation(); } };
@@ -158,6 +168,7 @@
     if (window.ResizeObserver) { const ro = new ResizeObserver(() => { if (st === me) ask(); else ro.disconnect(); }); ro.observe(box); }
     api.set(a); if (booted()) begin(); else { view?.cv.remove(); box.insertAdjacentHTML('afterbegin', '<p class="av-no" role="status">Deine Figur wird geladen …</p>'); setTimeout(() => boot().then(begin), 30); } return api;
   };
+  document.addEventListener?.('visibilitychange', () => { if (!document.hidden) wake(); });
   const TURN = () => `<button type="button" class="av-turn l" data-turn="-0.8" aria-label="Nach links drehen">${AP.ic('undo', 20)}</button><button type="button" class="av-turn r" data-turn="0.8" aria-label="Nach rechts drehen">${AP.ic('redo', 20)}</button>`;
 
   // Kleine Bilder der Auswahl, eines pro Bildschirm-Takt, damit nichts stockt
@@ -178,17 +189,18 @@
   const wornHtml = (a) => { const g = a.fits[a.sport], L = Object.keys(SLOT).map((k) => a.items.find((z) => z.id === g.own[k])).filter((q) => q && (q.brand || q.model)); return L.length ? `<ul class="av-worn">${L.map((q) => `<li><i style="background:${q.c1}"></i><span>${SLOT[q.slot][0].split(',')[0]}</span><b>${AP.esc(nameOf(q))}</b></li>`).join('')}</ul>` : ''; };
   // Bühne im Profil mit Bergkulisse. over = was über dem Bild steht (Name, Zahlen)
   const rnd = (id, ic, l) => `<button type="button" class="av-rnd" id="${id}" aria-label="${l}">${AP.ic(ic, 20)}</button>`;
-  AV.cardHtml = (over = '') => `<section class="av-card pr-hero" aria-label="Mein Avatar"><div class="av-stage" id="avStage">${over}${TURN()}<div class="av-side">${rnd('avScene', 'image', 'Kulisse wechseln')}${rnd('avPose', 'user', 'Haltung wechseln')}${rnd('avShare', 'share', 'Profilkarte teilen')}</div></div><p class="av-cred" id="avCred"></p><div class="av-sports" id="avSports" role="radiogroup" aria-label="Sportart">${mine(AV.get()).map((k) => `<button type="button" role="radio" data-sp="${k}">${SPORTS[k][0]}</button>`).join('')}</div><div id="avWorn"></div><button type="button" class="btn primary block" id="avEdit">${AP.ic('edit', 17)} ${AV.exists() ? 'Avatar anpassen' : 'Avatar gestalten'}</button></section>`;
+  AV.cardHtml = (over = '') => `<section class="av-card pr-hero" aria-label="Mein Avatar"><div class="av-stage" id="avStage">${over}${TURN()}<div class="av-side">${rnd('avGo', 'play', 'In Bewegung zeigen')}${rnd('avScene', 'image', 'Kulisse wechseln')}${rnd('avPose', 'user', 'Haltung wechseln')}${rnd('avShare', 'share', 'Profilkarte teilen')}</div></div><p class="av-cred" id="avCred"></p><div class="av-row"><div class="av-sports" id="avSports" role="radiogroup" aria-label="Sportart">${mine(AV.get()).map((k) => `<button type="button" role="radio" data-sp="${k}">${SPORTS[k][0]}</button>`).join('')}</div><button type="button" class="btn ${AV.exists() ? '' : 'primary'}" id="avEdit">${AP.ic('edit', 17)} ${AV.exists() ? 'Anpassen' : 'Gestalten'}</button></div><div id="avWorn"></div></section>`;
   let lastYaw = 0.4;
   AV.bindCard = (el, redraw, card) => {
     const box = AP.$('#avStage', el); if (!box || AP.$('#avEd')) return; // solange der Editor offen ist, gehört die Figur ihm
     const a = AV.get(), PR = AP.profil, s = AV.stage(box, AV.posed(a), { yaw: lastYaw, pitch: 0.06, frame: PR ? { y: 0.95, h: 2.78 } : null }), show = () => s?.set(AV.posed(a));
     // Kulisse hinter der Figur, in der Grösse der Bühne
-    const back = () => { if (!PR || !box.isConnected || !box.clientWidth) return; const c = PR.paint(PR.scene(), box.clientWidth, box.clientHeight, 0.77), v = document.createElement('canvas'); v.width = c.width; v.height = c.height; v.className = 'av-back'; v.setAttribute('aria-hidden', 'true'); v.getContext('2d').drawImage(c, 0, 0); AP.$('.av-back', box)?.remove(); box.appendChild(v); const fo = PR.credit(PR.scene()), cr = AP.$('#avCred', el); if (cr) cr.innerHTML = fo ? `Hintergrund: ${AP.esc(fo.ort)}. Gerechnet aus Höhenmodell und Luftbild, kein Foto. ${AP.esc(fo.who)}` : ''; box.classList.toggle('dark', ['nacht', 'abend'].includes(PR.scene())); };
+    const back = () => { if (!PR || !box.isConnected || !box.clientWidth) return; const c = PR.paint(PR.scene(), box.clientWidth, box.clientHeight, 0.77), v = document.createElement('canvas'); v.width = c.width; v.height = c.height; v.className = 'av-back'; v.setAttribute('aria-hidden', 'true'); v.getContext('2d').drawImage(c, 0, 0); AP.$('.av-back', box)?.remove(); box.appendChild(v); const fo = PR.credit(PR.scene()), cr = AP.$('#avCred', el); if (cr) cr.innerHTML = fo ? `${AP.esc(fo.who)}. ${AP.esc(fo.ort)}, gerechnetes Bild` : ''; box.classList.toggle('dark', ['nacht', 'abend'].includes(PR.scene())); };
     back(); PR?.load().then(back); if (window.ResizeObserver && PR) { let w0 = box.clientWidth, h0 = box.clientHeight, t = 0; const ro = new ResizeObserver(() => { if (!box.isConnected) { ro.disconnect(); return; } if (Math.abs(box.clientWidth - w0) + Math.abs(box.clientHeight - h0) < 2) return; w0 = box.clientWidth; h0 = box.clientHeight; clearTimeout(t); t = setTimeout(back, 120); }); ro.observe(box); }
     const nextOf = (o, k) => { const L = Object.keys(o); return L[(L.indexOf(k) + 1) % L.length]; }, sb = AP.$('#avScene', el), pb = AP.$('#avPose', el), hb = AP.$('#avShare', el);
     if (sb) sb.onclick = () => { AP.haptic?.(6); const p = AP.mytour.profile(); p.scene = nextOf(PR.SCENES, PR.scene()); AP.mytour.saveProfile(p); back(); AP.toast(PR.SCENES[p.scene].n); };
     if (pb) pb.onclick = () => { AP.haptic?.(6); const k = nextOf(POSES, a.pose || 'normal'); if (k === 'normal') delete a.pose; else a.pose = k; AV.save(a); show(); AP.toast(POSES[k]); };
+    const gb = AP.$('#avGo', el), goMark = () => { const on = !!s?.going(); gb.innerHTML = AP.ic(on ? 'pause' : 'play', 20); gb.setAttribute('aria-pressed', on); gb.setAttribute('aria-label', on ? 'Bewegung anhalten' : 'In Bewegung zeigen'); }; if (gb) { if (still() || !AP.figur?.motion) gb.hidden = true; gb.onclick = () => { AP.haptic?.(6); const on = !s?.going(); s?.go(on); if (on && Math.abs(Math.sin(s.yaw())) < 0.5) s.turn(0.95); goMark(); }; }
     if (hb) hb.onclick = () => PR.share({ a: AV.get(), scene: PR.scene(), ...(card?.() || {}) });
     const mark = () => AP.$$('[data-sp]', el).forEach((b) => { const on = b.dataset.sp === a.sport; b.classList.toggle('on', on); b.setAttribute('aria-checked', on); }); mark(); const worn = AP.$('#avWorn', el), list = () => { worn.innerHTML = wornHtml(a); }; list();
     const row = AP.$('#avSports', el), cur = AP.$('.on', row); if (cur) row.scrollLeft = cur.offsetLeft - row.clientWidth / 2 + cur.offsetWidth / 2;
@@ -218,6 +230,8 @@
       const top = opts.scrollTop, q = []; AP.$$('[data-at]', ed).forEach((b) => { const on = b.dataset.at === tab; b.classList.toggle('on', on); b.setAttribute('aria-selected', on); b.tabIndex = on ? 0 : -1; });
       const want = (key, map, cam, mk) => Object.keys(map).forEach((k) => q.push({ id: `${key}-${k}`, a: mk(k), cam }));
       const look = (k) => { want(k, LOOK[k][1], LOOK[k][2], (v) => ({ ...a, [k]: v, fits: { ...a.fits, [a.sport]: copy(g(), { head: k === 'body' ? g().head : 'ohne', eyes: 'ohne' }) } })); return sec(LOOK[k][0], tiles(k, LOOK[k][1], a[k])); };
+      // Körper: schnell aus drei Formen wählen oder genau mit Grösse und Gewicht
+      const bodyHtml = () => { const b = a.bd, sl = (k) => { const [l, lo, hi, st, un, x, y] = BODY[k]; return `<label class="av-sl"><span>${l}</span><output id="avO-${k}">${un ? `${b[k]} ${un}` : ''}</output><input type="range" data-bd="${k}" min="${lo}" max="${hi}" step="${st}" value="${b[k]}" aria-label="${l}"${un ? ` aria-valuetext="${b[k]} ${un}"` : ''}>${x ? `<small>${x}</small><small>${y}</small>` : ''}</label>`; }; return b ? sec('Dein Körper', `<p class="av-p">Die Figur hat genau diese Grösse, und ihr Körper hat so viel Masse wie dein Gewicht. Die Angaben liegen nur auf deinem Gerät und, falls du ein Konto hast, verschlüsselt in deiner Sicherung.</p><div class="av-sls">${Object.keys(BODY).map(sl).join('')}</div><button type="button" class="btn sm" id="avBdX">Zurück zu den drei Formen</button>`) : look('body') + `<button type="button" class="btn primary block" id="avBd">${AP.ic('user', 16)} Nach Grösse und Gewicht einstellen</button>`; };
       const bareFor = (k) => (k === 'head' ? { eyes: 'ohne' } : k === 'eyes' ? { head: 'ohne' } : ['gloves', 'bottom', 'shoes', 'top'].includes(k) ? { mate: 'ohne', feet: 'ohne', ...(k === 'gloves' ? { hand: 'ohne' } : {}) } : {});
       const gear = (k) => {
         const [n, map, cam, c] = GEAR[k], G = g(), my = a.items.filter((q) => q.slot === k), cur = G.own[k]; want(k, map, cam, (v) => { const x = copy(G, bareFor(k)); if (SLOT[k]) drop(x, k); x[k] = v; return { ...a, fits: { ...a.fits, [a.sport]: AV.fit(x, k) } }; });
@@ -227,7 +241,7 @@
       };
       let h = '';
       if (!edit && tab === 'sport') { const map = Object.fromEntries(Object.entries(SPORTS).map(([k, v]) => [k, v[0]])); want('sport', map, { y: 0.84, h: 2.1, yaw: 0.4, w: 1.9 }, (v) => ({ ...a, sport: v })); h = sec('Was machst du am liebsten?', `<p class="av-p">Wähle deine Sportarten. Nur diese erscheinen im Profil.</p><div class="av-favs">${Object.entries(map).map(([k, l]) => `<button type="button" aria-pressed="${a.fav.includes(k)}" class="${a.fav.includes(k) ? 'on' : ''}" data-fav="${k}">${AP.ic(a.fav.includes(k) ? 'check' : 'plus', 16)} ${l}</button>`).join('')}</div>`) + sec('Diese Ausrüstung bearbeiten', tiles('sport', Object.fromEntries(Object.entries(map).filter(([k]) => mine(a).includes(k))), a.sport)) + `<button type="button" class="btn soft block" id="avBack" style="margin-top:14px">${AP.ic('reset', 16)} Ausrüstung ${SPORTS[a.sport][0]} zurücksetzen</button>`; }
-      if (edit) { h = edit.html(); q.length = 0; if (edit.thumbs) edit.thumbs(q); } else if (tab === 'face') h = sec('Dein echtes Gesicht', `<p class="av-p">${a.face ? 'Dein Foto liegt auf der Figur.' : 'Mach ein Selfie, dann bekommt die Figur dein Gesicht. Die Kamera löst von selbst aus.'} Am besten ohne Brille und Mütze, bei gleichmässigem Licht. Die Bilder bleiben auf diesem Gerät.</p><div class="row av-itb">${AP.selfie?.can() ? `<button type="button" class="btn primary" id="avSelf">${AP.ic('camera', 17)} ${a.face ? 'Neues Selfie' : 'Selfie machen'}</button>` : ''}<button type="button" class="btn" id="avFace">${AP.ic('image', 17)} Foto wählen</button>${a.face ? `<button type="button" class="btn" id="avFaceX">${AP.ic('trash', 16)} Foto entfernen</button>` : ''}</div>`) + sec('Hautfarbe', sw('skin', SKIN, a.skin, 'Hautfarbe', 1)) + (a.face ? '' : sec('Augenfarbe', sw('eyeC', EYEC, a.eyeC, 'Augenfarbe')) + look('mouth')) + look('sex') + (a.sex === 'frau' ? '' : look('beard')) + look('body') + (AP.mytour?.profile?.().avatar ? `<button type="button" class="btn soft block" id="avUse">${AP.ic('user', 16)} Avatar statt Foto als Profilbild</button>` : '');
+      if (edit) { h = edit.html(); q.length = 0; if (edit.thumbs) edit.thumbs(q); } else if (tab === 'face') h = sec('Dein echtes Gesicht', `<p class="av-p">${a.face ? 'Dein Foto liegt auf der Figur.' : 'Mach ein Selfie, dann bekommt die Figur dein Gesicht. Die Kamera löst von selbst aus.'} Am besten ohne Brille und Mütze, bei gleichmässigem Licht. Die Bilder bleiben auf diesem Gerät.</p><div class="row av-itb">${AP.selfie?.can() ? `<button type="button" class="btn primary" id="avSelf">${AP.ic('camera', 17)} ${a.face ? 'Neues Selfie' : 'Selfie machen'}</button>` : ''}<button type="button" class="btn" id="avFace">${AP.ic('image', 17)} Foto wählen</button>${a.face ? `<button type="button" class="btn" id="avFaceX">${AP.ic('trash', 16)} Foto entfernen</button>` : ''}</div>`) + sec('Hautfarbe', sw('skin', SKIN, a.skin, 'Hautfarbe', 1)) + sec('Augenfarbe', sw('eyeC', EYEC, a.eyeC, 'Augenfarbe')) + (a.face ? '' : look('mouth')) + look('sex') + (a.sex === 'frau' ? '' : look('beard')) + bodyHtml() + (AP.mytour?.profile?.().avatar ? `<button type="button" class="btn soft block" id="avUse">${AP.ic('user', 16)} Avatar statt Foto als Profilbild</button>` : '');
       if (!edit && tab === 'hair') h = sec('Haarfarbe', sw('hairC', HAIRC, a.hairC, 'Haarfarbe', 1)) + look('hair') + (g().head !== 'ohne' ? '<p class="av-p">Zum Anschauen ist der Kopf hier frei. Unter Helm, Mütze und Hut sieht man nur einen Teil der Frisur.</p>' : '');
       if (!edit && tab === 'wear') h = `<p class="av-p">Kleider für <b>${SPORTS[a.sport][0]}</b></p>` + ['top', 'bottom', 'shoes', 'gloves'].map(gear).join('');
       if (!edit && tab === 'gear') { h = `<p class="av-p">Ausrüstung für <b>${SPORTS[a.sport][0]}</b></p>` + ['head', 'eyes', 'pack', 'feet', 'hand'].map(gear).join(''); Object.keys(EXTRA).forEach((k) => q.push({ id: `extra-${k}`, a: { ...a, fits: { ...a.fits, [a.sport]: copy(g(), { extra: [k] }) } }, cam: { y: 1.02, h: 0.86, yaw: 0.25 } })); h += sec('Am Körper', tiles('extra', EXTRA, g().extra, true)) + gear('mate') + (g().feet === 'ohne' ? sec('Farbe Stöcke, Seil und Gurt', sw('gearC', COL, g().gearC, 'Farbe Gerät')) : ''); }
@@ -235,8 +249,9 @@
     }
     // Nach einer Wahl nur die Markierung und die kleinen Bilder auffrischen, der Fokus bleibt auf dem Knopf
     const redo = (b) => { const id = b && [b.dataset.k || b.dataset.c, b.dataset.v]; draw(true); if (id) AP.$(`[data-${b.dataset.k ? 'k' : 'c'}="${id[0]}"][data-v="${id[1]}"]`, opts)?.focus({ preventScroll: true }); };
+    let bdT = 0; opts.addEventListener('input', (e) => { const i = e.target.closest('[data-bd]'); if (!i) return; const k = i.dataset.bd, un = BODY[k][4]; a.bd[k] = +i.value; if (un) { AP.$('#avO-' + k, opts).textContent = `${a.bd[k]} ${un}`; i.setAttribute('aria-valuetext', `${a.bd[k]} ${un}`); } clearTimeout(bdT); bdT = setTimeout(() => put(null), 90); });
     opts.onclick = (e) => {
-      const b = e.target.closest('button'); if (!b) return;
+      const b = e.target.closest('button'); if (!b) return; if (b.id === 'avBd' || b.id === 'avBdX') { if (b.id === 'avBd') a.bd = AV.bodyClean(START(a)); else delete a.bd; put(null); draw(true); AP.$(b.id === 'avBd' ? '#avBdX' : '#avBd', opts)?.focus({ preventScroll: true }); return; }
       if (b.id === 'avBack') { a.fits[a.sport] = AV.clean({}).fits[a.sport]; put(); draw(true); AP.toast('Ausrüstung zurückgesetzt'); return; }
       if (b.id === 'avUse') { const p = AP.mytour.profile(); p.avatar = ''; AP.mytour.saveProfile(p); b.remove(); AP.toast('Dein Avatar ist jetzt das Profilbild'); return; }
       if (edit) return;

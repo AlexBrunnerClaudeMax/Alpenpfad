@@ -556,7 +556,8 @@
     const o = AP.home(), t = AP.app.view === 'ai' && AI.ctx.activeTour ? AI.ctx.activeTour : AP.tour.cur?.t, my = AP.mytour.get?.(), mt = my?.key ? AP.data.get(my.key) : null, p = AP.trip.get(), me = AP.map.me?.ll;
     const favs = AP.mytour.favs().slice(0, 6).map((k) => AP.data.get(k)).filter(Boolean).map((x) => `${x.name} (${x.key})`);
     const days = Array.from({ length: 8 }, (_, i) => { const d = new Date(); d.setDate(d.getDate() + i); return `${d.toLocaleDateString('de-CH', { weekday: 'short' })} ${AP.isoDate(d)}`; }).join(', ');
-    return [`Heute: ${new Date().toLocaleDateString('de-CH', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })}, ${AP.fmtTime(new Date())} Uhr. Nächste Tage: ${days}`,
+    const lg = { fr: 'Französisch', it: 'Italienisch', en: 'Englisch' }[AP.i18n?.get()];
+    return [lg ? `Sprache der App: ${lg}. Antworte immer auf ${lg}, auch bei {{fragen}}. Tournamen und Ortsnamen bleiben, wie sie sind.` : '', `Heute: ${new Date().toLocaleDateString('de-CH', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })}, ${AP.fmtTime(new Date())} Uhr. Nächste Tage: ${days}`,
       `Saison in der App: ${AP.settings.season === 'winter' ? 'Winter' : 'Sommer'}`, `Können: ${AP.dayplan.LEVEL.find((x) => x[0] === AP.dayplan.lvl())?.[1] || 'nicht angegeben, vorsichtig einstufen'} (schlag nichts vor, was klar darüber liegt, ausser es wird verlangt)`, o ? `Startort: ${o.name}` : 'Kein Startort gesetzt', `Plan in «Entdecken»: ${AP.trip.text(p)} (${p.iso})`,
       me ? `GPS-Standort bekannt: ${me[1].toFixed(2)}, ${me[0].toFixed(2)}` : '', `Billett: ${{ voll: 'ohne Abo', halb: 'Halbtax', ga: 'GA' }[AP.cost.abo()]}`, AP.settings.tempo !== 1 ? `Gehtempo: Faktor ${AP.settings.tempo} zur Normzeit` : '',
       t ? `Gerade offen, mit «diese Tour» ist sie gemeint: ${t.name} (${t.key})` : '', mt ? `Gewählte Tour unter «Profil»: ${mt.name} (${mt.key})${my.date ? ' am ' + my.date : ''}` : '', favs.length ? `Merkliste: ${favs.join('; ')}` : ''].filter(Boolean).join('\n');
@@ -1285,7 +1286,7 @@
     if (askPlaceInfo && ctx.ll && ctx.region) {
       await AP.data.all.catch(() => {});
       const [wp, f] = await Promise.all([
-        AP.fetchJSON(`https://de.wikipedia.org/api/rest_v1/page/summary/${encodeURIComponent(ctx.region.replace(/ /g, '_'))}`, { ttl: 864e5, timeout: 4000 }).catch(() => null),
+        AP.fetchJSON(`https://${AP.i18n.get()}.wikipedia.org/api/rest_v1/page/summary/${encodeURIComponent(ctx.region.replace(/ /g, '_'))}`, { ttl: 864e5, timeout: 4000 }).catch(() => null),
         AP.weather.forecast(ctx.ll, null).catch(() => null)
       ]);
       const d = f?.days?.find((x) => x.date === day);
@@ -1920,7 +1921,9 @@
     const keys = [...String(src || '').matchAll(/\{\{\s*tour\s*:((?:\{[^{}]*\}|[^{}])*)\}\}/gi)].map((m) => m[1].trim());
     tourNo = keys.length > 1 ? 1 : 0;
     const txt = String(src || '').replace(/\{\{\s*(tour|ort|fotos|halt|route|notruf|fragen)\s*:((?:\{[^{}]*\}|[^{}])*)\}\}/gi, (m, k, a) => { k = k.toLowerCase(); if (k === 'fragen') { q.push(...a.split('|').map((x) => x.trim()).filter(Boolean)); return ''; } parts.push(cardHtml(k, a)); return `\u0000${parts.length - 1}\u0000`; });
-    let html = mdText(txt.replace(/\n{3,}/g, '\n\n').trim()).replace(/(?:<br>)*\u0000(\d+)\u0000(?:<br>)*/g, (m, n) => parts[+n]);
+    // Antworten aus der App sind deutsch: als ganze Zeile übersetzen, bevor Fettschrift den Satz zerteilt
+    const say = (l) => { const m = /^(\s*(?:[-•]|\d+\.)\s+|#+\s+)?([^]*)$/.exec(l); return (m[1] || '') + AP.i18n.t(m[2]); };
+    let html = mdText((AP.i18n.get() === 'de' ? txt : txt.split('\n').map((l) => (l.includes('\u0000') ? l : say(l))).join('\n')).replace(/\n{3,}/g, '\n\n').trim()).replace(/(?:<br>)*\u0000(\d+)\u0000(?:<br>)*/g, (m, n) => parts[+n]);
     if (keys.length >= 1) {
       const mp = toursMapHtml(keys);
       if (mp) { const at = html.indexOf('<button class="ai-card'); html = at > 0 ? html.slice(0, at) + mp + html.slice(at) : mp + html; }
@@ -1975,7 +1978,7 @@
       <form class="ai-input" id="aiForm"><textarea id="aiQ" rows="1" placeholder="${AI.ctx.activeTour ? 'Frag etwas zu dieser Tour' : 'Was hast du vor?'}"></textarea><button class="btn primary" type="submit" aria-label="Senden">${AP.ic('send', 18)}</button></form>`;
     AP.trip.card(AP.$('#aiPlan', el), { go: false, slim: true }); showMode();
     const chat = AP.$('#aiChat', el), inp = AP.$('#aiQ', el);
-    const add = (cls, html) => { const d = document.createElement('div'); d.className = 'msg ' + cls; d.innerHTML = html; chat.appendChild(d); hydrateAiMedia(d); toEnd(); return d; };
+    const add = (cls, html) => { const d = document.createElement('div'); d.className = 'msg ' + cls; if (/^me/.test(cls) && !AP.i18n.knows(html)) d.setAttribute('translate', 'no'); d.innerHTML = html; chat.appendChild(d); hydrateAiMedia(d); toEnd(); return d; };
     const sc = AP.$('#panelScroll'), toEnd = () => { if (chat.isConnected) sc.scrollTop = 1e9; };
     // Während die Antwort kommt: die eigene Frage bleibt oben, bis man selber blättert
     let follow = true;
@@ -2121,7 +2124,7 @@
         ui.status('');
         if (!loc) loc = `Sag mir eine Region oder ein Ziel und wie lange du unterwegs sein möchtest. Dann suche ich passende Touren.\n{{fragen:Wo ist heute das schönste Wetter?|Tagesplan fürs Wochenende|Schöne Orte & Seen}}`;
         loc = noRepeat(q, loc);
-        loc = `*${navigator.onLine === false ? 'Ohne Internet' : 'Die KI ist gerade nicht erreichbar'}: einfache Antwort aus der App.*\n\n${loc}`;
+        loc = `*${navigator.onLine === false ? 'Ohne Internet' : 'Die KI ist gerade nicht erreichbar'}: einfache Antwort aus der App.*${AP.i18n.get() === 'de' ? '' : ' Ohne KI versteht die App nur Fragen auf Deutsch. Am besten tippst du auf einen Vorschlag.'}\n\n${loc}`;
         keepMsg(q, loc);
         ui.update(b, loc);
         return;
@@ -2142,7 +2145,7 @@
     AP.$('#aiForm', el).onsubmit = (e) => { e.preventDefault(); send(inp.value); };
     inp.addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); send(inp.value); } });
     inp.addEventListener('input', () => { inp.style.height = 'auto'; inp.style.height = Math.min(120, inp.scrollHeight) + 'px'; });
-    AP.$$('#aiSug .chip', el).forEach((b) => (b.onclick = () => send(b.textContent)));
+    AP.$$('#aiSug .chip', el).forEach((b) => (b.onclick = () => send(AP.i18n.src(b))));
     const nw = AP.$('#aiNew', el); if (nw) nw.onclick = () => { AI.archive(); AI.msgs = []; AI.chatId = null; AP.store.set('aiChatId', null); AI.ctx = {}; AP.store.set(KEY, []); AI.render(el); };
     const hb = AP.$('#aiHist', el);
     if (hb) hb.onclick = () => {

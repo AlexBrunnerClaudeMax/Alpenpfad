@@ -248,7 +248,7 @@
 
   // ---------- Reiter «Freunde» ----------
   const av = (n) => `<span class="soc-av" aria-hidden="true">${esc((n || '?').trim()[0]?.toUpperCase() || '?')}</span>`;
-  const person = (p, btns, sub = '') => `<div class="soc-row">${av(p.name)}<div class="grow" style="min-width:0"><b>${esc(p.name)}</b><small class="muted">${esc(p.handle)}${sub}</small></div>${btns}</div>`;
+  const person = (p, btns, sub = '') => `<div class="soc-row">${av(p.name)}<div class="grow" style="min-width:0"><b translate="no">${esc(p.name)}</b><small class="muted">${esc(p.handle)}${sub}</small></div>${btns}</div>`;
   const sec = (t, n, body) => `<div class="prof-sec-head" style="margin-top:14px"><b>${t}</b>${n ? `<small class="muted">${n}</small>` : ''}</div>${body}`;
   const body = () => {
     const a = S.account(), notes = S.notes();

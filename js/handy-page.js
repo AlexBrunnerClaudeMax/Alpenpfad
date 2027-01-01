@@ -1,6 +1,6 @@
 // handy.html: QR-Code zur Online-Adresse. Sie geht von überall und ohne PC, und nur mit https erlaubt das Handy GPS und Offline-Karten.
 (function () {
-  const URL_APP = 'https://alpenpfad-schweiz.netlify.app/';
+  const URL_APP = 'https://alexbrunnerclaudemax.github.io/Alpenpfad/';
   const linkEl = document.getElementById('mobileUrlLink'), qrBox = document.getElementById('qrBox'), copyBtn = document.getElementById('copyUrlBtn');
   linkEl.textContent = URL_APP; linkEl.href = URL_APP;
   if (typeof window.qrcode === 'function') {

@@ -5,7 +5,7 @@
   // 3.59: Capacitor-App (https://localhost) zählt auch als App: dort gibt es keinen Service Worker
   AP.isNative = !!(window.Capacitor && typeof window.Capacitor.isNativePlatform === 'function' && window.Capacitor.isNativePlatform());
   AP.isApk = AP.isNative || location.host === 'appassets.androidplatform.net';
-  AP.VERSION = '4.20.1';
+  AP.VERSION = '4.21.0';
 
   /* Fehlt eine Datei der App (Update ohne Netz abgebrochen, Netz weg mitten im Laden), sagt die App das, statt halb zu laufen:
      Ohne js/judge.js zum Beispiel stünde bei keiner Tour ein Urteil. Mit Netz lädt sie zuerst einmal von allein neu. */
@@ -293,7 +293,7 @@
   AP.home = () => { const o = AP.settings.origin; return o && !o.allCh ? o : null; };
   // Strassen und Fusswege: auf Netlify über die eigene Adresse (Weiterleitung in _redirects), sonst direkt
   AP.osrm = /\.netlify\.app$/.test(location.hostname) ? location.origin + '/api/osrm' : 'https://routing.openstreetmap.de';
-  AP.appUrl = () => (/^https?:$/.test(location.protocol) && !AP.isApk ? location.origin + location.pathname : 'https://alpenpfad-schweiz.netlify.app/');
+  AP.appUrl = () => (/^https?:$/.test(location.protocol) && !AP.isApk ? location.origin + location.pathname : 'https://alexbrunnerclaudemax.github.io/Alpenpfad/');
   // Teilen über das Gerät. Geht das nicht (nicht bloss abgebrochen), landet der Text in der Zwischenablage oder steht im Hinweis.
   AP.shareText = async (data, text) => {
     try { await navigator.share(data); return true; } catch (e) {

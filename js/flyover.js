@@ -199,7 +199,7 @@
       AP.$('#flySpd', hud).textContent = `${speed}×`;
     };
     AP.$('#flyShare', hud).onclick = async () => {
-      const txt = `${meta.name}: ${meta.km.toFixed(1)} km${meta.up ? `, ${AP.fmtNum(meta.up)} m Aufstieg` : ''}`;
+      const txt = AP.i18n.t(`${meta.name}: ${meta.km.toFixed(1)} km${meta.up ? `, ${AP.fmtNum(meta.up)} m Aufstieg` : ''}`);
       const url = AP.appUrl();
       if (navigator.share) {
         try { await navigator.share({ title: meta.name, text: txt, url }); return; } catch {}

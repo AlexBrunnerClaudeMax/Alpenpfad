@@ -888,7 +888,7 @@
       v.el.insertBefore(v.frame, $v('.sv-top'));
     }
     v.frame.onload = () => S.cur === it && load(false);
-    v.frame.src = `https://www.google.com/maps/embed/v1/streetview?key=${encodeURIComponent(k)}&location=${it.ll[1].toFixed(6)},${it.ll[0].toFixed(6)}&fov=90&language=de&region=CH`;
+    v.frame.src = `https://www.google.com/maps/embed/v1/streetview?key=${encodeURIComponent(k)}&location=${it.ll[1].toFixed(6)},${it.ll[0].toFixed(6)}&fov=90&language=${AP.i18n.get()}&region=CH`;
     setTimeout(() => S.cur === it && load(false), 4000);
   }
 

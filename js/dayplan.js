@@ -125,7 +125,7 @@
     const fold = (l) => { const out = []; let cur = '', n = 0; for (const c of l) { const b = new TextEncoder().encode(c).length; if (n + b > 73) { out.push(cur); cur = ' '; n = 1; } cur += c; n += b; } out.push(cur); return out.join('\r\n'); };
     return ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//All in Alps//DE', 'BEGIN:VEVENT', `UID:${day}-${String(t.key).replace(/\W/g, '')}@all-in-alps`, `DTSTAMP:${z(Date.now())}`,
       ...(x ? [`DTSTART:${z(x.leave)}`, `DTEND:${z(x.home || x.end)}`] : [`DTSTART;VALUE=DATE:${day}`, `DTEND;VALUE=DATE:${AP.isoDate(nx).replace(/-/g, '')}`]),
-      `SUMMARY:${esc(t.name)}`, `LOCATION:${esc(t.ss?.name || t.area || t.name)}`, `DESCRIPTION:${esc(info)}`, 'BEGIN:VALARM', 'ACTION:DISPLAY', 'DESCRIPTION:Tour', `TRIGGER:-PT${x ? 60 : 720}M`, 'END:VALARM', 'END:VEVENT', 'END:VCALENDAR'].map(fold).join('\r\n') + '\r\n';
+      `SUMMARY:${esc(AP.i18n.t(t.name))}`, `LOCATION:${esc(t.ss?.name || t.area || t.name)}`, `DESCRIPTION:${esc(AP.i18n.t(info))}`, 'BEGIN:VALARM', 'ACTION:DISPLAY', 'DESCRIPTION:Tour', `TRIGGER:-PT${x ? 60 : 720}M`, 'END:VALARM', 'END:VEVENT', 'END:VCALENDAR'].map(fold).join('\r\n') + '\r\n';
   };
 
   // ---------- Dein Können ----------

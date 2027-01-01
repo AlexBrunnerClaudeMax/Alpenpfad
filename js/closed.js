@@ -52,7 +52,8 @@
 
   // ---------- Laden ----------
   const known = new Map(); // Meldung -> { id, type, title, reason, dur, info, detour, from, to, line }
-  const fromProps = (id, p) => ({ id, type: p.sperrungen_type, title: p.title_de || 'Sperrung', reason: p.reason_de || '', dur: p.duration_de || '', info: p.abstract_de || '', detour: /umleitung/i.test(p.sperrungen_type_de || ''), ...CL.span(p.duration_de) });
+  CL.say = (p, k) => p[`${k}_${AP.i18n.get()}`] || p[`${k}_de`] || '';
+  const fromProps = (id, p) => ({ id, type: p.sperrungen_type, get title() { return CL.say(p, 'title') || 'Sperrung'; }, get reason() { return CL.say(p, 'reason'); }, get dur() { return CL.say(p, 'duration'); }, get info() { return CL.say(p, 'abstract'); }, detour: /umleitung/i.test(p.sperrungen_type_de || ''), ...CL.span(p.duration_de) });
   /* Welche Meldungen liegen an dieser Linie? mapExtent und imageDisplay sind so gewählt, dass 1 Pixel 1 Meter ist.
      Vorher hing die Suchweite vom Ausschnitt ab und reichte bei langen Routen bis 100 m. */
   CL.identify = async (path, layer, tol) => {
@@ -72,7 +73,7 @@
   // Eine Tour gegen die Meldungen prüfen
   const judge = (t, line, hits) => {
     const tol = t.l === 'w' || t.l === 'ww' || t.l === 'sn' || t.l === 'gw' ? 15 : 25, on = [], near = [];
-    hits.filter((c) => c.type !== 'detour').forEach((c) => { const o = c.line ? CL.overlap(line, c.line, tol) : { on: true, m: null }; (o.on ? on : near).push({ ...c, line: undefined, m: o.m }); });
+    hits.filter((c) => c.type !== 'detour').forEach((c) => { const o = c.line ? CL.overlap(line, c.line, tol) : { on: true, m: null }; (o.on ? on : near).push(Object.defineProperties({}, { ...Object.getOwnPropertyDescriptors(c), line: { value: undefined, enumerable: true }, m: { value: o.m, enumerable: true } })); });
     return { at: Date.now(), on, near };
   };
   const fresh = (t) => t._cl && !t._cl.failed && Date.now() - t._cl.at < TTL;

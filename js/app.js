@@ -523,15 +523,20 @@
       addEventListener('focusin', chk); addEventListener('focusout', () => setTimeout(chk, 60));
     }
 
+    // Die Android-App erfährt so von neuen Versionen
+    if (AP.isApk) setTimeout(() => AP.setup?.checkUpdate?.().then((v) => { if (v) AP.toast(`Neue Version ${v} ist da: hier tippen`, 9000, () => AP.setup.openUpdate()); }), 6000);
+
     // https oder localhost/127.0.0.1 (sicherer Kontext): Offline-Speicher und schneller Start
     if ('serviceWorker' in navigator && window.isSecureContext && /^https?:$/.test(location.protocol) && !AP.isApk) {
       // Neue Version im Hintergrund geladen: kurz nach dem Start gleich neu laden, später nur Hinweis zum Antippen
       // Hat man schon etwas angetippt, lädt die Seite nicht von allein neu, sonst ist die Eingabe weg
       const t0 = Date.now(), had = !!navigator.serviceWorker.controller; let busy = false;
+      // Der QR-Code nennt die Version (?v=…). Läuft noch eine ältere aus dem Speicher, wechselt die App sofort auf die neue
+      const qv = new URLSearchParams(location.search).get('v') || '', wanted = /^\d+\.\d+\.\d+$/.test(qv) && AP.setup.newer(qv, AP.VERSION); if (wanted) AP.toast(`Version ${qv} wird geladen …`, 9000);
       ['pointerdown', 'keydown'].forEach((k) => window.addEventListener(k, () => { busy = true; }, { once: true, capture: true, passive: true }));
       navigator.serviceWorker.addEventListener('controllerchange', () => {
         if (!had) return AP.data.recache();
-        if (!busy && Date.now() - t0 < 6000 && !AP.mytour?.watch) return location.reload();
+        if (((!busy && Date.now() - t0 < 6000) || (wanted && Date.now() - t0 < 60000)) && !AP.mytour?.watch) return location.reload();
         AP.toast('Neue Version bereit: hier tippen zum Laden', 9000, () => location.reload());
       });
       // Bleibt die App tagelang offen, sucht sie beim Zurückkommen selber nach einer neuen Version (höchstens alle 6 Stunden)

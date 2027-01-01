@@ -289,7 +289,7 @@
     const big = MT.profTab === 'stats' && !!AP.avatar?.cardHtml, C = 2 * Math.PI * 30, pic = p.avatar || AP.avatar?.photo?.();
     const top = `<div class="pr-top">
         <button type="button" class="prof-av pr-av ${proSt.active ? 'pro-ring' : ''}" id="pfEditAv" aria-label="Profil bearbeiten. Stufe ${rk.lvl}, ${rk.pct} % bis zur nächsten"><svg viewBox="0 0 68 68" aria-hidden="true"><circle cx="34" cy="34" r="30"/><circle cx="34" cy="34" r="30" class="v" stroke-dasharray="${((rk.pct / 100) * C).toFixed(1)} ${C.toFixed(1)}"/></svg>${pic ? `<img src="${pic}" alt="" />` : AP.ic('user', 24)}<i class="num">${rk.lvl}</i></button>
-        <div class="pr-nm"><h1>${AP.esc(p.name || 'Mein Alpen-Profil')}${proSt.active ? ' <span class="pro-tag on">PRO</span>' : ''}</h1><div>${AP.esc([acc?.handle, rk.name].filter(Boolean).join(' · '))}</div></div>
+        <div class="pr-nm"><h1>${p.name && p.name !== 'Mein Alpen-Profil' ? `<span translate="no">${AP.esc(p.name)}</span>` : 'Mein Alpen-Profil'}${proSt.active ? ' <span class="pro-tag on">PRO</span>' : ''}</h1><div>${AP.esc([acc?.handle, rk.name].filter(Boolean).join(' · '))}</div></div>
         <button type="button" class="hero-soc-pill" id="pfLangPill" aria-label="Sprache">${(AP.i18n?.get?.() || 'de').toUpperCase()}</button>
         <button type="button" class="hero-soc-pill pr-ed" id="pfEditBtn" aria-label="Profil bearbeiten">${AP.ic('edit', 16)}</button>
       </div>`;
@@ -297,7 +297,7 @@
     return `${big ? AP.avatar.cardHtml(top + stats) : `<div class="prof-head prof-hero prof-compact">${top}${stats}</div>`}
     ${tabs}`;
   };
-  MT.statsTabHtml = () => {
+  MT.statsTabHtml = (sheet) => {
     const p = MT.profile(), h = MT.history(), goal = Math.max(1, +p.goal || 20), y = LB.sel(), ly = LB.of(y), sum = LB.sum(ly), kinds = LB.byKind(ly);
     const rk = MT.rankInfo(h), bdgs = MT.badges(h, goal), regs = MT.visitedRegions(ly);
     const acc = AP.social?.account?.(), proSt = AP.pro?.status?.() || { active: false, label: 'Gratis' };
@@ -312,24 +312,21 @@
     const gUp = Math.max(500, +p.goalUp || 15000), gKm = Math.max(10, +p.goalKm || 200), gPk = Math.max(1, +p.goalPk || 10);
     const pkNow = AP.summits?.verified?.()?.length || 0;
     const PR = AP.profil, yc = y || LB.thisYear(), ring = (l, cur, goalV, unit, col) => PR.ring((cur / goalV) * 100, l, AP.fmtNum(Math.round(cur)), `von ${AP.fmtNum(goalV)}${unit ? ' ' + unit : ''}`, col), st = PR.streak(h), nx = PR.next(rk, bdgs);
-    return `
-      <div class="card pr-sec">
+    // Alles Ausführliche steckt in eigenen Blättern, die Übersicht passt auf einen Bildschirm
+    const SHEET = {
+      ziele: ['Ziele und Nächstes', () => `<div class="card pr-sec">
         <div class="pr-h"><h2>Meine Ziele ${LB.thisYear()}</h2><button type="button" class="btn sm" id="stGoal">${AP.ic('edit', 15)} Anpassen</button></div>
         <div class="pr-rings">${ring('Touren', nY, goal, '', '#0E8A5F')}${ring('Aufstieg', thisY.up || 0, gUp, 'm', '#E0662B')}${ring('Distanz', thisY.km || 0, gKm, 'km', '#2A78D0')}${ring('Gipfel', pkNow, gPk, '', '#8A56C9')}</div>
         ${p.bio || p.motiv || (p.favAct && p.favAct !== 'Alles') ? `<p class="pr-bio">${p.bio ? AP.esc(p.bio) : ''}${p.favAct && p.favAct !== 'Alles' ? ` <span class="tag green">${AP.esc(p.favAct)}</span>` : ''}${p.motiv ? ` <span class="tag">${AP.esc(p.motiv)}</span>` : ''}</p>` : ''}
       </div>
-      <div class="ov-quick-grid">
-        <button type="button" class="ov-qcard" id="ovRecFree"><span class="ov-qic">${AP.ic('gps', 20)}</span><b>Aufzeichnen</b><small>GPS starten</small></button>
-        <button type="button" class="ov-qcard" id="pfHeatmap"><span class="ov-qic">${AP.ic('map', 20)}</span><b>Meine Schweiz</b><small>Alle Spuren</small></button>
-        <button type="button" class="ov-qcard" id="pfLoginPill"><span class="ov-qic">${AP.ic('user', 20)}</span><b>${acc ? 'Konto aktiv' : 'Konto'}</b><small>${acc ? AP.esc(acc.handle || 'Sicherung') : 'Freiwillig'}</small></button>
-      </div>
-      ${nx.length ? `<div class="card pr-sec"><div class="pr-h"><h2>Als Nächstes</h2></div><div class="pr-next">${nx.map((n) => `<div><span class="ov-qic">${AP.ic(n.ic, 20)}</span><div><b>${AP.esc(n.t)}</b><small class="num">${AP.esc(n.d)}</small><div class="progress"><i style="width:${n.pct}%"></i></div></div></div>`).join('')}</div></div>` : ''}
-      ${yearChips()}
+      ${nx.length ? `<div class="card pr-sec"><div class="pr-h"><h2>Als Nächstes</h2></div><div class="pr-next">${nx.map((n) => `<div><span class="ov-qic">${AP.ic(n.ic, 20)}</span><div><b>${AP.esc(n.t)}</b><small class="num">${AP.esc(n.d)}</small><div class="progress"><i style="width:${n.pct}%"></i></div></div></div>`).join('')}</div></div>` : ''}`],
+      kalender: ['Kalender', () => `${yearChips(false)}
       <div class="card pr-sec">
         <div class="pr-h"><h2>Kalender ${yc}</h2></div>
         <div class="pr-facts num"><div><b>${st.days}</b><small>${st.days === 1 ? 'aktiver Tag' : 'aktive Tage'} insgesamt</small></div><div><b>${st.weeks}</b><small>${st.weeks === 1 ? 'Woche' : 'Wochen'} in Folge</small></div><div><b>${st.best}</b><small>längste Serie in Wochen</small></div></div>
         ${PR.calHtml(yc, LB.of(yc))}
-      </div>
+      </div>`],
+      bilanz: ['Bilanz und Bestwerte', () => `${yearChips()}
       <div class="card ov-card">
         <b style="font-size:16px">Bilanz ${y || 'aller Jahre'}</b>
         <div class="ov-kv-grid num">
@@ -344,8 +341,8 @@
         <div class="prof-bars lb-bars num" style="grid-template-columns:repeat(${bars.length},1fr)" role="img" aria-label="${AP.esc(bars.filter((m) => m.n).map((m) => `${m.full}: ${m.km.toFixed(0)} km`).join(', ') || 'Noch keine Touren')}">${bars.map((m) => `<div class="pb-col" title="${m.full}: ${m.n} ${m.n === 1 ? 'Tour' : 'Touren'}, ${m.km.toFixed(1)} km"><span class="pb-val">${m.km ? m.km.toFixed(0) : ''}</span><div class="pb-track"><i style="height:${m.km ? Math.max(6, Math.round((m.km / top) * 100)) : 0}%" class="${m.km ? 'on' : ''}"></i></div><small>${m.lbl}</small></div>`).join('')}</div>
       </div>
       ${kinds.length ? `<div class="card ov-card"><b style="font-size:14px">Nach Art</b><div class="lb-kinds num">${kinds.map((k) => `<div><span>${AP.esc(LB.kindName(k.k))}</span><span class="muted">${nTxt(k.n, 'Tour', 'Touren')}, ${k.km.toFixed(0)} km, ↑ ${AP.fmtNum(k.up)} m</span></div>`).join('')}</div></div>` : ''}
-      ${rec.length ? `<div class="card ov-card"><b style="font-size:14px">Bestwerte ${y || 'aller Jahre'}</b><div class="lb-kinds num">${rec.map(([l, x, f]) => `<div><span>${l}<small class="muted">${AP.esc(x.name)}</small></span><b>${f(x)}</b></div>`).join('')}</div></div>` : ''}
-      <div class="card ov-card">
+      ${rec.length ? `<div class="card ov-card"><b style="font-size:14px">Bestwerte ${y || 'aller Jahre'}</b><div class="lb-kinds num">${rec.map(([l, x, f]) => `<div><span>${l}<small class="muted">${AP.esc(x.name)}</small></span><b>${f(x)}</b></div>`).join('')}</div></div>` : ''}`],
+      stufe: ['Stufe und Abzeichen', () => `<div class="card ov-card">
         <div class="row" style="justify-content:space-between;align-items:center">
           <div><b style="font-size:14.5px">Stufe ${rk.lvl}: ${AP.esc(rk.name)}</b><div class="muted" style="font-size:12px">${rk.next ? `Nächste Stufe: ${AP.esc(rk.next)} (${rk.pct} %)` : 'Höchste Stufe erreicht'}</div></div>
           <span class="tag green num">${AP.fmtNum(rk.pts)} Punkte</span>
@@ -353,39 +350,63 @@
         <div class="progress" style="margin-top:8px"><i style="width:${rk.pct}%"></i></div>
         <p class="muted" style="margin:8px 0 0;font-size:12px">100 Punkte pro Tour, 8 pro Kilometer und 25 pro 100 m Aufstieg. Zählt alle Jahre.</p>
       </div>
-      <div class="card ov-card">
-        <div class="row" style="justify-content:space-between;margin-bottom:8px"><b style="font-size:14px">Besuchte Wandergebiete</b>${AP.where?.list?.length ? `<small class="muted num">${regs.length} von ${AP.where.list.length}</small>` : ''}</div>
-        ${regs.length ? `<div class="prof-badges">${regs.map((r) => `<span class="prof-bdg">${AP.esc(r.n)}</span>`).join('')}</div>` : '<p class="muted" style="margin:0;font-size:12.5px">Hier erscheinen die Gebiete deiner Touren, sobald eine Tour mit Ort im Logbuch steht.</p>'}
-      </div>
       <div class="prof-sec-head"><b>Abzeichen (${bdgs.filter((b) => b.ok).length} von ${bdgs.length})</b><small class="muted">Alle Jahre</small></div>
       <div class="ach-grid">${bdgs.map((b) => `<div class="ach-card ${b.ok ? 'ok' : ''}">
         <div class="ach-ic">${AP.ic(b.ic, 18)}</div>
         <div class="ach-tx"><b>${AP.esc(b.n)}</b><small>${AP.esc(b.d)}</small><small class="num">${b.ok ? 'Erreicht' : `${AP.fmtNum(b.cur)} von ${AP.fmtNum(b.target)}`}</small>
           <div class="progress" style="margin-top:5px;height:5px"><i style="width:${b.pct}%"></i></div>
         </div>
-      </div>`).join('')}</div>
-      <button type="button" class="prof-pro-bar ${proSt.active ? 'on' : ''}" id="pfProBtn" style="margin-top:12px">
+      </div>`).join('')}</div>`],
+      gebiete: ['Besuchte Wandergebiete', () => `<div class="card ov-card">
+        <div class="row" style="justify-content:space-between;margin-bottom:8px"><b style="font-size:14px">Besuchte Wandergebiete</b>${AP.where?.list?.length ? `<small class="muted num">${regs.length} von ${AP.where.list.length}</small>` : ''}</div>
+        ${regs.length ? `<div class="prof-badges">${regs.map((r) => `<span class="prof-bdg">${AP.esc(r.n)}</span>`).join('')}</div>` : '<p class="muted" style="margin:0;font-size:12.5px">Hier erscheinen die Gebiete deiner Touren, sobald eine Tour mit Ort im Logbuch steht.</p>'}
+      </div>`]
+    };
+    if (sheet) return SHEET[sheet] && { title: SHEET[sheet][0], html: SHEET[sheet][1]() };
+    const okB = bdgs.filter((b) => b.ok).length, n0 = nx[0], all = LB.sum(h), regAll = MT.visitedRegions(h).length, tile = (id, ic, t, v, sub, pct) => `<button type="button" class="pr-tile" data-sheet="${id}"><span class="ov-qic">${AP.ic(ic, 18)}</span><b>${t}</b><strong class="num">${v}</strong><small>${sub}</small>${pct == null ? '' : `<span class="progress" aria-hidden="true"><i style="width:${Math.min(100, Math.round(pct))}%"></i></span>`}</button>`;
+    return `
+      <div class="ov-quick-grid">
+        <button type="button" class="ov-qcard" id="ovRecFree"><span class="ov-qic">${AP.ic('gps', 20)}</span><b>Aufzeichnen</b><small>GPS starten</small></button>
+        <button type="button" class="ov-qcard" id="pfHeatmap"><span class="ov-qic">${AP.ic('map', 20)}</span><b>Meine Schweiz</b><small>Alle Spuren</small></button>
+        <button type="button" class="ov-qcard" id="pfLoginPill"><span class="ov-qic">${AP.ic('user', 20)}</span><b>${acc ? 'Konto aktiv' : 'Konto'}</b><small>${acc ? AP.esc(acc.handle || 'Sicherung') : 'Freiwillig'}</small></button>
+      </div>
+      ${n0 ? `<button type="button" class="pr-nx" data-sheet="ziele"><span class="ov-qic">${AP.ic(n0.ic, 18)}</span><span><small>Als Nächstes</small><b>${AP.esc(n0.t)}</b></span>${AP.ic('next', 16)}</button>` : ''}
+      <div class="pr-tiles">
+        ${tile('ziele', 'flag', `Ziele ${LB.thisYear()}`, `${AP.fmtNum(nY)} von ${AP.fmtNum(goal)}`, 'Touren dieses Jahr', (nY / goal) * 100)}
+        ${tile('stufe', 'star', `Stufe ${rk.lvl}`, `${okB} von ${bdgs.length}`, 'Abzeichen erreicht', rk.pct)}
+        ${tile('kalender', 'calendar', 'Kalender', AP.fmtNum(st.days), st.days === 1 ? 'aktiver Tag' : 'aktive Tage')}
+        ${tile('bilanz', 'ruler', 'Bilanz', `${AP.fmtNum(Math.round(all.km))} km`, `↑ ${AP.fmtNum(all.up)} m`)}
+        ${tile('gebiete', 'map', 'Gebiete', AP.where?.list?.length ? `${regAll} von ${AP.where.list.length}` : AP.fmtNum(regAll), 'schon besucht')}
+        ${tile('gipfel', 'peak', 'Gipfelbuch', AP.fmtNum(pkNow), 'mit GPS bestätigt')}
+      </div>
+      ${proSt.active ? '' : `<button type="button" class="prof-pro-bar ${proSt.active ? 'on' : ''}" id="pfProBtn" style="margin-top:12px">
         <span class="ppb-ic">${AP.ic('spark', 16)}</span>
         <span class="grow"><b>${proSt.active ? `All in Alps Pro aktiv · ${AP.esc(proSt.label)}` : 'All in Alps Pro · 7 Tage gratis testen'}</b><small>${proSt.active ? 'Offline-Karten, 7 Tage, 3D-Flug & Profi-Wetter aktiv' : 'Offline-Karten, 7-Tage-Planer, 3D-Flug & Profi-Wetter'}</small></span>
         ${AP.ic('next', 15)}
-      </button>`;
+      </button>`}`;
+  };
+  // Ein Blatt mit allen Einzelheiten öffnen. Jahreswahl und Ziele wirken sofort
+  MT.openSheet = (id, el) => {
+    if (id === 'gipfel') { AP.summits?.open?.(); return; } const d = MT.statsTabHtml(id); if (!d) return;
+    AP.modal('<div class="pr-sheet"></div>', (c, close) => {
+      const draw = () => { const q = MT.statsTabHtml(id), b = AP.$('.pr-sheet', c); b.innerHTML = `<div class="pr-h"><h2>${q.title}</h2><button type="button" class="icon-btn" data-close aria-label="Schliessen">${AP.ic('close')}</button></div>${q.html}`; AP.$('[data-close]', b).onclick = close; AP.$$('[data-lbyear]', b).forEach((x) => (x.onclick = () => { AP.haptic?.(5); LB.year = +x.dataset.lbyear; draw(); })); AP.$$('[data-mon]', b).forEach((x) => (x.onclick = () => { const y = LB.sel() || LB.thisYear(); AP.profil.openMonth(y, +x.dataset.mon, LB.of(y)); })); const g = AP.$('#stGoal', b); if (g) g.onclick = () => MT.editProfile(() => MT.render(el)); }; draw();
+    });
   };
   const bindProfileHead = (el) => {
     const eb = AP.$('#pfEditBtn', el), av = AP.$('#pfEditAv', el), pb = AP.$('#pfProBtn', el);
     const hm = AP.$('#pfHeatmap', el), gf = AP.$('#pfGoFriends', el), lp = AP.$('#pfLoginPill', el);
     AP.avatar?.bindCard?.(el, () => MT.render(el), () => { const h = MT.history(), rk = MT.rankInfo(h); return { name: MT.profile().name || 'Mein Alpen-Profil', sub: `Stufe ${rk.lvl}: ${rk.name}`, stats: MT.heroStats(h) }; });
-    AP.$$('[data-mon]', el).forEach((b) => (b.onclick = () => { const y = LB.sel() || LB.thisYear(); AP.profil.openMonth(y, +b.dataset.mon, LB.of(y)); }));
+    AP.$$('[data-sheet]', el).forEach((b) => (b.onclick = () => { AP.haptic?.(5); MT.openSheet(b.dataset.sheet, el); }));
     if (eb) eb.onclick = () => MT.editProfile(() => MT.render(el));
     if (av) av.onclick = () => MT.editProfile(() => MT.render(el));
     if (pb) pb.onclick = () => AP.pro?.open?.(null, () => MT.render(el));
     if (hm) hm.onclick = () => MT.showHeatmap();
     const lg = AP.$('#pfLangPill', el);
     if (lg && AP.i18n) lg.onclick = () => {
-      AP.modal(`<div class="row" style="justify-content:space-between;align-items:center;margin-bottom:10px"><h2 style="margin:0">${AP.i18n.t('Sprache')}</h2><button class="icon-btn" data-close aria-label="Schliessen">${AP.ic('close')}</button></div>${AP.i18n.pickerHtml()}`, (c, close) => {
+      AP.modal(`<div class="row" style="justify-content:space-between;align-items:center;margin-bottom:10px"><h2 style="margin:0">Sprache</h2><button class="icon-btn" data-close aria-label="Schliessen">${AP.ic('close')}</button></div>${AP.i18n.pickerHtml()}`, (c, close) => {
         AP.i18n.bindPicker(c, () => { close(); MT.render(el); });
       });
     };
-    const sg = AP.$('#stGoal', el); if (sg) sg.onclick = () => MT.editProfile(() => MT.render(el));
     const ovr = AP.$('#ovRecFree', el); if (ovr) ovr.onclick = () => { MT.profTab = 'active'; MT.startFree(); };
     if (gf) gf.onclick = () => { MT.profTab = 'friends'; MT.render(el); };
     if (lp) lp.onclick = () => AP.social?.openLogin?.(() => MT.render(el));
@@ -558,7 +579,7 @@
       const dt = new Date(it.start || Date.now()).toLocaleDateString('de-CH', { day: 'numeric', month: 'long', year: 'numeric' });
       ctx.fillStyle = 'rgba(255,255,255,0.82)';
       ctx.font = '600 32px system-ui, -apple-system, sans-serif';
-      ctx.fillText(dt, 76, 232);
+      ctx.fillText(AP.i18n.t(dt), 76, 232);
       ctx.fillStyle = '#FFFFFF';
       ctx.font = '800 66px system-ui, -apple-system, sans-serif';
       const title = String(it.name || 'Alpentour').slice(0, 36);
@@ -609,11 +630,11 @@
         ctx.fillText(v, x, y);
         ctx.fillStyle = 'rgba(255,255,255,0.72)';
         ctx.font = '700 24px system-ui, -apple-system, sans-serif';
-        ctx.fillText(l, x, y + 38);
+        ctx.fillText(AP.i18n.t(l), x, y + 38);
       });
       ctx.fillStyle = 'rgba(255,255,255,0.68)';
       ctx.font = '600 26px system-ui, -apple-system, sans-serif';
-      ctx.fillText(it.pts?.length > 1 ? 'GPS aufgezeichnet mit All in Alps · Schweiz' : 'All in Alps · Schweiz', 76, 1835);
+      ctx.fillText(AP.i18n.t(it.pts?.length > 1 ? 'GPS aufgezeichnet mit All in Alps · Schweiz' : 'All in Alps · Schweiz'), 76, 1835);
 
       const url = cv.toDataURL('image/png');
       AP.modal(`<div class="row" style="justify-content:space-between;margin-bottom:10px"><h2 style="margin:0">Story-Bild (9:16)</h2><button class="icon-btn" data-close aria-label="Schliessen">${AP.ic('close')}</button></div>
@@ -672,7 +693,7 @@
           </div>
           <button type="button" class="icon-btn" data-hedit="${AP.esc(it.id)}" aria-label="${AP.esc(it.name)} bearbeiten">${AP.ic('edit', 16)}</button>
         </div>
-        ${it.note ? `<p class="lb-note">${AP.esc(it.note)}</p>` : ''}
+        ${it.note ? `<p class="lb-note" translate="no">${AP.esc(it.note)}</p>` : ''}
         ${it.photos?.length ? `<div class="col-photos">${it.photos.map((src, pi) => `<div class="col-ph"><img src="${AP.esc(src)}" alt="Tourfoto ${pi + 1}" /><button type="button" class="col-ph-x" data-hphdel="${AP.esc(it.id)}:${pi}" aria-label="Foto ${pi + 1} entfernen">${AP.ic('close', 12)}</button></div>`).join('')}</div>` : ''}
         <div class="col-acts">
           <button type="button" class="btn sm" data-hphoto="${AP.esc(it.id)}">${AP.ic('camera', 14)} Foto</button>
@@ -874,7 +895,7 @@
     const x = MT.day(t, plan), T = AP.fmtTime;
     // Zwei Stunden Reserve nach der geplanten Rückkehr, auf die Viertelstunde gerundet
     const alarm = x && new Date(Math.ceil(((x.home || x.end).getTime() + 2 * 36e5) / 9e5) * 9e5);
-    return `Ich mache am ${day} die Tour «${t.name}»${t.fromTo ? ` (${t.fromTo})` : ''}: ${AP.fmtKm(t.km)}, ${AP.fmtMin(AP.data.time(t))} Gehzeit.${x ? ` Start etwa ${T(x.start)}, am Ziel etwa ${T(x.end)}${x.home ? `, zurück${AP.home() ? ` in ${AP.home().name}` : ''} etwa ${T(x.home)}` : ''}. Hörst du bis ${T(alarm)} nichts von mir und erreichst mich nicht, dann ruf die Rega (1414) oder 112 an.` : ` Falls ich mich bis am Abend${overnight(t, plan.date) ? ' des nächsten Tages' : ''} nicht melde, ruf mich bitte an.`}`;
+    return AP.i18n.t(`Ich mache am ${day} die Tour «${t.name}»${t.fromTo ? ` (${t.fromTo})` : ''}: ${AP.fmtKm(t.km)}, ${AP.fmtMin(AP.data.time(t))} Gehzeit.${x ? ` Start etwa ${T(x.start)}, am Ziel etwa ${T(x.end)}${x.home ? `, zurück${AP.home() ? ` in ${AP.home().name}` : ''} etwa ${T(x.home)}` : ''}. Hörst du bis ${T(alarm)} nichts von mir und erreichst mich nicht, dann ruf die Rega (1414) oder 112 an.` : ` Falls ich mich bis am Abend${overnight(t, plan.date) ? ' des nächsten Tages' : ''} nicht melde, ruf mich bitte an.`}`);
   };
   const tell = async (t, plan) => {
     const text = MT.tellText(t, plan), url = AP.appUrl() + '#tour=' + encodeURIComponent(t.key) + (plan.date ? '&d=' + plan.date : '');

@@ -61,7 +61,8 @@
     const [lon, lat] = pos.ll, [E, N] = AP.toLV95(lon, lat);
     const src = pos.src === 'gps' ? `GPS ±${Math.round(pos.acc || 0)} m` : pos.src === 'old' ? `letzter bekannter Standort ${ago(pos.t)}, KEIN aktuelles GPS` : 'Kartenmitte, KEIN GPS-Signal';
     const warn = pos.src === 'gps' ? '' : pos.src === 'old' ? `ACHTUNG: nicht gemessen, letzter bekannter Standort ${ago(pos.t)}. ` : 'ACHTUNG: KEIN GPS, Punkt von Hand auf der Karte gewählt. ';
-    return `NOTFALL. ${warn}Standort: ${lat.toFixed(5)}, ${lon.toFixed(5)} (WGS84). LV95: ${fmtLV(E)} / ${fmtLV(N)}.${Number.isFinite(ele) ? ` Höhe ca. ${fmtLV(ele)} m.` : ''}${S.near(pos.ll) ? ` Lage: ${S.near(pos.ll)}.` : ''} Quelle: ${src}.${AP.mytour?.active && AP.mytour.t?.name ? ` Unterwegs auf «${AP.mytour.t.name}».` : ''} Karte: https://map.geo.admin.ch/?swisssearch=${lat.toFixed(5)},${lon.toFixed(5)}`;
+    const own = AP.mytour?.active && AP.mytour.t?.name ? ` Unterwegs auf «${AP.mytour.t.name}».` : '';
+    return AP.i18n.t(`NOTFALL. ${warn}Standort: ${lat.toFixed(5)}, ${lon.toFixed(5)} (WGS84). LV95: ${fmtLV(E)} / ${fmtLV(N)}.${Number.isFinite(ele) ? ` Höhe ca. ${fmtLV(ele)} m.` : ''}${S.near(pos.ll) ? ` Lage: ${S.near(pos.ll)}.` : ''} Quelle: ${src}.${own} Karte: https://map.geo.admin.ch/?swisssearch=${lat.toFixed(5)},${lon.toFixed(5)}`);
   }
   function show(c, pos, ele) {
     const box = AP.$('#sosPos', c); if (!box) return;

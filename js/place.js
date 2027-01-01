@@ -337,7 +337,7 @@
     wx();
     // Für Hütten: echte Fakten (Schlafplätze, Sektion, Zustieg) direkt aus Wikipedia nachladen
     if (p.type === 'hut' && name) {
-      const lang = ll[0] < 7.2 && ll[1] < 47 ? 'fr' : ll[1] < 46.45 && ll[0] > 8.4 && ll[0] < 9.3 ? 'it' : 'de';
+      const own = AP.i18n.get(), lang = own !== 'de' ? own : ll[0] < 7.2 && ll[1] < 47 ? 'fr' : ll[1] < 46.45 && ll[0] > 8.4 && ll[0] < 9.3 ? 'it' : 'de';
       const wu = `https://${lang}.wikipedia.org/w/api.php?` + new URLSearchParams({ action: 'query', format: 'json', formatversion: '2', origin: '*', generator: 'search', gsrsearch: name + ' Hütte Schweiz', gsrlimit: '2', prop: 'extracts', exintro: '1', explaintext: '1', exsentences: '4' });
       AP.fetchJSON(wu, { ttl: 864e5, timeout: 5500 }).then((d) => {
         const wb = AP.$('#plHutWiki', el);

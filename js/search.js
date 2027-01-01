@@ -57,7 +57,7 @@
     let off = false; // Ortssuche von swisstopo antwortet nicht: das steht dann auch da
     const allP = stationsOnly ? null : Promise.race([AP.data.all.catch(() => null), new Promise((r) => setTimeout(r, 2500))]);
     const [geo, st] = await Promise.all([
-      stationsOnly ? [] : AP.fetchJSON(`https://api3.geo.admin.ch/rest/services/api/SearchServer?type=locations&sr=4326&limit=25&lang=de&searchText=${encodeURIComponent(q)}`, { ttl: 36e5, timeout: 8000 }).then((d) => d.results || []).catch(() => { off = true; return []; }),
+      stationsOnly ? [] : AP.fetchJSON(`https://api3.geo.admin.ch/rest/services/api/SearchServer?type=locations&sr=4326&limit=25&lang=${AP.i18n.get()}&searchText=${encodeURIComponent(q)}`, { ttl: 36e5, timeout: 8000 }).then((d) => d.results || []).catch(() => { off = true; return []; }),
       AP.fetchJSON(`https://transport.opendata.ch/v1/locations?type=station&query=${encodeURIComponent(q)}`, { ttl: 36e5, timeout: 8000 }).then((d) => d.stations || []).catch(() => AP.transit.localStations(STATION_WORDS.test(q) ? q.replace(STATION_WORDS, ' ') : q).catch(() => [])),
       allP, stationsOnly ? null : AP.data.skiAreas().catch(() => null)
     ]);

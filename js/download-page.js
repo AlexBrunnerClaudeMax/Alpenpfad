@@ -15,8 +15,9 @@
   window.addEventListener('appinstalled', function () { deferred = null; btn.textContent = 'Installiert'; show('All in Alps ist jetzt auf deinem Gerät. Du findest das Symbol bei deinen Apps.'); });
   if (window.matchMedia && matchMedia('(display-mode: standalone)').matches) btn.textContent = 'Schon installiert';
   // Vom QR-Code (?apk=1): auf Android startet der Download von selbst
-  var apk = document.getElementById('apkBtn');
-  if (/[?&]apk=1/.test(location.search) && /Android/i.test(ua) && apk) setTimeout(function () { show('Der Download läuft. Danach die Datei antippen und «Installieren» wählen.'); location.href = apk.href; }, 600);
+  // Liegt im Browser noch eine alte Fassung dieser Seite, zählt trotzdem die neuste Nummer
+  var apk = document.getElementById('apkBtn'), newest = fetch('./version.json?t=' + Date.now(), { cache: 'no-store' }).then(function (r) { return r.json(); }).then(function (d) { if (apk && /^\d+\.\d+\.\d+$/.test(d.v) && /^https:\/\/alexbrunnerclaudemax\.github\.io\//.test(d.apk)) { apk.href = d.apk; apk.textContent = 'Android-App ' + d.v + ' herunterladen (APK)'; } }).catch(function () {});
+  if (/[?&]apk=1/.test(location.search) && /Android/i.test(ua) && apk) setTimeout(function () { newest.then(function () { show('Der Download läuft. Danach die Datei antippen und «Installieren» wählen.'); location.href = apk.href; }); }, 600);
   btn.addEventListener('click', function () {
     if (deferred) { deferred.prompt(); deferred.userChoice.catch(function () {}).then(function () { deferred = null; }); return; }
     if (ios) return show('iPhone und iPad: In Safari unten auf «Teilen» tippen, dann «Zum Home-Bildschirm».');

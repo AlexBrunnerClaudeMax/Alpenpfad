@@ -4373,7 +4373,7 @@ body.season-winter .intro.setup .su-card {
 .prof-bdg{display:inline-flex;align-items:center;gap:4px;font-size:11.5px;font-weight:600;padding:3px 8px;border-radius:999px;background:#fff;border:1px solid var(--line);color:var(--ink-2)}
 .prof-stats-4{grid-template-columns:repeat(4,1fr)}
 .prof-goal{margin-top:10px;padding-top:8px;border-top:1px solid rgba(15,23,42,.07)}
-.prof-rec{display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;margin-top:8px;font-size:12px;color:var(--muted)}
+.prof-rec{display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;margin-top:8px;font-size:12px;color:var(--ink-3)}
 .prof-rec b{color:var(--ink)}
 .prof-tabs{display:grid;grid-template-columns:repeat(4,1fr);gap:4px;margin:0 0 12px;background:#F1F5F3;padding:4px;border-radius:14px;border:1px solid var(--line)}
 .prof-tabs-5{grid-template-columns:repeat(5,1fr)}
@@ -4387,7 +4387,7 @@ body.season-winter .intro.setup .su-card {
 .pb-track{flex:1;width:100%;max-width:28px;background:#EEF2F0;border-radius:8px;display:flex;align-items:flex-end;overflow:hidden}
 .pb-track i{display:block;width:100%;background:#CBD5E1;border-radius:8px 8px 0 0;transition:height .25s}
 .pb-track i.on{background:linear-gradient(180deg,#16A34A,#0F4C3A)}
-.pb-col small{font-size:11px;color:var(--muted)}
+.pb-col small{font-size:11px;color:var(--ink-3)}
 .ach-grid{display:grid;grid-template-columns:repeat(2,1fr);gap:8px}
 .ach-card{display:flex;align-items:center;gap:9px;background:#fff;border:1px solid var(--line);border-radius:14px;padding:10px;opacity:.76}
 .ach-card.ok{opacity:1;border-color:#A7F3D0;background:linear-gradient(145deg,#F0FDF4,#FFFFFF)}
@@ -4395,7 +4395,7 @@ body.season-winter .intro.setup .su-card {
 .ach-card.ok .ach-ic{background:#0F4C3A;color:#fff}
 .ach-tx{min-width:0;flex:1}
 .ach-tx b{display:block;font-size:12.5px;color:var(--ink)}
-.ach-tx small{display:block;font-size:11px;color:var(--muted)}
+.ach-tx small{display:block;font-size:11px;color:var(--ink-3)}
 
 /* 4.50: All in Alps Pro (Paywall, Badges, Profil-Banner & Tester-Code) */
 .pro-tag{display:inline-flex;align-items:center;justify-content:center;font-size:9.5px;font-weight:850;letter-spacing:.04em;padding:2px 6px;border-radius:999px;margin-left:5px;vertical-align:middle;background:linear-gradient(135deg,#F59E0B,#D97706);color:#fff;box-shadow:0 1px 3px rgba(217,119,6,.3)}
@@ -4416,12 +4416,12 @@ body.season-winter .intro.setup .su-card {
 .pro-feat-row.hl{background:#FFFBEB;border:1px solid #FDE68A}
 .pro-feat-row .ic{flex:none;margin-top:2px;color:#059669}
 .pro-feat-row b{display:block;font-size:13px;color:var(--ink)}
-.pro-feat-row small{display:block;font-size:11.5px;color:var(--muted);line-height:1.3}
+.pro-feat-row small{display:block;font-size:11.5px;color:var(--ink-3);line-height:1.3}
 .pro-plans{display:flex;flex-direction:column;gap:8px;margin:10px 0 12px}
 .pro-plan{position:relative;display:flex;flex-direction:column;width:100%;padding:12px 14px;border-radius:14px;border:1.5px solid var(--line);background:#fff;color:var(--ink);cursor:pointer;transition:border-color .15s,box-shadow .15s}
 .pro-plan.on{border-color:#0F4C3A;background:linear-gradient(145deg,#F0FDF4,#FFFFFF);box-shadow:0 4px 14px rgba(15,76,58,.12)}
 .pro-plan b{display:block;font-size:14.5px}
-.pro-plan small{display:block;font-size:12px;color:var(--muted);margin-top:1px}
+.pro-plan small{display:block;font-size:12px;color:var(--ink-3);margin-top:1px}
 .pro-plan strong{font-size:16px;color:#0F4C3A}
 .pro-ptag{position:absolute;top:-9px;right:12px;font-style:normal;font-size:10.5px;font-weight:800;padding:2px 8px;border-radius:999px;background:#0F4C3A;color:#fff}
 .pro-cta{font-size:15px;padding:13px 16px}
@@ -4467,7 +4467,7 @@ body.season-winter .intro.setup .su-card {
 .lang-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:6px}
 .lang-btn{border:1.5px solid var(--line);background:#fff;border-radius:12px;padding:8px 4px;text-align:center;cursor:pointer;color:var(--ink);transition:border-color .15s,background .15s}
 .lang-btn b{display:block;font-size:13px;font-weight:800}
-.lang-btn small{display:block;font-size:10.5px;color:var(--muted);margin-top:1px}
+.lang-btn small{display:block;font-size:10.5px;color:var(--ink-3);margin-top:1px}
 .lang-btn.on{border-color:#0F4C3A;background:#ECFDF5;color:#0F4C3A}
 .lang-btn.on small{color:#047857}
 
@@ -4478,11 +4478,11 @@ body.season-winter .intro.setup .su-card {
 .ov-qcard:active{transform:scale(.97)}
 .ov-qic{width:34px;height:34px;border-radius:10px;background:#ECFDF5;color:#0F4C3A;display:grid;place-items:center}
 .ov-qcard b{font-size:12.5px;line-height:1.2}
-.ov-qcard small{font-size:10.8px;color:var(--muted)}
+.ov-qcard small{font-size:10.8px;color:var(--ink-3)}
 .ov-card{margin-bottom:10px}
 .ov-kv-grid{display:grid;grid-template-columns:repeat(2,1fr);gap:8px;margin-top:10px}
 .ov-kv{background:#F7FAF8;border:1px solid var(--line);border-radius:11px;padding:8px 10px}
-.ov-kv small{display:block;font-size:11px;color:var(--muted)}
+.ov-kv small{display:block;font-size:11px;color:var(--ink-3)}
 .ov-kv b{display:block;font-size:13.5px;color:var(--ink);margin-top:2px}
 .ov-meta-pills{display:flex;gap:5px;flex-wrap:wrap;margin-top:10px;align-items:center}
 .lang-btn{min-height:44px}
@@ -4751,3 +4751,30 @@ body.sv-open .ov-leg, body.pano-open .ov-leg { display: none !important; }
 
 /* 4.20: Nachweis für das Hintergrundfoto */
 .av-cred { margin: 6px 14px 0; font-size: 12px; line-height: 1.4; color: var(--muted, #5B6B66); } .av-cred:empty { display: none; } .av-cred a { color: inherit; text-decoration: underline; display: inline-block; padding: 4px 0; }
+
+/* 4.21: Körper genau einstellen */
+.av-sls { display: grid; gap: 6px 20px; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); margin: 4px 0 12px; } .av-sl { display: grid; grid-template-columns: 1fr auto; align-items: center; font-weight: 600; } .av-sl output { font-variant-numeric: tabular-nums; } .av-sl input { grid-column: 1 / -1; width: 100%; height: 44px; margin: 0; accent-color: var(--accent); } .av-sl small { font-weight: 400; color: var(--ink-3); margin-top: -8px; } .av-sl small + small { text-align: right; }
+/* 4.21: Profil auf einen Blick */
+.pr-hero .av-stage { height: clamp(300px, 47vh, 460px); } .pr-hero .av-turn.r { right: auto; left: 62px; } .pr-hero .av-side { top: 84px; gap: 6px; } .av-rnd[aria-pressed='true'] { background: var(--accent); color: #fff; }
+.pr-hero .av-cred { margin: 4px 12px 6px; font-size: 12.5px; line-height: 1.3; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } .av-row { display: flex; align-items: center; gap: 8px; padding: 0 12px; } .av-row .av-sports { flex: 1; min-width: 0; margin: 0; padding: 0; } .pr-hero .av-row > .btn { flex: none; width: auto; margin: 0; min-height: 44px; } .pr-hero .av-worn { display: flex; gap: 8px; overflow-x: auto; margin: 8px 0 0; scrollbar-width: none; } .pr-hero .av-worn li { flex: none; }
+.pr-tiles { display: grid; grid-template-columns: repeat(2, 1fr); gap: 10px; margin: 10px 0 12px; } .pr-tile { display: grid; grid-template-columns: auto 1fr; align-items: center; gap: 2px 10px; padding: 12px; min-height: 96px; border: 1px solid var(--line); border-radius: 18px; background: var(--card); color: var(--ink); font: inherit; text-align: left; cursor: pointer; } .pr-tile > b { font-size: 14.5px; min-width: 0; } .pr-tile strong { grid-column: 1 / -1; font-size: 19px; line-height: 1.2; margin-top: 4px; } .pr-tile small { grid-column: 1 / -1; font-size: 13px; color: var(--ink-2); } .pr-tile .progress { grid-column: 1 / -1; display: block; height: 5px; margin-top: 5px; } .pr-tile .progress i { display: block; }
+.pr-nx { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 56px; margin-top: 10px; padding: 8px 12px; border: 1px solid var(--line); border-radius: 18px; background: var(--card); color: var(--ink); font: inherit; text-align: left; cursor: pointer; } .pr-nx > span:nth-child(2) { flex: 1; min-width: 0; } .pr-nx small { display: block; font-size: 12.5px; color: var(--ink-2); } .pr-nx b { display: block; font-size: 14.5px; line-height: 1.3; }
+.pr-sheet > .card { box-shadow: none; } .pr-sheet > .pr-h h2 { font-size: 20px; } .ov-quick-grid .ov-qcard { min-height: 74px; } @media (min-width: 620px) { .pr-tiles { grid-template-columns: repeat(3, 1fr); } }
+@media (max-height: 520px) { .pr-hero .av-stage { height: 300px; } }
+
+/* Sprachen */
+html.lang-wait #view, html.lang-wait nav { visibility: hidden; }
+html:lang(fr) .conn-d > summary .conn::after { content: 'Détails'; }
+html:lang(it) .conn-d > summary .conn::after { content: 'Dettagli'; }
+html:lang(fr) .conn-d[open] > summary .conn::after { content: 'fermer'; }
+html:lang(it) .conn-d[open] > summary .conn::after { content: 'chiudi'; }
+html:lang(en) .conn-d[open] > summary .conn::after { content: 'close'; }
+/* Längere Texte in anderen Sprachen: umbrechen statt abschneiden */
+.pr-nm h1, .pr-nm > div { white-space: normal; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; text-overflow: clip; overflow-wrap: anywhere; }
+html:not(:lang(de)) .pr-nm h1 { font-size: 17.5px; }
+.pr-hero .av-cred { white-space: normal; }
+.tag { white-space: nowrap; flex: none; }
+html:not(:lang(de)) .radar-bar .rt { min-width: 0; font-size: 13px; }
+html:not(:lang(de)) .cam-links .chip { padding-left: 6px; padding-right: 6px; gap: 4px; font-size: 12px; white-space: normal; line-height: 1.15; }
+html:not(:lang(de)) .tq-pill { padding-left: 5px; padding-right: 5px; font-size: 12px; white-space: normal; line-height: 1.15; }
+html:not(:lang(de)) .pr-tile b { overflow-wrap: anywhere; hyphens: auto; font-size: 13.5px; } html:not(:lang(de)) .pr-tile { min-width: 0; } html:not(:lang(de)) .pr-tile > * { min-width: 0; }

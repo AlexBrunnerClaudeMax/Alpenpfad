@@ -3,7 +3,7 @@
   'use strict';
   const AP = window.AP;
   const A = (AP.avalanche = { mapOn: false });
-  const URL = 'https://aws.slf.ch/api/bulletin/caaml/de/geojson';
+  const URL = () => `https://aws.slf.ch/api/bulletin/caaml/${AP.i18n.get()}/geojson`;
   const LV = {
     low: { n: 1, label: 'Gering', color: '#CCFF66', ink: '#2f4a00', tip: 'Meist günstige Verhältnisse. Einzelne sehr steile Hänge beachten.' },
     moderate: { n: 2, label: 'Mässig', color: '#FFE600', ink: '#4a4a00', tip: 'Sehr steile Hänge in den genannten Höhen und Himmelsrichtungen meiden.' },
@@ -29,11 +29,12 @@
   const save = async (txt) => { try { await (await caches.open(BOX)).put(LAST, new Response(txt, { headers: { 'content-type': 'application/json', 'x-at': String(Date.now()) } })); } catch {} };
   window.addEventListener('online', () => { failT = 0; });
   A.load = async () => (cache && (Date.now() - cacheT < 45 * 60e3 || Date.now() - failT < 60e3) ? cache : (job ||= get().finally(() => (job = null))));
+  AP.on('lang', () => { cacheT = 0; failT = 0; });
   async function get() {
     // 3.59: höchstens 12 s warten (Funkloch), danach Fehler statt endlos «lädt»
     const ctl = new AbortController(), to = setTimeout(() => ctl.abort(), 12000);
     try {
-      const r = await fetch(URL, { signal: ctl.signal }); if (!r.ok) throw new Error('SLF ' + r.status);
+      const r = await fetch(URL(), { signal: ctl.signal }); if (!r.ok) throw new Error('SLF ' + r.status);
       const txt = await r.text(); cache = JSON.parse(txt); cacheT = Date.now(); A.saved = 0; save(txt);
     } catch (e) {
       const old = cache && endOf(cache) > Date.now() ? { gj: cache, at: cacheT } : await last();
