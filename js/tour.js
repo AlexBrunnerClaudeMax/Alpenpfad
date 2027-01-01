@@ -780,7 +780,7 @@
     const g = line() || t.g || [], mid = g[Math.floor(g.length / 2)], pts = [];
     let hp = null; try { hp = AP.discover.highPoint(t); } catch {}
     [t.s, mid, hp, g[g.length - 1]].forEach((p) => { if (Array.isArray(p) && Number.isFinite(p[0]) && Number.isFinite(p[1]) && pts.every((q) => AP.dist(q, p) > 300)) pts.push([p[0], p[1]]); });
-    AP.street?.fillStrip(AP.$('#tHero', el), pts, 'Fotos von unterwegs', { hero: true });
+    AP.street?.fillStrip(AP.$('#tHero', el), pts, 'Fotos von unterwegs', { hero: true, names: [t.name] });
     AP.place.street(t.s).then((sv) => { const b = AP.$('#tStreet', el); if (b && sv?.thumb) b.innerHTML = `<h3>${AP.ic('camera')} So sieht es am Start aus</h3>` + AP.place.streetHtml(sv, t.s); }).catch(() => {});
     // Geprüfte Live-Webcams entlang der Route (echte Roundshot-Standorte + Live-Vorschau)
     (AP.webcams.along ? AP.webcams.along(g.length ? g : [t.s, t.e].filter(Boolean), 6, 4) : AP.webcams.nearby(hp || t.s, 8, 3)).then(async (alongCams) => {

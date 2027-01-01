@@ -25,12 +25,27 @@
   const fmtD = (d) => (d < 950 ? Math.max(10, Math.round(d / 10) * 10) + ' m' : AP.fmtKm(d / 1000));
   const byScore = (a, b) => a.sc - b.sc;
   // Reihenfolge: Qualität (Wikipedia-Titelbild, ausgezeichnete Bilder, Querformat, hohe Auflösung), Bildart und Nähe
-  const score = (x) => {
+  // Nützt das Bild jemandem, der dort wandert oder fährt? Gipfel, Hütten, Wege, Seen und Aussicht zuerst.
+  // Blumen, Tiere, Schilder, Leute, Fahrzeuge und Innenräume sagen nichts über die Tour
+  const RXGUT = /\b(gipfel|summit|peak|sommet|cima|piz|horn|\w+horn|\w*stock|\w*spitz|\w*hütte|\w*huette|hut|cabane|rifugio|capanna|\w*see|lake|lac|lago|\w*gletscher|glacier|panorama|aussicht\w*|view|blick|vue|vista|\w*wanderweg|\w*weg|trail|path|hiking|randonn\w+|sentiero|\w*grat|ridge|pass|col|\w*alp|alpen|alps|alpes|landscape|landschaft|paysage|valley|tal|\w*tal|\w*schlucht|gorge|wasserfall|waterfall|\w*brücke|bridge|ski\w*|piste|mountains?|berge?)\b/i;
+  const RXNIX = /\b(flora|flowers?|blumen?|blüten?|fleurs?|orchid\w*|orchideen?|inflorescen\w+|plants?|pflanzen?|fungi|pilze?|mushrooms?|lichens?|insects?|insekten?|butterfl\w+|schmetterlinge?|lepidoptera|beetles?|käfer|spiders?|spinnen?|birds?|vögel|aves|animals?|tiere|fauna|cows?|cattle|kühe|sheep|goats?|dogs?|ants|ameisen|portraits?|people|politicians?|persons?|plaques?|gedenktafel\w*|signs?|schild(er)?|wegweiser|signpost\w*|information boards?|cars|automobiles?|buses|trucks?|locomotives?|lokomotiven?|rolling stock|food|cuisine|altars?|organs?|stained glass|doors?|fenster|windows|graffiti|construction sites?|baustellen?|parking|parkplatz|parkplätze|fountains?|brunnen|graves?|cemetery|cemeteries|friedhof|war memorials?|substations?|pylons?|transformer|toilets?|rubbish|close-ups?|macro|nahaufnahme|arthropods?|hoverfl\w+|dragonfl\w+|damselfl\w+|male|female|underside|upperside|imago|trains|rail(way)? vehicles|WAB B\w+|ABe \d)\b/i;
+  const NAMEN = /^(rundweg|wanderung|skitour|schneeschuhtour|bergtour|panoramaweg|hoehenweg|winterwanderweg|rundtour|station|bahnhof|schweiz|hutte|huette)$/;
+  const norm = (t) => String(t || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+  const words = (L) => [...new Set((Array.isArray(L) ? L : [L]).flatMap((t) => norm(t).split(/[^a-z]+/)).filter((w) => w.length >= 5 && !NAMEN.test(w)))];
+  S.words = words;
+  // Faktor unter 1 = nützlicher. o: { words, winter }
+  S.use = (x, o = {}) => {
+    const t = (x.wp || '') + ' ' + (x.name || ''); let f = RXNIX.test(t) ? 4.5 : x.nix ? 2.4 : 1; if (f < 4 && RXGUT.test(t)) f *= 0.66;
+    if (o.words?.length) { const n = norm(t); if (o.words.some((w) => n.includes(w))) f *= 0.5; }
+    const d = /^(?:\d+\.(\d+)\.)?((?:18|19|20)\d{2})$/.exec(String(x.date || '')); if (d) { if (+d[2] < 2008) f *= 1.35; if (d[1] && o.winter !== undefined) { const m = +d[1], w = m === 12 || m <= 3; if (m !== 4 && m !== 11) f *= w === !!o.winter ? 0.86 : 1.2; } }
+    return f;
+  };
+  const score = (x, o) => {
     const ar = x.w && x.h ? x.w / x.h : 1.5;
     const shape = ar >= 1.2 && ar <= 2.4 ? 0.78 : ar < 0.9 ? 1.55 : 1;
     const old = RXOLD.test((x.name || '') + ' ' + (x.who || '')) ? 3.5 : 1;
     const res = x.w >= 2400 ? 0.76 : x.w >= 1400 ? 0.9 : x.w && x.w < 1000 ? 1.8 : 1;
-    return (x.sc = (x.d + 140) * ({ 360: 0.45, drone: 0.55, wide: 0.72, street: 0.8 }[x.kind] || 1) * (x.wp ? 0.2 : x.wd ? 0.35 : 1) * (x.qi ? 0.35 : 1) * shape * res * old);
+    return (x.sc = (x.d + 140) * ({ 360: 0.45, drone: 0.55, wide: 0.72, street: 0.8 }[x.kind] || 1) * (x.wp ? 0.2 : x.wd ? 0.35 : 1) * (x.qi ? 0.35 : 1) * shape * res * old * S.use(x, o || { winter: AP.settings?.season === 'winter' }));
   };
   // HTML von Commons (Urheber) sicher zu Text machen: DOMParser führt nichts aus und lädt nichts
   const txt = (h) => { try { return (new DOMParser().parseFromString(String(h || ''), 'text/html').body.textContent || '').replace(/\s+/g, ' ').trim().slice(0, 90); } catch { return ''; } };
@@ -138,6 +153,7 @@
       src: 'cm', id: p.pageid, ll: [c.lon, c.lat], kind: kindOf(p.title, em.Categories?.value, ii.width, ii.height),
       // ausgezeichnete Bilder: Kategorie («Quality images», «Featured pictures») oder Commons-Bewertung
       qi: RXQI.test(em.Categories?.value || '') || /\S/.test(txt(em.Assessments?.value)), wp: wp || cms.get(p.pageid)?.wp || null,
+      nix: RXNIX.test((em.Categories?.value || '').replace(/\|/g, ' , ')) ? 1 : 0,
       name: cleanName(p.title.replace(/^(File|Datei):/i, '').replace(/\.[a-z0-9]+$/i, '').replace(/_/g, ' ')),
       w: ii.width, h: ii.height, url: ii.url, th: cleanThumb(ii.thumburl), page: ii.descriptionurl, dir: parseDir(em, [c.lon, c.lat]),
       who: S.artist(em.Artist?.value), lic: txt(em.LicenseShortName?.value), date: S.photoDate(em.DateTimeOriginal?.value)
@@ -173,6 +189,14 @@
       if (m.size >= want) break;
     }
     return [...m.values()];
+  }
+  // Von Commons geprüfte und ausgezeichnete Bilder in der Umgebung: eine Anfrage, dafür die besten
+  const qcells = new Map();
+  function qNear(ll, km = 6, o = {}) {
+    const k = ll[1].toFixed(2) + ',' + ll[0].toFixed(2) + ':' + km; if (qcells.has(k)) return qcells.get(k);
+    const p = AP.fetchJSON(cq({ generator: 'search', gsrnamespace: '6', gsrlimit: '40', gsrsearch: `nearcoord:${km}km,${ll[1].toFixed(4)},${ll[0].toFixed(4)} incategory:"Quality images|Featured pictures on Wikimedia Commons|Valued images"`, ...II }), { ttl: 864e5, timeout: o.timeout || 12000, prio: !!o.prio })
+      .then((d) => { if (!d || d.error) qcells.delete(k); const L = pages(d).map((x) => cItem(x)).filter(Boolean); L.forEach((x) => { x.qi = true; }); addPts(L); return L; }).catch(() => { qcells.delete(k); return []; });
+    qcells.set(k, p); return p;
   }
   async function cById(id) {
     if (cms.get(id)?.url) return cms.get(id);
@@ -276,8 +300,8 @@
 
   // Turbo-Vorschaubild: persistenter 7-Tage-Cache (0 ms beim Wiederöffnen) + parallele 500px-Suche (3-5x schneller, nur echte Ortsbilder!)
   const thCache = new Map();
-  const TH_LS = 'ap2_th500_v2';
-  let thDisk = {};
+  const TH_LS = 'ap2_th500_v3';
+  let thDisk = {}; try { for (const k of ['ap2_th500_v2', 'ap2_photos_v1']) localStorage.removeItem(k); } catch {} // Bilder aus der alten Auswahl
   try { thDisk = JSON.parse(localStorage.getItem(TH_LS) || '{}') || {}; } catch { thDisk = {}; }
   let thSaveT = 0;
   const saveThDisk = (k, url) => {
@@ -354,8 +378,9 @@
       if (fast) { const f = cleanThumb(fast); saveThDisk(k, f); return f; }
       // 2. Breitere 10-km-Suche (Commons + Wikipedia + Startort/Region) PARALLEL -> garantiert echte Schweizer Fotos!
       const [cm, g10, n2] = await Promise.all([
-        ll ? cNear(ll, 9500, 20).then((arr) => {
-          const best = arr.filter((x) => !x.w || !x.h || x.w >= x.h * 0.9).sort((a, b) => AP.dist(ll, a.ll) - AP.dist(ll, b.ll) - ((b.qi ? 800 : 0) - (a.qi ? 800 : 0)))[0];
+        ll ? Promise.all([qNear(ll, 6), cNear(ll, 9500, 30)]).then((two) => {
+          const o = { words: words(parts), winter: AP.settings?.season === 'winter' }, arr = [...new Map(two.flat().map((x) => [x.id, x])).values()].filter((x) => x.kind !== '360' && (!x.w || !x.h || x.w >= x.h * 0.9) && S.use(x) < 2); arr.forEach((x) => { x.d = AP.dist(ll, x.ll); score(x, o); });
+          const best = arr.sort(byScore)[0];
           return best ? size(best, (window.devicePixelRatio || 1) > 1.3 ? 500 : 330) : null;
         }).catch(() => null) : Promise.resolve(null),
         geoWp(10000, lang),
@@ -941,11 +966,12 @@
     return s.length >= 4 ? s : '';
   };
   // Auswahl für die Leiste: Abwechslung (höchstens 2 Fotos pro Fotograf und pro Namen), Nähe zuerst
-  const pickList = (m, max) => {
+  const pickList = (m, max, o) => {
     // höchstens 2 Fotos pro Fotograf in der Vorschau (keine 5 fast identischen Drohnenserien)
     // und höchstens 2 Bilder mit (fast) gleichem Namen («Zermatt 1», «Zermatt 2», …)
     const byWho = new Map(), byName = new Map();
-    const all = [...m.values()].map((x) => (score(x), x)).sort(byScore).filter((x) => {
+    const all = [...m.values()].map((x) => (score(x, o), x)).sort(byScore).filter((x) => {
+      if (S.use(x) > 4) return false; // Blume, Schild, Tier: gar nicht zeigen
       const nk = nameKey(x);
       if (nk) { const n = byName.get(nk) || 0; if (n >= 2) return false; byName.set(nk, n + 1); }
       const k = (x.who || '').toLowerCase().trim();
@@ -962,7 +988,7 @@
 
   // 3.61: Fotoliste pro Ort einen Tag lang auf dem Gerät behalten (localStorage, übersteht einen Neustart der App).
   // Zweites Öffnen zeigt die Leiste sofort und ohne Netz; ohne Netz gelten auch ältere Listen (bis 7 Tage).
-  const PH_LS = 'ap2_photos_v1', PH_TTL = 864e5, PH_KEEP = 7 * 864e5;
+  const PH_LS = 'ap2_photos_v2', PH_TTL = 864e5, PH_KEEP = 7 * 864e5;
   let phDisk = null, phSaveT = 0;
   const phAll = () => {
     if (!phDisk) { try { phDisk = JSON.parse(localStorage.getItem(PH_LS) || '{}') || {}; } catch { phDisk = {}; } }
@@ -983,7 +1009,7 @@
   const phPut = (k, list) => {
     const d = phAll();
     // nur einfache Felder speichern (Panoramax-Objekte usw. weglassen)
-    d[k] = [Date.now(), list.map((x) => { const o = {}; for (const f of ['src', 'id', 'll', 'kind', 'qi', 'wp', 'wpLang', 'wd', 'name', 'w', 'h', 'url', 'th', 'page', 'dir', 'who', 'lic', 'date', 'thumb', 'd']) if (x[f] != null) o[f] = x[f]; return o; })];
+    d[k] = [Date.now(), list.map((x) => { const o = {}; for (const f of ['src', 'id', 'll', 'kind', 'qi', 'wp', 'wpLang', 'wd', 'name', 'w', 'h', 'url', 'th', 'page', 'dir', 'who', 'lic', 'date', 'thumb', 'd', 'nix']) if (x[f] != null) o[f] = x[f]; return o; })];
     clearTimeout(phSaveT);
     phSaveT = setTimeout(() => {
       try {
@@ -1009,12 +1035,13 @@
       const w = i < 4 ? wNear(ll, 6000, true, { ...O, onPart: addP }).then(addP).catch(() => {}) : null;
       const sp = cSpecial(ll, O).then(onAdd).catch(() => {});
       const dn = i < 4 ? dNear(ll, 6000, O).then(onAdd).catch(() => {}) : null;
-      await soft(Promise.all([c1, w]));
+      const qn = i < 3 ? qNear(ll, 6, O).then(addP) : null;
+      await soft(Promise.all([c1, w, qn]));
       if (mine.size < want) {
         await soft(cNear(ll, 3000, 50, O).then(addP));
         if (mine.size < want / 2) await soft(cNear(ll, 8000, 50, O).then(addP));
       }
-      await Promise.all([c1, w, sp, dn]);
+      await Promise.all([c1, w, sp, dn, qn]);
     })).catch(() => {});
   }
   const distTo = (lls, x) => Math.min(...lls.map((ll) => AP.dist(ll, x.ll)));
@@ -1070,7 +1097,7 @@
     };
     const paint = () => {
       if (!box.isConnected) return;
-      const want = pickList(m, max).filter((x) => !bad.has(x.id));
+      const want = pickList(m, max, { words: words(opt.names || []), winter: AP.settings?.season === 'winter' }).filter((x) => !bad.has(x.id));
       if (!want.length && !list.length) return;
       const lock = Math.min(list.length, Math.max(hero ? 3 : 4, visN()));
       const keep = list.slice(0, lock).filter((x) => m.has(x.id) && !bad.has(x.id));

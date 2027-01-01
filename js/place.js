@@ -292,7 +292,7 @@
       }).catch(() => {});
     }
     // Fotos & Strassenansicht sofort parallel starten (nicht erst auf Gemeinde-Abfrage warten)
-    AP.street?.fillStrip(AP.$('#plHero', el), ll, (sight?.name || name || 'Fotos hier').replace(/\s*360°.*$/, '').trim(), { hero: true });
+    AP.street?.fillStrip(AP.$('#plHero', el), ll, (sight?.name || name || 'Fotos hier').replace(/\s*360°.*$/, '').trim(), { hero: true, names: [sight?.name || name || ''] });
     P.street(ll).then((s) => { const b = AP.$('#plStreet', el); if (b && live()) b.innerHTML = P.streetHtml(s, ll); });
     // Aktionen
     AP.$$('[data-act]', el).forEach((b) => (b.onclick = async () => {

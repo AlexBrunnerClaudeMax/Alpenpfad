@@ -50,6 +50,7 @@ Eigene kompakte SVG-Pfade im minimalistischen 24x24-Linien-Stil (angelehnt an Fe
 - Karten, Höhen, Haltestellen, Steile Hänge: (c) swisstopo, BAV, BAFU (geo.admin.ch, Open Government Data)
 - Wander-, Winter- und Schneeschuhrouten, Sperrungen: SchweizMobil / ASTRA (geo.admin.ch) & OpenStreetMap (ODbL)
 - 3D-Gelände und Grundrelief (data/relief.json): Mapterhorn, aus swissALTI3D (swisstopo) und Copernicus GLO-30 (ESA)
+- Hintergründe im Profil (data/kulisse.json): gerechnet mit tools/kulisse-foto.py aus Mapterhorn/swissALTI3D und SWISSIMAGE, (c) swisstopo
 - Gipfel (data/gipfel.json) und Luftbilder im Gipfel-Finder: (c) swisstopo
 - Missweisung des Kompasses: World Magnetic Model 2025 (NOAA/NCEI und BGS, gemeinfrei), für die Schweiz vereinfacht
 - Skipisten: OpenSnowMap (ODbL)
