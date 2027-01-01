@@ -11,6 +11,9 @@
   const TRIAL_MS = 7 * 864e5;
   const LOCAL = /^(localhost|127\.0\.0\.1)$/.test(location.hostname) && !window.Capacitor?.isNativePlatform?.();
 
+  // Prüfsumme des Besitzer-Codes (PBKDF2). Der Code selbst steht nirgends in der App
+  const OWN = 'f9HOLtVSfOjg0oGig5q5t8nUr4+n3iaA5uaLetHi2d8=';
+
   P.FREE_AI_WEEK = FREE_AI_WEEK;
 
   P.FEATURES = {
@@ -42,6 +45,7 @@
   P.status = () => {
     const s = load();
     const now = Date.now();
+    if (s.own === OWN) return { active: true, plan: 'owner', label: 'Pro (Besitzer)', trialDaysLeft: 0, dev: false };
     if (s.dev && LOCAL) return { active: true, plan: 'dev', label: 'Pro (Test-Modus)', trialDaysLeft: 0, dev: true };
     // Nur ein Kauf, den der Play Store bestätigt hat, zählt. Testkäufe und Codes aus 4.5 gelten nicht mehr.
     const paid = s.src === 'store' && (!s.until || s.until > now);
@@ -134,8 +138,25 @@
     AP.toast(on ? 'Admin-Modus: Pro EIN' : 'Admin-Modus: Pro AUS (Free-Ansicht)');
   };
 
+  /* Besitzer-Zugang: fünfmal auf die Versionsnummer tippen und den Code eingeben. Gilt auf diesem Gerät, bis man ihn ausschaltet */
+  P.owner = async (code) => {
+    const t = String(code || '').toUpperCase().replace(/[^A-Z0-9]/g, ''); if (t.length !== 12 || !window.crypto?.subtle) return false;
+    const e = new TextEncoder(), k = await crypto.subtle.importKey('raw', e.encode(t), 'PBKDF2', false, ['deriveBits']), b = await crypto.subtle.deriveBits({ name: 'PBKDF2', hash: 'SHA-256', salt: e.encode('all-in-alps-besitzer'), iterations: 200000 }, k, 256);
+    if (btoa(String.fromCharCode(...new Uint8Array(b))) !== OWN) return false;
+    save({ ...load(), own: OWN, at: Date.now() }); return true;
+  };
+  P.openOwner = (again) => {
+    if (load().own === OWN) return P.open(null, again);
+    AP.modal(`<div class="row" style="justify-content:space-between;align-items:center;margin-bottom:10px"><h2 style="margin:0">Besitzer-Zugang</h2><button class="icon-btn" data-close aria-label="Schliessen">${AP.ic('close')}</button></div>
+      <form id="owForm"><label class="pl-name-lbl" for="owCode">Dein Code</label><input id="owCode" class="pl-name-in" maxlength="20" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="XXXX-XXXX-XXXX" aria-describedby="owMsg" />
+      <p class="muted" id="owMsg" role="status" style="min-height:20px;margin:8px 0">Schaltet Pro auf diesem Gerät frei.</p><button type="submit" class="btn primary block">Freischalten</button></form>`, (c, close) => {
+      AP.$('#owCode', c).focus();
+      AP.$('#owForm', c).onsubmit = async (e) => { e.preventDefault(); const ok = await P.owner(AP.$('#owCode', c).value).catch(() => false); if (!ok) { AP.$('#owMsg', c).textContent = 'Der Code stimmt nicht. Schau bitte nochmals nach.'; return; } close(); again?.(); AP.haptic?.(12); AP.toast('Pro ist auf diesem Gerät freigeschaltet'); };
+    });
+  };
+
   P.reset = () => {
-    save({ ...load(), plan: null, trialEnd: 0, dev: false });
+    save({ ...load(), plan: null, trialEnd: 0, dev: false, own: '' });
     AP.toast('Auf Gratis-Version zurückgesetzt');
   };
 
@@ -156,7 +177,7 @@
         </div>
         <div class="pro-feat-list">${Object.values(P.FEATURES).slice(0, 7).map((f) => `<div class="pro-feat-row">${AP.ic('check', 15)}<span><b>${AP.esc(f.t)}</b><small>${AP.esc(f.s)}</small></span></div>`).join('')}</div>
         <div class="row" style="gap:8px;margin-top:14px">
-          ${st.plan === 'trial' || st.dev ? '<button type="button" class="btn ghost grow" id="proResetFree">Test beenden</button>' : ''}
+          ${st.plan === 'trial' || st.plan === 'owner' || st.dev ? `<button type="button" class="btn ghost grow" id="proResetFree">${st.plan === 'owner' ? 'Pro ausschalten' : 'Test beenden'}</button>` : ''}
           <button type="button" class="btn primary grow" data-close>Weiter</button>
         </div>`, (c, close) => {
         const rf = AP.$('#proResetFree', c); if (rf) rf.onclick = () => { P.reset(); close(); };

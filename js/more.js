@@ -201,7 +201,7 @@
         <button class="list-item" data-legal="disclaimer"><div class="grow"><b>Haftung und Eigenverantwortung</b></div>${AP.ic('next', 18)}</button>
         <button class="list-item" data-legal="sources"><div class="grow"><b>Datenquellen &amp; Open-Source-Lizenzen</b></div>${AP.ic('next', 18)}</button>
       </details>
-      <p class="muted" id="mVerTap" style="text-align:center;margin:14px 0 2px;font-size:12.5px">All in Alps v${AP.VERSION}</p>`;
+      <p class="muted" id="mVerTap" style="text-align:center;margin:4px 0 0;padding:14px 0;font-size:12.5px;user-select:none;-webkit-user-select:none;touch-action:manipulation">All in Alps v${AP.VERSION}</p>`;
   };
   MO.bindSettings = (el, again) => {
     const on = (id, fn) => { const b = AP.$('#' + id, el); if (b) b.onclick = fn; };
@@ -213,6 +213,7 @@
     on('mOrigin', () => AP.discover.pickOrigin(again));
     on('mAi', () => AP.ai.settings(again));
     on('mPhotos', () => AP.street.settings(again));
+    let tap = []; on('mVerTap', () => { const t = Date.now(); tap = tap.filter((x) => t - x < 3000).concat(t); if (tap.length >= 5) { tap = []; AP.pro?.openOwner?.(again); } });
     on('mInstall', MO.install);
     on('mPhone', AP.setup.phone);
     const sh = AP.$('#mSharp', el); if (sh) sh.onchange = (e) => { AP.map.setSharp(e.target.checked); AP.toast(e.target.checked ? 'Karte in voller Schärfe' : 'Karte passt die Schärfe automatisch an'); };
