@@ -837,13 +837,14 @@
     else AP.map.flyTo(pt, 13);
   };
 
-  PL.useGpsStart = () => {
+  PL.useGpsStart = async () => {
     if (AP.map.me?.ll) {
       PL.setStart(AP.map.me.ll, 'Mein Standort');
       AP.toast('Startpunkt: Mein Standort');
       return;
     }
     if (!navigator.geolocation) return AP.toast('Standort auf diesem Gerät nicht verfügbar');
+    if (!(await AP.hinweis.geo())) return;
     AP.toast('Standort wird gesucht …');
     navigator.geolocation.getCurrentPosition(
       (pos) => {

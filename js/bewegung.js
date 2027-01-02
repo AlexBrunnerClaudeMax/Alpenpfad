@@ -97,7 +97,24 @@
       const brT = 4.3 + (((G?.br || 2.6) - 4.3) * k); s.br += (dt / brT) * 2 * PI; const br = sin(s.br) * 0.5 + 0.5, brA = 0.75 + 0.5 * k;
       // Gewicht wechselt im Stehen ab und zu das Bein
       s.sT += dt; if (s.sT > s.sN) { s.sT = 0; s.sN = rnd(5, 11); s.sd = (s.sd || 1) > 0 ? -rnd(0.35, 1) : rnd(0.35, 1); } const sd = spring(s.side, (s.sd || 0.5) * idle, 1.7, 1, dt);
-      const wide = W.board || W.ski ? 0.4 : 1; let root = null, px = sd * 0.034 * wide + noise(t, 0.9, 1.7, 2.9) * 0.005, py = -0.006 * abs(sd) - 0.003, pz = noise(t, 0.7, 1.3, 2.3) * 0.006, rx = 0, ry = sd * -2.2 * R * wide, rz = sd * 2.8 * R * wide, lean = noise(t, 0.6, 1.1, 2) * 0.5 * R, cy = sd * 2.5 * R, cz = -rz * 1.45, lift = [0, 0], hx = 0, hz = 0, feet = null, edge = 0, hd = 0;
+      const wide = W.board || W.ski ? 0.4 : 1; let root = null, px = sd * 0.034 * wide + noise(t, 0.9, 1.7, 2.9) * 0.005, py = -0.006 * abs(sd) - 0.003, pz = noise(t, 0.7, 1.3, 2.3) * 0.006, rx = 0, ry = sd * -2.2 * R * wide, rz = sd * 2.8 * R * wide, lean = noise(t, 0.6, 1.1, 2) * 0.5 * R, cy = sd * 2.5 * R, cz = -rz * 1.45, lift = [0, 0], hx = 0, hz = 0, feet = null, edge = 0, hd = 0, armUp = [1, 1], hpx = 0, air = 0, tuck = 0;
+      const st0 = { px, py, rx, rz, cy }; pose0();
+      /* Haltungen mit eigener Bewegung. Der Luftsprung rechnet mit der echten Fallzeit: in die Knie, abstossen, fliegen, federn */
+      function pose0() {
+        if (hold === 'freiheit') { const q = 0.5 + 0.5 * sin(t * 0.8); lean -= (5 + 3 * q) * R; hpx = -(0.16 + 0.08 * q); cz += sin(t * 0.55) * 2 * R; armUp = [1, 1]; }
+        else if (hold === 'ausblick') { const q = sin(t * 0.42) * 0.8 + 0.2 * sin(t * 0.17); cy += q * 16 * R; ry += q * 5 * R; lean += 3 * R; }
+        else if (hold === 'zeigen') { lean += 2 * R; cy += sin(t * 0.5) * 3 * R - 3 * R; }
+        else if (hold === 'dehnen') { const q = sin(t * 0.75), e = Math.sign(q) * abs(q) ** 0.7; cz += e * 15 * R; rz += e * 4 * R; px -= e * 0.03; lean -= 2 * R; }
+        else if (hold === 'fels') { px = -0.03 + noise(t, 0.9, 1.7, 2.9) * 0.004; pz += 0.03; py = -0.012; rz = 2 * R; ry = -3 * R; lean += 8 * R; cz = -2 * R; cy = 0; }
+        else if (hold === 'tanz') { const w = t * 2 * PI * 0.95, b = abs(sin(w)); px = sin(w) * 0.045; py = -0.025 - 0.045 * b; rz = -sin(w) * 6 * R; ry = cos(w) * 6 * R; cz = sin(w) * 9 * R; cy = -cos(w) * 10 * R; lift = [max(0, -sin(w)) * 0.05, max(0, sin(w)) * 0.05]; armUp = [0.82 + 0.18 * sin(w * 2), 0.82 - 0.18 * sin(w * 2)]; hpx = 0.05 * sin(w * 2); }
+        else if (hold === 'sprung') {
+          const T = 3.6, u = (s.jt = ((s.jt ?? 2.2) + dt) % T), v0 = 2.45, t0 = 0.62, tf = (2 * v0) / 9.81, a = u - t0, l = a - tf; px *= 0.3; rz *= 0.3; cz *= 0.3; cy *= 0.3; ry *= 0.3;
+          if (a < 0) { const q = ss(u, 0, 0.42), e = ss(u, 0.42, t0); py = -0.24 * q * (1 - e); lean += 26 * R * q * (1 - e); armUp = [0, 0].fill(0.02 * (1 - e) + e * 0.8); armUp = armUp.map((x) => x - 0.14 * q * (1 - e)); pz -= 0.05 * q * (1 - e); }
+          else if (l < 0) { const q = a / tf; air = v0 * a - 4.905 * a * a; tuck = sin(PI * q) ** 1.3; py = air; lift = [air, air]; armUp = [0.8 + 0.2 * ss(q, 0, 0.3), 0.8 + 0.2 * ss(q, 0, 0.3)]; lean -= 7 * R * tuck; hpx = -0.12 * tuck; }
+          else { const q = Math.exp(-l * 4.6) * sin(min(PI, l * 8.5)); py = -0.2 * max(0, q); lean += 16 * R * max(0, q); armUp = [0, 0].fill(1 - ss(l, 0.5, 1.5)); }
+        }
+      }
+      if (k > 0) { px = st0.px + (px - st0.px) * idle; if (hold !== 'sprung' || air <= 0) py = st0.py + (py - st0.py) * idle; rz = st0.rz + (rz - st0.rz) * idle; }
       const ph = (s.ph = k > 0.002 ? (s.ph + dt / (G?.T || 3)) % 1 : carve ? 0 : 0.2);
       if (carve && k > 0.002) { // Kurven: Neigung und Richtungswechsel gehören über die Fliehkraft zusammen
         const w = (2 * PI) / 3, V = 5, al = 17 * R * k, e = sin(ph * 2 * PI) * al, h0 = (9.81 * Math.tan(17 * R)) / (V * w) * k, c = abs(sin(ph * 2 * PI)) * k; hd = (kind === 'ski' ? -1 : 1) * h0 * cos(ph * 2 * PI); edge = e; py -= 0.035 * k + 0.045 * c; const hw = kind === 'ski' ? 0.05 : 0.132;
@@ -108,7 +125,7 @@
         px += k * c1 * (G.run ? 0.012 : 0.024); rz += k * c1 * (G.run ? 4 : 3) * R * -1; ry += k * -cos(w) * (G.run ? 7 : 5) * R; cy += k * cos(w) * (G.run ? 15 : 9) * R; cz += k * c1 * 3.4 * R; lean += G.lean * R * k; pz += 0.012 * k; py += k * (G.run ? -0.05 - 0.032 * cos(2 * w - 4 * PI * mid) : 0.004);
       }
       // Becken: so hoch wie gewünscht, aber nie höher, als die Beine reichen
-      const Rp = mm(Y(ry), mm(Z(rz), X(rx))), hips = LG.map((L) => add(mv(Rp, sub(L.hip, hc)), hc)), fa = LG.map((L, i) => (feet ? feet[i] : { an: add(L.ank, [0, lift[i], 0]), r: ID, toe: ID, flat: ID, p: 0, down: true }));
+      const Rp = mm(Y(ry), mm(Z(rz), X(rx))), hips = LG.map((L) => add(mv(Rp, sub(L.hip, hc)), hc)), fa = LG.map((L, i) => (feet ? feet[i] : (hold === 'fels' && !i && k < 0.5 ? { an: [L.ank[0] + 0.035, L.ank[1] + F.ROCK.h - W.stand + W.boot, F.ROCK.z - 0.06], r: Y(0.12), toe: Y(0.12), flat: ID, p: 0, down: true } : air > 0 ? { an: add(L.ank, [0, lift[i] + 0.19 * tuck * (i ? 1 : 0.8), -(W.board || W.ski ? 0.05 : 0.2) * tuck]), r: X((W.board || W.ski ? 8 : 42) * R * tuck), toe: X((W.board || W.ski ? 8 : 42) * R * tuck), flat: ID, p: 0, down: true } : { an: add(L.ank, [0, lift[i], 0]), r: ID, toe: ID, flat: ID, p: 0, down: true })));
       let ym = py; LG.forEach((L, i) => { if (feet && !fa[i].down && G.run) return; const q = fa[i].an, dx = q[0] - hips[i][0] - px, dz = q[2] - hips[i][2] - pz, l = (L.l1 + L.l2) * 0.9965, lim = q[1] + Math.sqrt(max(0.01, l * l - dx * dx - dz * dz)) - hips[i][1], d = ym - lim, e = 0.008; ym = d > e ? lim : d < -e ? ym : ym - ((d + e) ** 2) / (4 * e); });
       const P = com({ r: ID, t: [px, ym, pz] }, about(Rp, hc)); put('root', P); put('pelvis.L', P); put('pelvis.R', P);
       // Wirbelsäule
@@ -128,7 +145,12 @@
           else { const Rx = mm(C.r, X((hold === 'skistoecke' ? 34 : 30) * R * k)); if (k > 0.002) { const h = add(stand, mv(C.r, [0, 0.015 * k, 0.03 * k])); const a0 = nor(sub(stand, A.tip)), a1 = mv(Rx, up0), d = nor(lerp(a0, a1, k)); Rh = arc(up0, d); w = add(h, mv(Rh, sub(A.w, A.h))); } else pole(stand, A.tip); }
         } else if (hold === 'winken' && A.s < 0) { const wv = ss(sin(t * 0.9), -0.35, 0.1), q = wv * sin(t * 9.5) * 17 * R, el = at(C, A.el), Rw = mm(C.r, Z(q)); w = add(el, mv(Rw, sub(A.w, A.el))); Rh = Rw; }
         else if (hold === 'jubel') { const q = max(0, sin(t * 5.2)) ** 2 * ss(sin(t * 0.8), -0.5, 0) * 0.035; Rh = C.r; w = add(at(C, A.w), [0, -q, 0]); }
-        else if (hold === 'huefte') { Rh = P.r; w = at(P, A.w); }
+        else if (hold === 'huefte' || ((hold === 'ausblick' || hold === 'sieg' || hold === 'fels') && (hold === 'fels' ? A.s < 0 : A.s > 0))) { Rh = P.r; w = at(P, A.w); }
+        else if (hold === 'fels') { const q = Lk[0]; w = add(q.kn, [-0.015, 0.085, -0.075]); Rh = Y(0.25); }
+        else if (hold === 'sieg') { const q = max(0, sin(t * 4.6)) ** 2 * ss(sin(t * 0.7), -0.6, -0.1); Rh = C.r; w = add(at(C, A.w), [0, -0.1 * q, 0.02 * q]); }
+        else if (hold === 'daumen' && A.s < 0) { const q = ss(sin(t * 1.1), 0.5, 1); Rh = C.r; w = add(at(C, A.w), [0, 0.02 * q, 0.03 * q]); }
+        else if (hold === 'sprung' || hold === 'tanz') { const up = armUp[i], wd = X((1 - up) * 168 * R), r = mm(C.r, wd), d = mv(r, sub(A.w, A.S)); w = add(S, mul(d, 1 - 0.12 * sin(PI * up))); w = add(w, [A.s * 0.1 * sin(PI * up), 0, 0]); Rh = r; hint = add(mv(r, A.bend), [A.s * 0.1, 0, -0.15]); }
+        else if (['freiheit', 'traeger', 'dehnen', 'ausblick'].includes(hold) || (hold === 'zeigen' && A.s < 0)) { ride(); if (hold === 'freiheit') w = add(w, [0, sin(t * 0.8) * 0.02, 0]); }
         else if (hold === 'karte' || (hold === 'pickel' && A.s < 0)) ride();
         else { // Hängende Arme: Pendel, das dem Oberkörper nachläuft
           const acc = s.lv ? [clamp(s.acc?.[0] || 0, -3, 3), clamp(s.acc?.[2] || 0, -3, 3)] : [0, 0], lx = spring(A.lag, -acc[0] * 0.012, 4.2, 0.45, dt), lz = spring(A.lagz, -acc[1] * 0.012 * idle, 4.2, 0.45, dt); let d = sub(A.w, A.S), sw = 0, eb = 0; if (G && k > 0.002) { sw = -A.s * cos(2 * PI * (ph - 0.02)) * G.arm * R * k - (G.run ? 9 : -2) * R * k; eb = (G.elb - 14) * R * k + (G.run ? 9 : 7) * R * k * (-A.s * cos(2 * PI * (ph - 0.02)) + 1); }
@@ -139,7 +161,7 @@
       });
       // Blick: Augen zuerst, der Kopf folgt. Meist zum Betrachter, ab und zu in die Ferne
       const vy = Math.atan2(sin(o.yaw || 0), cos(o.yaw || 0)) - hd * (root ? 1 : 0), see = abs(vy) < 1.45; s.gT -= dt; if (s.gT < 0) { s.away = !s.away && Math.random() < (k > 0.5 ? 0.75 : 0.45); s.gT = s.away ? rnd(1.2, 2.8) : rnd(3, 7); s.gz = s.away ? [rnd(-0.55, 0.55), rnd(-0.12, 0.1)] : [0, 0]; if (Math.random() < 0.5 && s.bl < 0) s.bl = 0; }
-      const gy = s.away || !see ? s.gz[0] : vy, gp = s.away || !see ? s.gz[1] : -clamp(o.pitch || 0, -0.1, 0.35) * 0.6, cyaw = Math.atan2(C.r[2], C.r[8]), hy = spring(s.yaw, clamp(gy * 0.72, cyaw - 0.85, cyaw + 0.85) * (1 - 0.35 * k), 5.2, 1, dt) + noise(t, 0.8, 1.9, 3.1) * 0.012, hp = spring(s.pit, gp * 0.6 + 0.03 * k, 5.2, 1, dt) + noise(t, 1, 2.1, 3.3) * 0.009; const ew = min(1, dt * 22); s.ey += (clamp(gy - hy, -0.42, 0.42) - s.ey) * ew; s.ep += (clamp(gp - hp, -0.25, 0.25) - s.ep) * ew;
+      const gy = s.away || !see ? s.gz[0] : vy, gp = s.away || !see ? s.gz[1] : -clamp(o.pitch || 0, -0.1, 0.35) * 0.6, cyaw = Math.atan2(C.r[2], C.r[8]), hy = spring(s.yaw, clamp(gy * 0.72, cyaw - 0.85, cyaw + 0.85) * (1 - 0.35 * k), 5.2, 1, dt) + noise(t, 0.8, 1.9, 3.1) * 0.012, hp = spring(s.pit, gp * 0.6 + 0.03 * k + hpx, 5.2, 1, dt) + noise(t, 1, 2.1, 3.3) * 0.009; const ew = min(1, dt * 22); s.ey += (clamp(gy - hy, -0.42, 0.42) - s.ey) * ew; s.ep += (clamp(gp - hp, -0.25, 0.25) - s.ep) * ew;
       const want = mm(mm(Y(hy), X(hp)), Z(-sd * 0.02 + (root && kind === 'ski' ? edge * 0.55 : 0))), rel = mm(tr(C.r), want); let Nn = C; nk.forEach((n, i) => { Nn = com(Nn, about(part(rel, 0.25), J[n])); put(n, Nn); }); const Hd = Nn;
       LG.forEach((L, i) => { const E = W.eyeC[i], Re = mm(H0, mm(mm(Y(s.ey), X(s.ep)), tr(H0))); put('eye' + L.s, com(Hd, about(Re, E))); });
       // Lidschlag
@@ -152,6 +174,16 @@
       return { bones: out, blink, belt: s.belt, k, info: { ...info, legs: Lk, pel: P, chest: C, head: Hd, root, ph } };
     };
     return { step, state: s, kind, carve };
+  };
+  /* Ein Felsblock für die Haltung «Fuss auf dem Fels»: unregelmässige Kugel, oben flach abgeschliffen, mit Rissen und Flechten */
+  F.ROCK = { h: 0.27, z: 0.34 };
+  F.rock = (snow) => {
+    const nu = 72, nv = 40, N = nu * nv, p = new Float32Array(N * 3), n = new Float32Array(N * 3), c = new Float32Array(N * 4), ix = [], h = F.ROCK.h, H = (x, y, z) => { const s = sin(x * 127.1 + y * 311.7 + z * 74.7) * 43758.5453; return s - Math.floor(s); }, vn = (x, y, z) => { const i = Math.floor(x), j = Math.floor(y), k = Math.floor(z), f = [x - i, y - j, z - k].map((t) => t * t * (3 - 2 * t)); let s = 0; for (let a = 0; a < 8; a++) s += H(i + (a & 1), j + ((a >> 1) & 1), k + (a >> 2)) * (a & 1 ? f[0] : 1 - f[0]) * (a & 2 ? f[1] : 1 - f[1]) * (a & 4 ? f[2] : 1 - f[2]); return s; };
+    for (let j = 0; j < nv; j++) for (let i = 0; i < nu; i++) { const u = (i / (nu - 1)) * 2 * PI, v = (j / (nv - 1)) * PI * 0.62, d = [sin(v) * cos(u), cos(v), sin(v) * sin(u)], q = vn(d[0] * 2.1 + 5, d[1] * 2.1 + 3, d[2] * 2.1), q2 = vn(d[0] * 7 + 1, d[1] * 7, d[2] * 7 + 4), r = 0.8 + 0.42 * (Math.round(q * 5) / 5 * 0.5 + q * 0.5) + 0.07 * q2, o = (j * nu + i) * 3; p[o] = d[0] * r * 0.24 + 0.16; p[o + 1] = min(h - 0.002 + (q2 - 0.5) * 0.004, max(0, d[1] * r * 0.42 + 0.02)); p[o + 2] = d[2] * r * 0.27 + F.ROCK.z; }
+    for (let j = 0; j < nv - 1; j++) for (let i = 0; i < nu - 1; i++) { const a = j * nu + i; ix.push(a, a + 1, a + nu, a + 1, a + nu + 1, a + nu); }
+    const P = (i) => [p[i * 3], p[i * 3 + 1], p[i * 3 + 2]]; for (let t = 0; t < ix.length; t += 3) { const a = P(ix[t]), m = cross(sub(P(ix[t + 1]), a), sub(P(ix[t + 2]), a)); for (let k = 0; k < 3; k++) for (let q = 0; q < 3; q++) n[ix[t + k] * 3 + q] += m[q]; } for (let j = 0; j < nv; j++) for (let q = 0; q < 3; q++) { const a = j * nu * 3 + q, b = a + (nu - 1) * 3, s = n[a] + n[b]; n[a] = n[b] = s; }
+    for (let i = 0; i < N; i++) { let q = nor([n[i * 3], n[i * 3 + 1], n[i * 3 + 2]]); if (dot(q, sub(P(i), [0.15, 0, F.ROCK.z])) < 0) q = mul(q, -1); n.set(q, i * 3); const [x, y, z] = P(i), g = 0.44 + 0.2 * vn(x * 30, y * 30, z * 30) - 0.12 * ss(vn(x * 9, y * 50, z * 9), 0.55, 0.8), l = ss(vn(x * 22 + 9, y * 22, z * 22), 0.6, 0.75) * ss(q[1], 0, 0.6) * 0.6, s = snow ? ss(q[1] + (vn(x * 25, 0, z * 25) - 0.5) * 0.5, 0.55, 0.8) : 0; c.set([lerp([g], [0.6], l)[0], lerp([g * 0.98], [0.62], l)[0], lerp([g * 0.94], [0.36], l)[0], 0.02].map((v, k) => (k < 3 ? v + (0.95 - v) * s : v)), i * 4); }
+    return { kind: 0, rb: 'fix', c1: [1, 1, 1], p, n, c, t: new Float32Array(N * 3), i: new Uint32Array(ix) };
   };
   // Steinchen oder Schneekörner, die unter den Füssen durchziehen, damit man das Tempo sieht
   F.belt = (snow) => { const k = AP.av3d.kit; k.begin({}); const c = []; let n = 0, x = 7; const r = () => ((x = (x * 16807) % 2147483647) / 2147483647); for (let i = 0; i < 46; i++) { const p = [(r() * 2 - 1) * 1.1, 0.002, (r() * 2 - 1) * 1.1], q = 0.005 + 0.011 * r() ** 2, g = snow ? 0.78 + 0.16 * r() : 0.3 + 0.22 * r(); k.ell(p, [q * (1 + r()), q * 0.6, q * (1 + r())], snow ? [g * 0.96, g, g * 1.04] : [g * 1.04, g, g * 0.94], { n: 8, m: 6, rot: [0, r() * 3, 0] }); for (; n < k.mark() / 3; n++) c.push(...p); } return { kind: 0, belt: true, rb: 'fix', c1: [1, 1, 1], r: new Float32Array(c), ...k.end() }; };

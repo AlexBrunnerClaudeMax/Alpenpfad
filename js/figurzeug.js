@@ -100,7 +100,7 @@
     if (g.head === 'muetze') { k.begin({}); k.ell(add(o, mv(HD.r, [0, HD.hr[1] * 0.93 * 1.27 + 0.006, -0.006])), [0.017, 0.016, 0.017], g.c2?.hatC ? hex(g.c2.hatC) : [0.93, 0.92, 0.89], { n: 24, m: 16 }); const d = k.end(); out.push({ kind: 0, rb: 'head', c1: [1, 1, 1], ...d }); fell(d, 10, 0.02, 0.25, 'head'); }
     if (g.mate === 'hund') { k.begin({}); k.dog(-0.62, 0.02); const d = k.end(); out.push({ kind: 0, rb: 'dog', c1: [1, 1, 1], ...d }); fell(d, 9, 0.021, 0.5, 'dog'); }
     // Boden: weicher Fleck, der nach aussen verschwindet
-    k.begin({}); const snow = AP.av3d.snowy(a.sport), gc = hex('#F1F5F9'), rad = W.ski ? 1.15 : 0.95; grid((u, v) => { const w = u * 2 * PI, r = rad * v; return [r * sin(w), snow ? 0.003 * sin(r * 20 + w * 3) * v : 0, r * cos(w)]; }, 72, 24, gc, { wrap: 1, ref: [0, -5, 0] }); const G = k.end(); for (let i = 0; i < G.p.length / 3; i++) G.c[i * 4 + 3] = -max(0.002, 0.97 * (1 - ss(Math.hypot(G.p[i * 3], G.p[i * 3 + 2]) / rad, 0.5, 0.9))); if (F.belt) out.push(F.belt(snow)); out.push({ kind: 0, fade: true, rb: 'fix', c1: snow ? [1, 1, 1] : [0, 0, 0], ...G });
+    k.begin({}); const snow = AP.av3d.snowy(a.sport), gc = hex('#F1F5F9'), rad = W.ski ? 1.15 : 0.95; grid((u, v) => { const w = u * 2 * PI, r = rad * v; return [r * sin(w), snow ? 0.003 * sin(r * 20 + w * 3) * v : 0, r * cos(w)]; }, 72, 24, gc, { wrap: 1, ref: [0, -5, 0] }); const G = k.end(); for (let i = 0; i < G.p.length / 3; i++) G.c[i * 4 + 3] = -max(0.002, 0.97 * (1 - ss(Math.hypot(G.p[i * 3], G.p[i * 3 + 2]) / rad, 0.5, 0.9))); if (a.fits[a.sport].hand === 'fels' && F.rock) out.push(F.rock(snow)); if (F.belt) out.push(F.belt(snow)); out.push({ kind: 0, fade: true, rb: 'fix', c1: snow ? [1, 1, 1] : [0, 0, 0], ...G });
     return out;
   };
 

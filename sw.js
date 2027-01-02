@@ -5,7 +5,7 @@
    - Tourenkataloge kommen aus dem Speicher der Version, die grossen werden beim ersten Gebrauch gespeichert
    - Fotos (Vorschaubilder von Wikimedia): eigener Bild-Speicher mit begrenzter Anzahl, sofort zeigen und nach 7 Tagen im Hintergrund erneuern
    - 'ap2-offline' (Offline-Karten und -Touren) wird nie automatisch gelöscht, nur unter «Meine» */
-const V = 'ap2-4.21.0';
+const V = 'ap2-4.22.0';
 const SHELL = 'ap2-shell-' + V;
 const TILES = 'ap2-tiles';
 const STYLE = 'ap2-style';
@@ -18,7 +18,7 @@ const LAST = 'ap2-last';
 // Höhenprofile, Ortssuche und Wegsperrungen von swisstopo, höchstens 400 Antworten
 const GEO = 'ap2-geo';
 const ASSETS = ['./', './index.html', './css/app.css', './vendor/maplibre-gl.js', './vendor/maplibre-gl.css',
-  './js/core.js', './js/lang-start.js', './js/lang.js', './js/pro.js', './js/auth.js', './js/pace.js', './js/dem.js', './js/rec.js', './js/water.js', './js/reports.js', './js/avatar3d.js', './js/figur.js', './js/haar.js', './js/figurzeug.js', './js/bewegung.js', './js/frisur.js', './js/gesicht.js', './js/selfie.js', './js/profil.js', './js/avatarfoto.js', './js/avatar.js', './js/rundblick.js', './js/ar.js', './js/flyover.js', './js/sun.js', './js/himmel.js', './js/summits.js', './js/social.js', './js/trip.js', './js/icons.js', './js/data.js', './js/judge.js', './js/closed.js', './js/check.js', './js/map.js', './js/legende.js', './js/search.js', './js/place.js', './js/plan.js', './js/snowgrid.js', './js/snow.js', './js/transit.js', './js/cost.js', './js/weather.js', './js/fog.js', './js/tilework.js', './js/snowcover.js', './js/where.js', './js/wxview.js', './js/wxat.js', './js/avalanche.js', './js/ai-prompt.js', './js/ai.js', './js/street.js',
+  './js/core.js', './js/lang-start.js', './js/lang.js', './js/pro.js', './js/auth.js', './js/pace.js', './js/dem.js', './js/rec.js', './js/water.js', './js/reports.js', './js/avatar3d.js', './js/figur.js', './js/haar.js', './js/figurzeug.js', './js/bewegung.js', './js/frisur.js', './js/gesicht.js', './js/recht.js', './js/hinweis.js', './js/selfie.js', './js/profil.js', './js/ziele.js', './js/teilen.js', './js/unterwegs.js', './js/uhr.js', './js/avatarfoto.js', './js/avatar.js', './js/rundblick.js', './js/ar.js', './js/flyover.js', './js/sun.js', './js/himmel.js', './js/summits.js', './js/social.js', './js/trip.js', './js/icons.js', './js/data.js', './js/judge.js', './js/closed.js', './js/check.js', './js/map.js', './js/legende.js', './js/search.js', './js/place.js', './js/plan.js', './js/snowgrid.js', './js/snow.js', './js/transit.js', './js/cost.js', './js/weather.js', './js/fog.js', './js/tilework.js', './js/snowcover.js', './js/where.js', './js/wxview.js', './js/wxat.js', './js/avalanche.js', './js/ai-prompt.js', './js/ai.js', './js/street.js',
   './js/webcams.js', './js/dayplan.js', './js/discover.js', './js/tour.js', './js/pack.js', './js/logbuch.js', './js/go.js', './js/more.js', './js/qr-codes.js', './js/setup.js', './js/help.js', './js/sos.js', './js/offline.js', './js/app.js',
   './manifest.webmanifest', './icons/icon-192.png', './fonts/plus-jakarta-sans-latin.woff2', './fonts/plus-jakarta-sans-latin-ext.woff2'];
 // Kataloge: die kleinen gleich, die grossen (Skitouren, genaue Linien) beim ersten Gebrauch
@@ -142,3 +142,6 @@ self.addEventListener('fetch', (e) => {
     }).catch(async () => (await caches.match(req)) || Response.error()));
   }
 });
+
+// Meldung während der Aufnahme: Antippen holt die App nach vorne
+self.addEventListener('notificationclick', (e) => { e.notification.close(); e.waitUntil(self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((l) => (l[0] ? l[0].focus() : self.clients.openWindow('./')))); });

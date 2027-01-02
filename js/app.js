@@ -490,7 +490,10 @@
     // Wer über einen geteilten Link kommt, sieht zuerst die Tour oder den Ort. Die Fragen kommen erst, wenn man selber sucht.
     // Steht unten gerade eine Meldung («Diese Tour gibt es nicht mehr»), warten die Fragen, bis man sie gelesen hat.
     const ask = () => setTimeout(() => { if (!AP.$('#toast').classList.contains('hidden')) return ask(); if (AP.setup.needed() && !document.querySelector('#modal:not(.hidden)')) AP.setup.open(); }, 700);
-    if (AP.setup.needed()) { if (['tour', 'place', 'station'].includes(start[0])) { let once = false; AP.on('view', (v) => { if (once || v !== 'discover') return; once = true; ask(); }); } else ask(); }
+    const first = () => { if (AP.setup.needed()) { if (['tour', 'place', 'station'].includes(start[0])) { let once = false; AP.on('view', (v) => { if (once || v !== 'discover') return; once = true; ask(); }); } else ask(); } };
+    // Zuerst die Eigenverantwortung, einmal pro Gerät. Ist gerade ein Fenster offen (zum Beispiel der Notruf), wartet sie
+    const duty = () => setTimeout(() => { if (!AP.$('#toast').classList.contains('hidden') || document.querySelector('#modal:not(.hidden), .intro')) return duty(); AP.hinweis.duty().then(first); }, 700);
+    if (AP.hinweis.dutyNeeded()) duty(); else first();
     // Handy drehen: Blatt und Seitenleiste wechseln, die Karte passt sich dem neuen Platz an
     let wide0 = AP.wide(), layT = 0;
     window.addEventListener('resize', () => {

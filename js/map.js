@@ -89,7 +89,7 @@
 
   const fc = (features) => ({ type: 'FeatureCollection', features });
   M.fc = fc;
-  const DATA = { meacc: fc([]), tours: fc([]), route: fc([]), track: fc([]), huts: fc([]), slf: fc([]), sights: fc([]), plan: fc([]), snow: fc([]), ski: fc([]), tourhl: fc([]), tourlbl: fc([]), chmask: fc([]), chline: fc([]), chout: fc([]), chfar: fc([]) };
+  const DATA = { meacc: fc([]), tours: fc([]), route: fc([]), track: fc([]), rdone: fc([]), recpt: fc([]), huts: fc([]), slf: fc([]), sights: fc([]), plan: fc([]), snow: fc([]), ski: fc([]), tourhl: fc([]), tourlbl: fc([]), chmask: fc([]), chline: fc([]), chout: fc([]), chfar: fc([]) };
 
   // ---------- Stile ----------
   const styleCache = {};
@@ -469,6 +469,9 @@
     // Pfeile auf der Route: man sieht, in welche Richtung die Tour läuft
     if (!map.hasImage('rarrow')) { const i = canvasIcon((x, sz) => { x.lineJoin = 'round'; x.lineCap = 'round'; x.beginPath(); x.moveTo(sz * 0.32, sz * 0.22); x.lineTo(sz * 0.7, sz * 0.5); x.lineTo(sz * 0.32, sz * 0.78); x.strokeStyle = '#7F1D1D'; x.lineWidth = sz * 0.26; x.stroke(); x.strokeStyle = '#FFFFFF'; x.lineWidth = sz * 0.13; x.stroke(); }, 16); map.addImage('rarrow', i.img, { pixelRatio: i.ratio }); }
     add({ id: 'route-arrow', type: 'symbol', source: 'route', minzoom: 10.5, layout: { 'symbol-placement': 'line', 'symbol-spacing': ['interpolate', ['linear'], ['zoom'], 11, 70, 16, 110], 'icon-image': 'rarrow', 'icon-size': ['interpolate', ['linear'], ['zoom'], 11, 0.75, 16, 1.05], 'icon-allow-overlap': true, 'icon-ignore-placement': true, 'icon-rotation-alignment': 'map', 'icon-pitch-alignment': 'map' } });
+    // Unterwegs: das geschaffte Stück der Route wird grau, der Punkt zeigt die Stelle im Höhenprofil
+    add({ id: 'rdone-line', type: 'line', source: 'rdone', paint: { 'line-color': '#64748B', 'line-width': ['interpolate', ['linear'], ['zoom'], 8, 5, 12, 8, 15, 11], 'line-opacity': 0.92 }, layout: lineL });
+    add({ id: 'recpt-dot', type: 'circle', source: 'recpt', paint: { 'circle-radius': 9, 'circle-color': '#FACC15', 'circle-stroke-color': '#10201A', 'circle-stroke-width': 3 } });
     add({ id: 'track-line', type: 'line', source: 'track', paint: { 'line-color': '#2563EB', 'line-width': 4, 'line-dasharray': [1, 1.5] } });
     // 3D-Häuser (swisstopo-Gebäude mit Höhe), nur im 3D-Modus
     if (!map.getLayer('bld3d')) {
@@ -1462,6 +1465,7 @@
       AP.toast('Standort-Verfolgung aus');
       return;
     }
+    if (!(await AP.hinweis.geo())) return AP.toast('Ohne Standort geht es auch: Such den Ort oben oder tippe ihn auf der Karte an.', 5000);
     if (!M.watch()) return;
     M.setFollow('follow');
     // immer auf mich hineinzoomen: sofort zum letzten Punkt, dann zum frischen
@@ -1472,11 +1476,14 @@
   M.locate = (fly) => new Promise((res) => {
     if (!navigator.geolocation) { AP.toast('Standort nicht verfügbar'); return res(null); }
     if (M.me && Date.now() - M.me.t < 30000) { if (fly) map.flyTo({ center: M.me.ll, zoom: Math.max(map.getZoom(), 14), padding: M.padding() }); return res(M.me); }
+    AP.hinweis.geo().then((ok) => {
+    if (!ok) { AP.toast('Ohne Standort geht es auch: Such den Ort oben oder tippe ihn auf der Karte an.', 5000); return res(null); }
     navigator.geolocation.getCurrentPosition((p) => {
       onPos(p); M.watch();
       if (fly) map.flyTo({ center: M.me.ll, zoom: Math.max(map.getZoom(), 14), padding: M.padding() });
       res(M.me);
     }, (err) => { AP.toast(err?.code === 1 ? 'Standort nicht freigegeben. Tippe den Ort auf der Karte an oder such ihn oben.' : 'Standort gerade nicht gefunden. Nochmals versuchen oder den Ort eintippen.', 5000); res(null); }, { enableHighAccuracy: true, timeout: 12000, maximumAge: 30000 });
+    });
   });
   M.setMe = (ll) => M.whenReady(() => {
     if (!meMarker) {

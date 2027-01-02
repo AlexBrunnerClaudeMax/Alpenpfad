@@ -8,12 +8,12 @@
 
   // ---------- Speicher: { face: Bild, k12ab: Bild, … } ----------
   let pics = null; const imgs = new Map(); let ver = 0;
-  F.clean = (x) => { const o = {}; if (x && typeof x === 'object') for (const k of Object.keys(x)) if (/^(face|face-a|face-b|k[a-z0-9]{3,12})$/.test(k) && typeof x[k] === 'string' && x[k].length < 400000 && OK.test(x[k])) o[k] = x[k]; return o; };
+  F.clean = (x) => { const o = {}; if (x && typeof x === 'object') for (const k of Object.keys(x)) if (/^(face|face-a|face-b|hair|k[a-z0-9]{3,12})$/.test(k) && typeof x[k] === 'string' && x[k].length < 400000 && OK.test(x[k])) o[k] = x[k]; return o; };
   const all = () => (pics = pics || F.clean(AP.store.get(KEY, null)));
   F.reset = () => { pics = null; imgs.clear(); ver++; };
   F.has = (k) => !!all()[k];
   F.put = (k, url) => { const o = { ...all() }; if (url) o[k] = url; else delete o[k]; if (AP.store.set(KEY, o) === false) { AP.toast('Der Speicher auf diesem Gerät ist voll.'); return false; } pics = o; imgs.delete(k); ver++; return true; };
-  F.keep = (ids) => { const o = {}; for (const k of Object.keys(all())) if (k.startsWith('face') || ids.includes(k)) o[k] = all()[k]; if (Object.keys(o).length !== Object.keys(all()).length) { AP.store.set(KEY, o); pics = o; } };
+  F.keep = (ids) => { const o = {}; for (const k of Object.keys(all())) if (k.startsWith('face') || k === 'hair' || ids.includes(k)) o[k] = all()[k]; if (Object.keys(o).length !== Object.keys(all()).length) { AP.store.set(KEY, o); pics = o; } };
 
   // ---------- Foto lesen ----------
   F.read = (file) => new Promise((res, rej) => {
@@ -91,6 +91,8 @@
   F.sides = () => { const o = [], w = []; for (const k of ['face-a', 'face-b']) { const u = all()[k]; if (!u) continue; const q = load(k, u); if (!q.ok) { if (!q.bad) w.push(q.p); continue; } if (!q.v2) { const c = document.createElement('canvas'); c.width = c.height = S2; c.getContext('2d', { willReadFrequently: true }).drawImage(q.im, 0, 0, S2, S2); c._n = 's' + ++F.n; q.v2 = c; } o.push(q.v2); } return { cvs: o, wait: w.length ? Promise.all(w) : null }; };
   // Gespeichertes Gesicht in die neue Form bringen (v 1 = bis 4.15) und für die einfache Figur zurück
   F.faceImg = (v) => { const u = all().face; if (!u) return null; const o = load('face', u); if (!o.ok) return o.bad ? null : o; if (o.v2) return o; const c = document.createElement('canvas'); c.width = c.height = S2; const x = c.getContext('2d', { willReadFrequently: true }); x.imageSmoothingQuality = 'high'; if (v === 2) x.drawImage(o.im, 0, 0, S2, S2); else { const w = o.im.width, a = (E2 * S2) / (alt[0] * w), b = (E2 * S2) / (alt[1] * w); x.fillStyle = '#9A9A9A'; x.fillRect(0, 0, S2, S2); x.drawImage(o.im, S2 / 2 - 0.5 * w * a, EY * S2 - 0.4957 * w * b, w * a, w * b); } c._n = 'g' + ++F.n; o.v2 = c; return o; };
+  // Gespeicherte Haarkarte: { cv } oder { wait }
+  F.hairImg = () => { const u = all().hair; if (!u) return {}; const o = load('hair', u); if (!o.ok) return o.bad ? {} : { wait: o.p }; if (!o.v2) { const c = document.createElement('canvas'); c.width = o.im.width; c.height = o.im.height; c.getContext('2d', { willReadFrequently: true }).drawImage(o.im, 0, 0); c._n = 'm' + ++F.n; o.v2 = c; } return { cv: o.v2 }; };
   F.face1 = (c) => { const o = document.createElement('canvas'); o.width = o.height = N; const x = o.getContext('2d', { willReadFrequently: true }), a = (alt[0] * N) / (E2 * c.width), b = (alt[1] * N) / (E2 * c.width); x.drawImage(c, N / 2 - 0.5 * c.width * a, 0.4957 * N - EY * c.width * b, c.width * a, c.width * b); o._n = 'e' + c._n; return o; };
   // Farbe der Ärmel: das, was im Foto links und rechts neben dem Rumpf liegt
   F.sleeve = (o, fill) => { const d = o.getContext('2d', { willReadFrequently: true }).getImageData(0, 0, N, N).data, f = [1, 3, 5].map((i) => parseInt(fill.slice(i, i + 2), 16)), a = []; let n = 0; for (let y = N * 0.3 | 0; y < N * 0.62; y += 4) for (const X of [[0, 0.13], [0.87, 1]]) for (let x = X[0] * N | 0; x < X[1] * N; x += 4) { const i = (y * N + x) * 4; n++; if (Math.abs(d[i] - f[0]) + Math.abs(d[i + 1] - f[1]) + Math.abs(d[i + 2] - f[2]) > 6) a.push([d[i], d[i + 1], d[i + 2]]); } return a.length > n * 0.12 ? hex(med(a)) : fill; };

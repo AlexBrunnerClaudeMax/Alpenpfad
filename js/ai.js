@@ -1960,7 +1960,8 @@
     AP.app.go('ai', q ? { q } : opts.tour ? { tourNew: 1 } : {});
   };
   const SOS = /(?:^|[^a-zäöü])(notfall|notruf|unfall|verletzt|abgestürzt|verschüttet|verirrt|bergrettung|rega|bewusstlos|gebrochen)(?![a-zäöü])|^(hilfe|sos|help)[\s!.]*$/i;
-  const modeTxt = () => AI.mode() === 'gemini' ? 'Aktive KI: <b>Live-KI</b> mit deinem Google-Schlüssel.' : AI.mode() === 'claude' ? `Aktive KI: <b>${AP.esc((AI.MODELS.find(([id]) => id === AI.model()) || [])[1]?.replace(/ \(.*/, '') || 'Claude')}</b> mit deinem Schlüssel.` : AI.mode() === 'server' ? 'Aktive KI: <b>Claude</b>. Deine Fragen gehen dafür über Netlify an Anthropic.' : AI.srv === null ? 'KI wird verbunden …' : 'Die KI ist gerade nicht erreichbar. Bis dahin bekommst du einfache Antworten aus der App.';
+  const modeTxt = () => modeWho() + (AI.mode() === 'local' ? '' : ' Hier antwortet eine KI. Sie kann sich irren, prüfe Wichtiges selber.');
+  const modeWho = () => AI.mode() === 'gemini' ? 'Aktive KI: <b>Live-KI</b> mit deinem Google-Schlüssel.' : AI.mode() === 'claude' ? `Aktive KI: <b>${AP.esc((AI.MODELS.find(([id]) => id === AI.model()) || [])[1]?.replace(/ \(.*/, '') || 'Claude')}</b> mit deinem Schlüssel.` : AI.mode() === 'server' ? 'Aktive KI: <b>Claude</b>. Deine Fragen gehen dafür über Netlify an Anthropic (USA).' : AI.srv === null ? 'KI wird verbunden …' : 'Die KI ist gerade nicht erreichbar. Bis dahin bekommst du einfache Antworten aus der App.';
   AI.render = (el, p = {}) => {
     if (!AI.msgs.length) AI.msgs = AP.store.get(KEY, []);
     const showMode = () => { const m = AP.$('#aiMode', el); if (m) m.innerHTML = modeTxt(); AP.$('#aiSet', el)?.classList.toggle('hidden', AI.mode() !== 'local' || AI.srv === null); };

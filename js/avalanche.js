@@ -181,7 +181,7 @@
   const plain = (html) => String(html || '').replace(/<br\s*\/?>/gi, ' ').replace(/<[^>]+>/g, '').replace(/\s+/g, ' ').trim();
   const lvBox = (r, size = 52) => `<div class="ava-n" style="width:${size}px;height:${size}px;background:${r ? r.color : 'var(--chip)'};color:${r ? r.ink : 'var(--ink-2)'};font-size:${Math.round(size / 2)}px">${r ? r.n : '–'}</div>`;
   A.legendRows = () => ORDER.map((k) => [LV[k].color, `${LV[k].n} ${LV[k].label}`]);
-  A.legendHtml = () => `<div class="leg-box"><b>Lawinengefahr (SLF)</b><div class="leg-row">${ORDER.map((k) => `<span><i style="background:${LV[k].color}"></i>${LV[k].n} ${LV[k].label}</span>`).join('')}</div><small>Höchste Stufe pro Region. Gilt in der Kernzone (Höhe und Hänge im Bulletin).</small></div>`;
+  A.legendHtml = () => `<div class="leg-box"><b>Lawinengefahr (SLF)</b><div class="leg-row">${ORDER.map((k) => `<span><i style="background:${LV[k].color}"></i>${LV[k].n} ${LV[k].label}</span>`).join('')}</div><small>Höchste Stufe pro Region. Gilt in der Kernzone (Höhe und Hänge im Bulletin). Quelle: <a href="https://www.slf.ch/" target="_blank" rel="noopener">www.slf.ch</a></small></div>`;
   // 3.59: abgelaufenes Bulletin (alter, gespeicherter Stand) unübersehbar markieren
   A.expired = (props) => { const e = Date.parse(props?.validTime?.endTime || ''); return Number.isFinite(e) && Date.now() > e; };
   A.expiredHtml = (props) => A.expired(props) ? `<div class="notice danger ava-expired" role="alert">${AP.ic('alert')}<span><b>Bulletin abgelaufen</b> seit ${fmtDT(props.validTime.endTime)}. Die aktuelle Lawinengefahr ist nicht bekannt. Mit Netz neu laden oder auf whiterisk.ch / in der White-Risk-App prüfen.</span></div>` : '';
@@ -215,7 +215,7 @@
       ${res.offline ? `<div class="notice warn" style="margin-top:10px">${AP.ic('info')}<span>${AP.offTxt('Lawinenbulletin')}: gespeichertes Bulletin.</span></div>` : ''}
       ${A.standHtml(props)}
       <details class="ava-more"><summary>Gefahrenstufen 1 bis 5</summary><div class="ava-leg">${ORDER.map((k) => `<div class="row" style="gap:10px;margin-top:6px">${lvBox({ ...LV[k] }, 26)}<div class="grow"><b>${LV[k].label}</b><div class="muted">${LV[k].tip}</div></div></div>`).join('')}</div></details>
-      <p class="muted" style="margin:10px 0 0">Quelle: SLF-Lawinenbulletin. ${res.off ? 'Diese Route ist nicht signalisiert und nicht gesichert: Beurteile Gelände und Hänge selbst.' : 'Signalisierte Winterwander- und Schneeschuhwege sind in der Regel gesichert.'} Gesperrte Wege nie begehen.</p>
+      <p class="muted" style="margin:10px 0 0">Quelle: SLF-Lawinenbulletin, <a href="https://www.slf.ch/" target="_blank" rel="noopener">www.slf.ch</a>. ${res.off ? 'Diese Route ist nicht signalisiert und nicht gesichert: Beurteile Gelände und Hänge selbst.' : 'Signalisierte Winterwander- und Schneeschuhwege sind in der Regel gesichert.'} Gesperrte Wege nie begehen.</p>
       <div class="row" style="gap:8px;margin-top:10px"><button class="btn sm ghost" data-avamap>${AP.ic('map', 16)} Auf der Karte</button><a class="btn sm ghost" href="https://whiterisk.ch" target="_blank" rel="noopener noreferrer">${AP.ic('external', 16)} Ganzes Bulletin</a></div>
     </div>`;
   };
@@ -268,7 +268,7 @@
         <div id="avaHome"></div>
         <div class="label">So steht es in der Schweiz</div>
         <div class="card">${keys.map((k) => `<div class="list-item"><div class="li-ic" style="background:${LV[k].color};color:${LV[k].ink};font-weight:900">${LV[k].n}</div><div class="grow"><b>${LV[k].label}</b><small>${cnt[k]} ${cnt[k] === 1 ? 'Region' : 'Regionen'}. ${LV[k].tip}</small></div></div>`).join('')}</div>
-        <p class="muted" style="margin-top:12px">Gezeigt ist die höchste Stufe jeder Region. Die Skala geht von 1 (gering) bis 5 (sehr gross). Quelle: WSL-Institut für Schnee- und Lawinenforschung SLF.</p>` : `<div class="card muted">Heute ist kein Lawinenbulletin aktiv.</div>`;
+        <p class="muted" style="margin-top:12px">Gezeigt ist die höchste Stufe jeder Region. Die Skala geht von 1 (gering) bis 5 (sehr gross). Quelle: WSL-Institut für Schnee- und Lawinenforschung SLF, <a href="https://www.slf.ch/" target="_blank" rel="noopener">www.slf.ch</a>.</p>` : `<div class="card muted">Heute ist kein Lawinenbulletin aktiv.</div>`;
       // Region des Startorts gleich mitzeigen, ohne dass man suchen muss
       const hm = AP.home();
       if (hm && keys.length) A.at(hm.ll).then((r) => { const o = AP.$('#avaHome'); if (!o || !r || AP.app.view !== 'avalanche') return; o.innerHTML = `<div class="label">Rund um ${AP.esc(hm.name)}</div>${A.cardHtml(r)}`; AP.$('[data-avamap]', o)?.remove(); }).catch(() => {});

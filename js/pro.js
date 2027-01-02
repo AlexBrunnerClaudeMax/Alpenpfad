@@ -29,7 +29,7 @@
     pace: { t: 'Persönliche Gehzeit', s: 'Lernt automatisch dein echtes Tempo aus dem Logbuch' },
     sun: { t: 'Sonne und Schatten auf der Karte', s: 'Berechnet den Schatten der Berge für jede Tageszeit. Auf der Tour-Seite ist er gratis' },
     ar: { t: 'Gipfel-Finder', s: 'Rundblick mit Name, Höhe und Distanz der Gipfel, die man von einem Ort aus sieht. Auf dem Handy auch über dem Kamerabild' },
-    story: { t: '9:16 Story-Bild', s: 'Teile deine aufgezeichnete Tour mit Route, Stats & Foto' },
+    story: { t: 'Bilder zum Teilen', s: 'Deine Tour als Bild in 14 Stilen: Karte, Luftbild, Foto, Plakat und mehr' },
     gpx: { t: 'Sportuhr & Strava GPX', s: 'GPX-Export und -Import für Garmin, Apple Watch, Polar, Suunto & Strava' }
   };
 

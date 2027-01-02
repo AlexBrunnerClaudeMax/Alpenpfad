@@ -4,7 +4,7 @@
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <meta name="theme-color" content="#0C1713" />
-  <title>Datenschutz – All in Alps</title>
+  <title>Datenschutzerklärung – All in Alps</title>
   <link rel="icon" type="image/png" href="./icons/icon-192.png" />
   <style>
     :root { --bg: #0C1713; --card: #15251E; --border: rgba(148, 190, 170, 0.2); --accent: #34D399; --text: #F2F8F5; --muted: #B6C9BF; }
@@ -25,37 +25,78 @@
 <body>
   <main>
     <h1>Datenschutzerklärung</h1>
-    <p>Stand: 31.12.2026 · Gilt für die Web-App, die Android-/iOS-App und die Download-Seiten von <strong>All in Alps</strong> (gemäss Schweizer Datenschutzgesetz nDSG sowie EU-DSGVO, soweit anwendbar).</p>
-
-    <h2>1. Verantwortliche Stelle</h2>
-    <p>Alex Brunner, Breitistrasse 60, 8421 Dättlikon, Schweiz · E-Mail: <a href="mailto:allinalps.ch@gmail.com">allinalps.ch@gmail.com</a></p>
-
-    <h2>2. Grundsatz: Local-First, kein Tracking, keine Werbung</h2>
-    <p>All in Alps verwendet <strong>keine Werbe- oder Analyse-Tracker</strong>, keine Marketing-Cookies und lädt keine Schriftarten von Google (Schriften sind lokal eingebunden). Startort, Merkliste, eigene Routen, Packliste, lokales Profil (Name, Bio, Profilbild), Touren-Logbuch mit Fotos, aufgezeichnete GPS-Spuren und Offline-Karten bleiben standardmässig ausschliesslich auf deinem Gerät. Dein GPS-Standort verlässt dein Gerät nicht, ausser du teilst ihn im Notruf-Fenster aktiv selbst.</p>
-
-    <h2>3. Optionales Konto &amp; Cloud-Synchronisation (Supabase)</h2>
-    <p>Die Nutzung der App ist ohne Konto möglich. Wenn du dich freiwillig für <strong>All in Alps Pro</strong> oder die Geräte-Synchronisation anmeldest, werden deine Anmeldedaten (E-Mail-Adresse bzw. OAuth-Kennung), dein Pro-Status sowie die von dir synchronisierten Daten (Merkliste, eigene Routen, Einstellungen) verschlüsselt über <strong>Supabase</strong> (Authentifizierung &amp; Datenbank) gespeichert. Du kannst dich jederzeit abmelden und die Löschung deines Kontos verlangen.</p>
-
-    <h2>4. Berg-KI (Planungs-KI) &amp; Missbrauchsschutz</h2>
-    <p>Wenn du die Berg-KI nutzt, werden deine Frage sowie die dazu passenden Tour-, Wetter- und Fahrplandaten (inkl. Tag, Startort, ungefährem Standort falls bekannt und Merkliste) an den gewählten KI-Dienst übermittelt: standardmässig über unsere Netlify-Funktion an <strong>Anthropic (Claude)</strong> oder – bei eigenem Schlüssel – direkt an Anthropic bzw. Google. Bitte gib keine sensiblen persönlichen Daten in den Chat ein. Zum Schutz vor Missbrauch und für das Tages-/Monatsbudget speichert die Netlify-Funktion in <strong>Netlify Blobs</strong> einen täglich wechselnden, nicht rückführbaren SHA-256-Hash deiner IP-Adresse; ältere Tageseinträge werden automatisch gelöscht.</p>
-
-    <h2>5. Technisch notwendige externe Datenanbieter</h2>
-    <p>Beim Laden von Karten, Wetter, Fahrplänen, Webcams und Downloads wird deine IP-Adresse technisch bedingt an die jeweiligen Anbieter übermittelt:</p>
+    <p>Stand: 02.01.2027. Sie gilt für die Web-App, die Android-App und die Webseiten von All in Alps. Grundlage ist das Schweizer Datenschutzgesetz (DSG). Wo es gilt, auch die Datenschutz-Grundverordnung der EU (DSGVO).</p>
+    <h2>1. Wer verantwortlich ist</h2>
+    <p>Alex Brunner, Breitistrasse 60, 8421 Dättlikon, Schweiz. E-Mail: <a href="mailto:allinalps.ch@gmail.com">allinalps.ch@gmail.com</a></p>
+    <h2>2. Das Wichtigste in Kürze</h2>
     <ul>
-      <li><strong>Karten, Höhen, Sperrungen &amp; Geodaten:</strong> swisstopo / geo.admin.ch, BAFU, MeteoSchweiz, Mapterhorn (3D-Gelände), OpenSnowMap</li>
-      <li><strong>Wetter, Schnee &amp; Lawinen:</strong> Open-Meteo, MET Norway (api.met.no), RainViewer, WSL-Institut SLF</li>
-      <li><strong>ÖV &amp; Routing:</strong> transport.opendata.ch, BRouter.de, OSRM (routing.openstreetmap.de), Overpass API (overpass-api.de)</li>
-      <li><strong>Fotos, Wissen &amp; Webcams:</strong> Wikipedia, Wikimedia Commons, Wikidata (query.wikidata.org), Panoramax, Roundshot (bei eigenem Schlüssel auch Mapillary / Google Maps)</li>
-      <li><strong>Hosting &amp; APK-Download:</strong> Netlify (Web-App &amp; KI-Funktion), GitHub Pages (APK-Bereitstellung)</li>
+      <li>Keine Werbung, kein Tracking, keine Marketing-Cookies. Die Schriften sind in der App enthalten.</li>
+      <li>Deine Touren, Fotos und Einstellungen sind auf deinem Gerät gespeichert.</li>
+      <li>Für Karte, Wetter, Fahrplan und Route fragt die App andere Dienste. Diese sehen deine IP-Adresse und den Ort, um den es geht. Das kann auch dein Standort sein.</li>
+      <li>Ein Konto brauchst du nicht.</li>
     </ul>
-
-    <h2>6. Daten exportieren &amp; alle Daten löschen</h2>
-    <p>In der App unter <strong>Profil → Sichern und übertragen</strong> kannst du deine gespeicherten Daten jederzeit als JSON-Datei exportieren. Unter <strong>Profil → Weitere Einstellungen → Alle Daten auf diesem Gerät löschen</strong> entfernst du sämtliche lokalen Daten und Offline-Caches mit einem Klick. Für Auskunft, Berichtigung oder Löschung eines optionalen Kontos schreibe an <a href="mailto:allinalps.ch@gmail.com">allinalps.ch@gmail.com</a>.</p>
+    <h2>3. Was auf deinem Gerät gespeichert ist</h2>
+    <ul>
+      <li><b>Planung und Logbuch:</b> Startort, Merkliste, eigene Routen, Packliste, Wegmeldungen, Logbuch mit Fotos, GPS-Spuren, Dateien von der Sportuhr, KI-Verlauf und Offline-Karten. Aus einer Uhr-Datei liest die App nur Spur, Zeit, Kilometer, Höhenmeter und Sportart. Den Puls speichert sie nicht.</li>
+      <li><b>Profil und Avatar:</b> Name, Profilbild, Grösse, Gewicht, Fotos von Gesicht und Kleidern und daraus die Gesichtspunkte und die Form von Haaren und Bart. Die App rechnet das auf dem Gerät und sendet kein Foto. Die Gesichtspunkte formen nur die Figur. Sie dienen nicht dazu, dich zu erkennen.</li>
+      <li><b>Bilder zum Teilen und Meldungen:</b> Die App zeichnet die Bilder auf deinem Gerät. Erst wenn du «Teilen» tippst, gibst du das Bild an die App deiner Wahl. Ist die Spur darauf, kann man sehen, wo du warst. Anfang und Ende lassen sich weglassen. Während einer Aufnahme zeigt dein Gerät Fortschritt und Höhenmeter als Meldung, auch auf dem Sperrbildschirm.</li>
+    </ul>
+    <p>Diese Daten verlassen das Gerät nur, wenn du sie selber teilst, als Datei sicherst oder im freiwilligen Konto sicherst.</p>
+    <h2>4. Dein Standort</h2>
+    <ul>
+      <li><b>Nur wenn du willst:</b> Die App erklärt zuerst, wofür sie den Standort braucht. Du kannst Nein sagen und den Ort eintippen.</li>
+      <li><b>Tour aufnehmen:</b> Auf Android erfasst die App den Standort auch, wenn der Bildschirm aus ist oder die App im Hintergrund läuft. Das endet, wenn du die Aufnahme beendest. Die Spur bleibt auf dem Gerät.</li>
+      <li><b>Was andere Dienste sehen:</b> Die Karte lädt den Ausschnitt rund um dich. Nimmst du «Mein Standort» als Start, gehen die Koordinaten an Routenplaner, Fahrplan und Wetterdienst. Fragst du die Berg-KI, kann dein Standort in der Frage stehen.</li>
+      <li><b>Notruf:</b> Du siehst deinen Standort zum Vorlesen. Die App schickt ihn nicht von selbst an die Rega oder an andere Personen. Das machst nur du.</li>
+      <li><b>Erlaubnis zurücknehmen:</b> Das geht jederzeit in den Einstellungen des Handys oder Browsers.</li>
+    </ul>
+    <h2>5. Andere Dienste und Länder</h2>
+    <p>Ein Dienst wird nur gefragt, wenn du die Funktion brauchst. Er erhält die IP-Adresse, die Uhrzeit, Angaben zum Browser und den gefragten Ort. Die Liste nennt das Land, in dem der Anbieter sitzt. Die Server können auch in anderen Ländern stehen.</p>
+    <ul>
+      <li><b>Schweiz:</b> swisstopo, BAFU, BAV und MeteoSchweiz über geo.admin.ch (Karten, Höhen, Sperrungen, Messwerte), SLF (Lawinenbulletin), transport.opendata.ch (Fahrplan), Open-Meteo (Wetter), Roundshot (Webcams).</li>
+      <li><b>Deutschland:</b> BRouter, OSRM von FOSSGIS und Overpass (Routen und Angaben aus OpenStreetMap).</li>
+      <li><b>Norwegen und Frankreich:</b> MET Norway (Wetter) und Panoramax (Strassenbilder).</li>
+      <li><b>USA:</b> GitHub (Web-App und Downloads), Netlify und Anthropic (Berg-KI), RainViewer (Regenradar), Wikipedia, Wikimedia Commons und Wikidata (Bilder und Wissen), Cloudflare (liefert das 3D-Gelände von Mapterhorn aus).</li>
+      <li><b>Land nicht angegeben:</b> OpenSnowMap (Skipisten).</li>
+      <li><b>Nur mit deinem eigenen Schlüssel:</b> Google, Mapillary (Meta) und Anthropic direkt, alle USA.</li>
+    </ul>
+    <p>In den USA ist der Datenschutz nicht überall gleich gut wie in der Schweiz. Gleichwertig ist er laut Bundesrat nur bei Firmen, die nach dem Datenschutzrahmen zwischen der Schweiz und den USA zertifiziert sind. Ob eine Firma das ist, steht auf <a href="https://www.dataprivacyframework.gov/" target="_blank" rel="noopener">dataprivacyframework.gov</a>. Bei den anderen gehen Daten nur dorthin, weil die von dir gewählte Funktion sie braucht.</p>
+    <p>Jeder Dienst bewahrt seine Protokolle nach eigenen Regeln auf. Open-Meteo zum Beispiel löscht sie nach eigenen Angaben nach 90 Tagen.</p>
+    <h2>6. Berg-KI</h2>
+    <ul>
+      <li><b>Was gesendet wird:</b> deine Frage, der Gesprächsverlauf und passende Angaben wie Tag, Startort, Standort falls bekannt, Merkliste, Touren, Wetter und Fahrplan.</li>
+      <li><b>An wen:</b> über unseren Server bei Netlify an Anthropic (Claude). Mit eigenem Schlüssel direkt an Anthropic oder Google.</li>
+      <li><b>Schutz vor Missbrauch:</b> Gezählt wird mit einer Prüfsumme deiner IP-Adresse, die jeden Tag wechselt. Die Adresse selbst speichern wir nicht. Einträge, die älter als zwei Tage sind, löscht der Server beim nächsten Gebrauch.</li>
+    </ul>
+    <p>Schreib bitte nichts über deine Gesundheit und keine Angaben über andere Personen in den Chat.</p>
+    <h2>7. Freiwilliges Konto</h2>
+    <p>Das Konto für Freunde und Sicherung ist im Moment nicht eingeschaltet. Sobald es läuft, gilt:</p>
+    <ul>
+      <li><b>Gespeichert bei Netlify (USA):</b> Name, Benutzername, Code, Freundesliste, geteilte Touren mit Titel, Region, Länge, Aufstieg, Zeit, Datum und Text, und die Sicherung.</li>
+      <li><b>Die Sicherung</b> wird schon auf deinem Gerät verschlüsselt. Nur dein Kontoschlüssel öffnet sie. Darin können auch Grösse und Gewicht stehen.</li>
+      <li><b>Nie an Freunde:</b> GPS-Spuren, Startpunkt und Fotos. E-Mail und Passwort braucht das Konto nicht.</li>
+      <li><b>Dauer:</b> bis du das Konto löschst. Wie das geht, steht auf der Seite <a href="./konto-loeschen.html">Konto löschen</a>.</li>
+    </ul>
+    <p>Eine Anmeldung mit E-Mail, Google oder Apple über Supabase ist vorbereitet, aber nicht eingeschaltet. Dort sind keine Daten gespeichert.</p>
+    <h2>8. All in Alps Pro</h2>
+    <p>Der Gratis-Test wird nur auf deinem Gerät vermerkt. Kaufen kann man Pro noch nicht. Später läuft die Zahlung über den Google Play Store. Die App erhält keine Kartendaten.</p>
+    <h2>9. Sichern und löschen</h2>
+    <ul>
+      <li><b>Sichern:</b> Unter «Profil» bei «Sichern und übertragen» bekommst du deine Daten als Datei.</li>
+      <li><b>Löschen:</b> Unter «Profil» bei «Weitere Einstellungen» löschst du mit «Alle Daten auf diesem Gerät löschen» alles auf dem Gerät.</li>
+      <li><b>E-Mails an uns</b> behalten wir so lange, wie es für die Antwort nötig ist oder das Gesetz es verlangt.</li>
+    </ul>
+    <h2>10. Deine Rechte</h2>
+    <p>Du kannst Auskunft, Berichtigung, Löschung und Herausgabe deiner Daten verlangen, einer Bearbeitung widersprechen und eine Einwilligung zurückziehen. Schreib dafür an die Adresse oben. Beschweren kannst du dich beim Eidgenössischen Datenschutz- und Öffentlichkeitsbeauftragten, <a href="https://www.edoeb.admin.ch/" target="_blank" rel="noopener">edoeb.admin.ch</a>. In der EU ist es die Behörde an deinem Wohnort.</p>
+    <p>Wo die DSGVO gilt, sind die Grundlagen: der Vertrag mit dir (die Funktionen der App), deine Einwilligung (Standort und Kamera) und unser berechtigtes Interesse (Schutz vor Missbrauch).</p>
+    <h2>11. Kinder und Änderungen</h2>
+    <p>Wer unter 16 ist, fragt bitte zuerst die Eltern, bevor er die Berg-KI oder ein Konto nutzt. Ändert sich die App, passen wir diesen Text an. Es gilt die Fassung, die in der App und auf der Webseite steht. Verbindlich ist die deutsche Fassung.</p>
 
     <nav aria-label="Rechtliche Links">
       <a href="./index.html">Zur App</a>
       <a href="./impressum.html">Impressum</a>
       <a href="./agb.html">AGB &amp; Pro</a>
+      <a href="./konto-loeschen.html">Konto löschen</a>
       <a href="./LICENSES.txt">Open-Source-Lizenzen</a>
     </nav>
   </main>
